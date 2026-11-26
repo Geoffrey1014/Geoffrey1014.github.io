@@ -313,7 +313,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 
 <blockquote>
 <p>以 Gemma 2 27B 为解剖对象，从 KV cache 一路推到信息论、对齐和评测。</p>
-<p><strong>作者</strong>：<a href="https://geoffrey1014.github.io/">Weigang He</a>　<strong>最后更新</strong>：2026-10-22</p>
+<p><strong>作者</strong>：<a href="https://geoffrey1014.github.io/">Weigang He</a>　<strong>最后更新</strong>：2026-11-26</p>
 <p><strong>适合谁</strong>：已经知道 Transformer 大致结构、想把每个数字都算清楚的读者。需要线性代数和概率基础，不熟的地方第 <a href="#11-用到的数学">11</a> 章有速查。</p>
 <p><strong>为什么是 Gemma 2</strong>：它是结构清晰、公开资料齐全的稠密模型，每个参数都能对上论文和 <code>config.json</code>。更新的架构选择（MoE、MLA、其他位置编码）在 <a href="#05-gemma-2-之外同一位置上的其他选择">0.5</a> 和对应章节里对照。</p>
 <p><strong>怎么写成的</strong>：本文由作者与 Claude（Anthropic）多轮对话整理而成。具体数字和论文结论逐条对照原始论文、官方配置或数值实验核实，不确定的地方标"待核实"，发现过的错误记在<a href="#附录-a勘误与易踩的坑">附录 A</a>。欢迎指错。</p>
@@ -1363,7 +1363,7 @@ q₄     0.30   0.09   0.11   0.50    → 行和 1.00 ✓
 <li>FFN 的 channel mixing 是<strong>静态的</strong> — 矩阵训完固定，对任何输入都一样</li>
 <li>Attention 的 token mixing 是<strong>动态的</strong> — 混合权重 <code>A</code> 每次前向现算，看不同句子结果完全不同</li>
 </ul>
-<p><code>W_Q</code>/<code>W_K</code> 学的不是混合权重，而是**"怎么算出混合权重"的规则**：</p>
+<p><code>W_Q</code>/<code>W_K</code> 学的不是混合权重，而是<strong>"怎么算出混合权重"的规则</strong>：</p>
 <ul>
 <li><code>W_Q</code> — 这个词该问什么问题</li>
 <li><code>W_K</code> — 这个词该对外宣传自己是什么</li>
@@ -6004,7 +6004,12 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 </tbody>
 </table>
 <p><strong>玩具实验：三种方法分别在什么条件下起作用</strong></p>
-<p>用 numpy 搭一个 512×512 的线性层，输入 4096 条，量化到 INT4（group 128），比较输出的相对误差 $\|WX - \widehat WX\|/\|WX\|$。GPTQ 和 AWQ 都是按论文思路写的简化版（GPTQ 不做 act-order，AWQ 只搜 α 不做 clipping），<strong>这是机制演示，不代表真实模型上的数字</strong>：</p>
+<p>用 numpy 搭一个 512×512 的线性层（高斯权重），量化到 INT4（非对称、group 128）。GPTQ 和 AWQ 用 4096 条校准输入，误差在另外 4096 条同分布的测试输入上算：输出相对误差 $\|WX - \widehat WX\|/\|WX\|$，5 个随机种子取平均。输入的结构拆成两个独立的因素：</p>
+<ul>
+<li><strong>相关性</strong> ρ：每一维方差中来自 64 个共享隐因子的比例，ρ = 0 即各维独立</li>
+<li><strong>离群通道</strong>：固定 6 个输入通道放大 20 倍</li>
+</ul>
+<p>GPTQ 和 AWQ 都是按论文思路写的简化版（GPTQ 不做 act-order 和惰性批量更新，AWQ 只搜 α 不做 clipping）。<strong>这是机制演示，不代表真实模型上的数字</strong>。代码见 <code>transformer/experiments/quant_toy.py</code>：</p>
 <table>
 <thead>
 <tr>
@@ -6016,32 +6021,61 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 </thead>
 <tbody>
 <tr>
-<td>各维独立、无离群</td>
-<td style="text-align: right;">0.118</td>
-<td style="text-align: right;">0.114</td>
-<td style="text-align: right;">0.118</td>
+<td>各维独立</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;">0.104（+3%）</td>
+<td style="text-align: right;">0.101（0%）</td>
 </tr>
 <tr>
-<td>各维相关、无离群</td>
-<td style="text-align: right;">0.118</td>
-<td style="text-align: right;"><strong>0.083</strong></td>
-<td style="text-align: right;">0.117</td>
+<td>各维相关（ρ = 0.9）</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;"><strong>0.047（−53%）</strong></td>
+<td style="text-align: right;">0.101（0%）</td>
 </tr>
 <tr>
-<td>各维相关 + 6 个通道放大 20 倍</td>
-<td style="text-align: right;">0.120</td>
-<td style="text-align: right;">0.098</td>
-<td style="text-align: right;"><strong>0.077</strong></td>
+<td>各维独立 + 离群通道</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;">0.104（+3%）</td>
+<td style="text-align: right;"><strong>0.064（−36%）</strong></td>
+</tr>
+<tr>
+<td>各维相关 + 离群通道</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;">0.043（−58%）</td>
+<td style="text-align: right;">0.064（−37%）</td>
+</tr>
+</tbody>
+</table>
+<p>GPTQ 的收益随相关程度变化（无离群通道）：</p>
+<table>
+<thead>
+<tr>
+<th>ρ</th>
+<th style="text-align: right;">0</th>
+<th style="text-align: right;">0.3</th>
+<th style="text-align: right;">0.6</th>
+<th style="text-align: right;">0.9</th>
+<th style="text-align: right;">0.99</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPTQ 相对 RTN</td>
+<td style="text-align: right;">+3%</td>
+<td style="text-align: right;">−5%</td>
+<td style="text-align: right;">−23%</td>
+<td style="text-align: right;">−53%</td>
+<td style="text-align: right;">−71%</td>
 </tr>
 </tbody>
 </table>
 <p>读法：</p>
 <ul>
-<li><strong>输入各维独立时，GPTQ 几乎没用</strong>——$H$ 接近对角阵，没有别的列可以帮忙抵消误差</li>
-<li><strong>输入有相关性时，GPTQ 降误差约 30%</strong>，AWQ 没用（没有哪个通道特别重要）</li>
-<li><strong>有离群通道时，AWQ 降误差约 36%</strong>，GPTQ 也有帮助但小一些</li>
+<li><strong>GPTQ 只在输入各维相关时起作用</strong>，降多少取决于相关有多强。输入各维独立时 $H$ 接近对角阵，没有别的列可以帮忙抵消误差；这里甚至比 RTN 略差，因为补偿拟合了校准集里的噪声</li>
+<li><strong>AWQ 只在有离群通道时起作用</strong>，降约 36%，与输入相不相关无关；没有离群通道时，网格搜索选出的 α 是随机的，也没有收益</li>
+<li><strong>两种结构同时存在时，谁更有用取决于各自有多强</strong>。上表 ρ = 0.9 时 GPTQ 胜过 AWQ，但这不是普遍结论</li>
 </ul>
-<p>同一个实验做 W8A8（激活整张张量共用一个步长、离群通道放大到约 100 倍）：直接量化误差 0.077，SmoothQuant（α = 0.5）之后 0.013。</p>
+<p>同一个实验做 W8A8（激活整张张量共用一个步长、权重逐输出通道，ρ = 0.9，6 个离群通道放大 100 倍）：直接量化误差 0.079，SmoothQuant（α = 0.5）之后 0.014。</p>
 <blockquote>
 <p><strong>三种方法不是互相替代，而是各自利用了激活的一种统计结构：GPTQ 用相关性，AWQ 用不均匀，SmoothQuant 用"离群值固定出现在少数通道"。</strong></p>
 </blockquote>
@@ -6295,7 +6329,7 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 </blockquote>
 <p>而 RLVR 是第三种东西——它不筛选，它<strong>探索</strong>：模型自己生成候选、自己验证、自己强化。<strong>这是三段里唯一能产生训练数据中不存在的解法的阶段。</strong></p>
 <h3 id="108-训练流水线每一步吃什么产出什么" class="anchored" data-num="10.8"><span class="clause">10.8</span><span class="htext">训练流水线：每一步吃什么、产出什么</span><button class="cite" type="button" data-ref="10.8" aria-label="复制章节引用">§</button></h3>
-<p><strong>一句话：<a href="#101-三段现在是四段">10.1</a>–<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a> 讲的是每种方法"为什么"，这一节讲"怎么跑"。四种方法的根本差别在数据从哪来：SFT 和 DPO 吃</strong>现成的离线数据**，一步就是一次前向加反向；PPO 和 GRPO 要<strong>先让当前模型自己生成</strong>再打分，一步里要先跑一大轮推理。**</p>
+<p><strong>一句话：<a href="#101-三段现在是四段">10.1</a>–<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a> 讲的是每种方法"为什么"，这一节讲"怎么跑"。四种方法的根本差别在数据从哪来：SFT 和 DPO 吃</strong>现成的离线数据<strong>，一步就是一次前向加反向；PPO 和 GRPO 要</strong>先让当前模型自己生成<strong>再打分，一步里要先跑一大轮推理。</strong></p>
 <p><strong>总览</strong></p>
 <pre><code>预训练底座
    │  ① SFT：示范回答（人写或强模型写）
@@ -6725,7 +6759,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 </tbody>
 </table>
 <p class="warn">⚠️ 也有例外：在通用指令数据 Tülu-v2-mix 上，LoRA 和全量微调持平。</p>
-<p>这和 <a href="#82-容量2-bit--参数">8.2</a> 的容量视角对得上：**要往模型里灌大量新知识（继续预训练、学一门新语言），低秩增量装不下；只是改格式、风格、对齐行为，低秩增量就够了。**同一个限制带来了"忘得少"：改动被限制在一个小子空间里，碰不到的方向就保持原样。</p>
+<p>这和 <a href="#82-容量2-bit--参数">8.2</a> 的容量视角对得上：<strong>要往模型里灌大量新知识（继续预训练、学一门新语言），低秩增量装不下；只是改格式、风格、对齐行为，低秩增量就够了。</strong>同一个限制带来了"忘得少"：改动被限制在一个小子空间里，碰不到的方向就保持原样。</p>
 <p><strong>LoRA 和 RL 很搭</strong></p>
 <p>Thinking Machines Lab 的博客 <em>LoRA Without Regret</em>（Schulman &amp; Thinking Machines Lab，2025-09）给了一组实用结论：</p>
 <table>
@@ -7329,7 +7363,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 </tr>
 </tbody>
 </table>
-<p>Wald 区间会越过 100%，或者缩成一个点。拿模拟检验（与上面两篇论文的结论一致）：真实准确率 90%、每次抽 30 题、重复 2 万次，<strong>名义 95% 的 Wald 区间实际只覆盖了 81% 的情况，Wilson 覆盖 97%</strong>（本文的模拟）。</p>
+<p>Wald 区间会越过 100%，或者缩成一个点。拿模拟检验（与上面两篇论文的结论一致）：真实准确率 90%、每次抽 30 题、重复 2 万次，<strong>名义 95% 的 Wald 区间实际只覆盖了 81% 的情况，Wilson 覆盖 97%</strong>（本文的模拟；用二项分布精确求和得到同样的 80.9% 和 97.4%。本章的模拟代码都在 <code>transformer/experiments/eval_stats_sim.py</code>）。</p>
 <h3 id="122-多次采样两种方差只有一种能靠重跑消掉" class="anchored" data-num="12.2"><span class="clause">12.2</span><span class="htext">多次采样：两种方差，只有一种能靠重跑消掉</span><button class="cite" type="button" data-ref="12.2" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：分数的波动有两个来源：抽到了哪些题（题目方差），和同一道题模型每次答得不一样（采样方差）。每题多采样 K 次，后者按 1/K 缩小，前者纹丝不动——它只能靠更多的题来减小。</strong></p>
 <p><strong>两层随机性</strong></p>
@@ -7356,7 +7390,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 </table>
 <p>设每道题采样 K 次、取平均。按全方差公式（<a href="#113-概率论">11.3</a>），Miller 2024 §3.1 给出的分解是（$x_i$ 记第 i 题的真实答对率 $p_i$，$\sigma_i^2 = p_i(1-p_i)$ 是单次作答的方差）：</p>
 <p>$$\text{Var}(\bar x) = \frac{1}{n}\Big(\underbrace{\text{Var}(p_i)}_{\text{题目方差}} + \underbrace{\frac{\mathbb{E}[p_i(1-p_i)]}{K}}_{\text{采样方差}}\Big)$$</p>
-<p><strong>模拟</strong>：30 道题，每题真实答对率从 Beta(2, 1) 抽（平均约 67%），固定这 30 道题，反复重跑整个评测：</p>
+<p><strong>模拟</strong>：30 道题，每题真实答对率从 Beta(2, 1) 抽（总体平均 2/3），固定这 30 道题，反复重跑整个评测 2 万次：</p>
 <table>
 <thead>
 <tr>
@@ -7367,11 +7401,11 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tbody>
 <tr>
 <td style="text-align: right;">1</td>
-<td style="text-align: right;">7.7 pp</td>
+<td style="text-align: right;">7.5 pp</td>
 </tr>
 <tr>
 <td style="text-align: right;">4</td>
-<td style="text-align: right;">3.9 pp</td>
+<td style="text-align: right;">3.7 pp</td>
 </tr>
 <tr>
 <td style="text-align: right;">16</td>
@@ -7379,15 +7413,16 @@ x (k) ───┤                          ├─(+)──→ h (d)
 </tr>
 <tr>
 <td style="text-align: right;">64</td>
-<td style="text-align: right;">1.0 pp</td>
+<td style="text-align: right;">0.9 pp</td>
 </tr>
 <tr>
 <td style="text-align: right;">对照：换一批题造成的标准差</td>
-<td style="text-align: right;"><strong>3.5 pp</strong>（与 K 无关）</td>
+<td style="text-align: right;"><strong>4.3 pp</strong>（与 K 无关）</td>
 </tr>
 </tbody>
 </table>
-<p>读法：只采样 1 次时，<strong>重跑一遍的波动（7.7 pp）比换一批题（3.5 pp）还大</strong>，所以"跑一次就报分"的数字里有一大半是运气。K 加到 16 以上，采样方差已经小于题目方差，再加 K 收益很小——这正是 Miller 的说法：一旦 $\mathbb{E}[\sigma_i^2]/K \ll \text{Var}(p_i)$，继续加 K 几乎没用。</p>
+<p>每一行都和公式吻合：重跑的标准差是 $\sqrt{\sum_i p_i(1-p_i)/K}\,/\,n$，换题的标准差是 $\sqrt{\text{Var}(p_i)/n} = \sqrt{(1/18)/30} = 4.3$ pp。（本文早先版本把换题的标准差写成 3.5 pp，是错的，见附录 A.4。）</p>
+<p>读法：只采样 1 次时，<strong>重跑一遍的波动（7.5 pp）比换一批题（4.3 pp）还大</strong>，所以"跑一次就报分"的数字里有一大半是运气。K 加到 16 以上，采样方差已经小于题目方差，再加 K 收益很小——这正是 Miller 的说法：一旦 $\mathbb{E}[\sigma_i^2]/K \ll \text{Var}(p_i)$，继续加 K 几乎没用。</p>
 <p>实测也是这个量级：Hochlehnert et al. 2025 在 AIME'24（30 题）、AMC'23（40 题）上把 9 个推理模型各跑 20 次，pass@1 在不同随机种子间的标准差有 <strong>5~15 个百分点</strong>；他们建议小基准至少跑 30 个种子。同一模型换不同的计算集群，AIME'24 分数也能差到 6~8 个百分点。</p>
 <p><strong>别靠调低温度来降方差。</strong> Miller 专门有一节叫"别碰恒温器"：把温度调到 0，单题的采样方差 $\sigma_i^2$ 确实没了，但每道题的结果变成确定的 0 或 1，题目方差 $\text{Var}(p_i)$ 反而变大，总方差不降反升（他的例子里最小方差从 1/12 升到 1/4）。不需要思维链的选择题，更好的办法是直接读答案选项的 <strong>next-token 概率</strong>当作分数，相当于 K → ∞。</p>
 <p class="warn">⚠️ <strong>温度 0 也不一定可复现。</strong> Thinking Machines 的博客 <em>Defeating Nondeterminism in LLM Inference</em>（Horace He &amp; Thinking Machines Lab，2025-09）用 Qwen3-235B 在温度 0 下对同一 prompt 生成 1000 次，得到 <strong>80 种</strong>不同的输出，第一次分叉出现在第 103 个 token。原因不是 GPU 并发，而是推理服务的 batch 大小随负载变化，而常用 kernel 的计算结果不是"batch 无关"的（浮点加法不满足结合律，batch 一变，累加顺序就变）。换成 batch 无关的 kernel 后，1000 次完全一致。所以"temperature 0 只跑一次"不能等同于"没有采样方差"。</p>
@@ -7395,14 +7430,14 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <p>代码、数学推理常报 pass@k。直接采样 k 次、看有没有对的，估计方差很大；Codex 论文的做法是<strong>每题采样 n ≥ k 次</strong>，数出其中 c 次正确，用无偏估计：</p>
 <p>$$\text{pass@}k = \mathbb{E}_{\text{题目}}\left[1 - \frac{\binom{n-c}{k}}{\binom{n}{k}}\right]$$</p>
 <p>直觉：$\binom{n-c}{k}/\binom{n}{k}$ 是"从 n 次里随机挑 k 次、恰好全挑到错误答案"的概率。Codex 论文用 n = 200、k ≤ 100，并给了数值稳定的实现（直接算组合数会溢出）。</p>
-<p class="warn">⚠️ 看起来更顺手的 $1 - (1-\hat p)^k$（$\hat p = c/n$）是<strong>有偏</strong>的，论文附录证明它会系统性低估。模拟（真实单次答对率 10%，n = 10，k = 5）：真实 pass@5 = 40.9%，无偏估计平均 40.9%，朴素公式平均 <strong>34.8%</strong>——系统性低估 6 个百分点。原因是 $1 - (1-p)^k$ 是 p 的凹函数，先估 p 再代进去会偏小（Jensen 不等式）。</p>
+<p class="warn">⚠️ 看起来更顺手的 $1 - (1-\hat p)^k$（$\hat p = c/n$）是<strong>有偏</strong>的，论文附录证明它会系统性低估。一个例子（真实单次答对率 10%，n = 10，k = 5，对 c ~ Binomial(n, p) 精确求期望）：真实 pass@5 = 41.0%，无偏估计平均 41.0%，朴素公式平均 <strong>34.9%</strong>——系统性低估 6 个百分点。原因是 $1 - (1-p)^k$ 是 p 的凹函数，先估 p 再代进去会偏小（Jensen 不等式）。</p>
 <h3 id="123-比较两个模型用配对别用两个独立区间" class="anchored" data-num="12.3"><span class="clause">12.3</span><span class="htext">比较两个模型：用配对，别用两个独立区间</span><button class="cite" type="button" data-ref="12.3" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：两个模型在同一批题上测，它们的得分是正相关的（难题大家都错）。比较时应该看每道题上的分差，再算分差的标准误；把两个模型各自的置信区间画出来看重不重叠，会把误差高估。</strong></p>
 <p><strong>配对差</strong></p>
 <p>对每道题算 $d_i = x_i^{(B)} - x_i^{(A)}$，比较的就是 $\bar d$ 和它的标准误：</p>
 <p>$$\text{SE}(\bar d) = \sqrt{\frac{\text{Var}(d_i)}{n}}, \qquad \text{Var}(d_i) = \text{Var}(x^{(A)}) + \text{Var}(x^{(B)}) - 2\,\text{Cov}(x^{(A)}, x^{(B)})$$</p>
 <p>两个模型越相关，协方差项减掉的越多，分差的标准误就越小。Miller 2024 式 (7) 之后给的等价写法是 $\text{SE}_{A-B} = \sqrt{\text{SE}_A^2 + \text{SE}_B^2 - 2\,\text{SE}_A\text{SE}_B\,\text{Corr}(s_A, s_B)}$，并称之为"白送的方差缩减"。</p>
-<p><strong>模拟</strong>：500 道题，题目难度分布两头重（有很多大家都会、也有很多大家都不会的题），模型 B 在每题上的真实答对率比 A 高 3 个百分点，两个模型独立作答。</p>
+<p><strong>模拟</strong>：500 道题，题目难度 $p_A$ 从 Beta(0.5, 0.5) 抽，分布两头重（有很多大家都会、也有很多大家都不会的题）；模型 B 在每题上的真实答对率比 A 高 3 个百分点（封顶 100%），给定题目后两个模型独立作答。</p>
 <table>
 <thead>
 <tr>
@@ -7413,7 +7448,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tbody>
 <tr>
 <td>当成两个独立样本</td>
-<td style="text-align: right;">3.1 pp</td>
+<td style="text-align: right;">3.2 pp</td>
 </tr>
 <tr>
 <td><strong>配对</strong></td>
@@ -7425,7 +7460,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 </tr>
 </tbody>
 </table>
-<p>两个模型逐题得分的相关系数约 0.5，配对的估计和真实值吻合，独立样本的算法高估了约 40%。高估误差意味着<strong>真实存在的差距更难被检出</strong>。</p>
+<p>两个模型逐题得分的相关系数约 0.5，配对的估计和真实值吻合，独立样本的算法高估了约 40%。高估误差意味着<strong>真实存在的差距更难被检出</strong>。同一个模拟里，McNemar 检验（见下）只在 21% 的重复中检出这 3 个百分点的差距——500 道题对这么小的差距仍然不够，和后面功效分析的结论一致。</p>
 <p><strong>0/1 得分的配对检验：McNemar</strong></p>
 <p>只看两个模型"一对一错"的题：A 对 B 错的有 b 道，A 错 B 对的有 c 道（两个都对、都错的题不提供比较信息）：</p>
 <p>$$\chi^2 = \frac{(b - c)^2}{b + c}$$</p>
@@ -7639,6 +7674,14 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tr>
 <td>"GPTQ 让 OPT-175B 能在单张 A100 上运行"</td>
 <td>只对 <strong>3 位</strong>成立；4 位约放不进 80 GB（见 <a href="#99-量化gptqawqsmoothquant">9.9</a>）</td>
+</tr>
+<tr>
+<td>9.9 玩具实验："输入相关时 GPTQ 降误差约 30%""有离群通道时 AWQ 更有用，GPTQ 帮助小一些"</td>
+<td>原实验代码没有保存，重写后把"相关"和"离群"拆成两个因素：GPTQ 的收益随相关程度从 −5% 到 −71% 不等，"30%"只是其中一个点；AWQ 约 −36% 能复现；两种结构并存时谁更有用取决于各自强弱，没有普遍排序（见 <a href="#99-量化gptqawqsmoothquant">9.9</a>，代码 <code>experiments/quant_toy.py</code>）</td>
+</tr>
+<tr>
+<td>12.2 模拟："换一批题造成的标准差 3.5 pp"</td>
+<td>应为 <strong>4.3 pp</strong>，理论值 $\sqrt{\text{Var}(p_i)/n}$ 同样是 4.3；"只采样 1 次时重跑的波动大于换题"的结论不变（见 <a href="#122-多次采样两种方差只有一种能靠重跑消掉">12.2</a>，代码 <code>experiments/eval_stats_sim.py</code>）</td>
 </tr>
 <tr>
 <td>2.3 只给了 $A_{ij} = \exp(s_{ij})/\sum\exp(s_{ij'})$，没说 $s_{ij}$ 怎么来</td>
