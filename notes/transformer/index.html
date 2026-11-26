@@ -2557,58 +2557,21 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p>$$\text{act}(xW_1)\,W_2 = \sum_{i=1}^{36864} \text{act}(x\cdot k_i)\cdot v_i$$</p>
 <p>整理成下面这个形式：</p>
 <p>$$\boxed{\text{FFN}(x) = \sum_{i=1}^{36864} \underbrace{\text{act}(x \cdot k_i)}_{\text{匹配度}} \cdot \underbrace{v_i}_{\text{写入内容}}}$$</p>
-<p><strong>为什么这就是"查表"</strong>：把 <code>x·kᵢ</code> 想成"x 跟第 i 个模式的匹配程度"——两个向量方向越接近，点积越大。<code>act</code>（GELU/ReLU）的作用是<strong>过滤</strong>：匹配不上的（点积为负或很小），act 直接压成 0；匹配上的，act 放行。所以每一项 <code>act(x·kᵢ)·vᵢ</code> 要么是 0（这次没参与），要么是"匹配强度 × vᵢ"（把 vᵢ 这份内容按匹配强度加进输出）。8 个神经元的示意（真实是 36864 个）：</p>
-<table>
-<thead>
-<tr>
-<th style="text-align: right;">神经元 i</th>
-<th style="text-align: right;">act(x·kᵢ)（匹配强度）</th>
-<th>贡献</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: right;">1</td>
-<td style="text-align: right;">0.02</td>
-<td>≈0，无论 v₁ 是什么都乘没了</td>
-</tr>
-<tr>
-<td style="text-align: right;">2</td>
-<td style="text-align: right;">0.05</td>
-<td>≈0</td>
-</tr>
-<tr>
-<td style="text-align: right;"><strong>3</strong></td>
-<td style="text-align: right;"><strong>0.91</strong></td>
-<td><strong>命中，v₃ 按 0.91 加进输出</strong></td>
-</tr>
-<tr>
-<td style="text-align: right;">4</td>
-<td style="text-align: right;">0.01</td>
-<td>≈0</td>
-</tr>
-<tr>
-<td style="text-align: right;">5</td>
-<td style="text-align: right;">0.03</td>
-<td>≈0</td>
-</tr>
-<tr>
-<td style="text-align: right;"><strong>6</strong></td>
-<td style="text-align: right;"><strong>0.78</strong></td>
-<td><strong>命中，v₆ 按 0.78 加进输出</strong></td>
-</tr>
-<tr>
-<td style="text-align: right;">7</td>
-<td style="text-align: right;">0.02</td>
-<td>≈0</td>
-</tr>
-<tr>
-<td style="text-align: right;">8</td>
-<td style="text-align: right;">0.01</td>
-<td>≈0</td>
-</tr>
-</tbody>
-</table>
+<p><strong>为什么这就是"查表"</strong>：把 <code>x·kᵢ</code> 想成"x 跟第 i 个模式的匹配程度"——两个向量方向越接近，点积越大。<code>act</code>（GELU/ReLU）的作用是<strong>过滤</strong>：匹配不上的（点积为负或很小），act 直接压成 0；匹配上的，act 放行。所以每一项 <code>act(x·kᵢ)·vᵢ</code> 要么是 0（这次没参与），要么是"匹配强度 × vᵢ"（把 vᵢ 这份内容按匹配强度加进输出）。</p>
+<p>下面用一个 4 维、6 个神经元的小例子把 <code>act(xW₁)W₂</code> 画出来（真实是 4608 维、36864 个神经元）。图由 <code>fig_ffn_kv.py</code> 生成，脚本会检查左右两种算法的结果一致。</p>
+<figure><img src="ffn-kv-lookup.png" alt="FFN 的两种看法：左为矩阵乘法 act(xW₁)W₂ 的三步，W₁ 的列是 key、W₂ 的行是 value；右为把同一个计算按神经元逐行展开成查找表，只有 k₃、k₆ 命中（k₂ 弱命中），输出 = 0.2·v₂ + 1.9·v₃ + 1.2·v₆"><figcaption>FFN 的两种看法：左为矩阵乘法 act(xW₁)W₂ 的三步，W₁ 的列是 key、W₂ 的行是 value；右为把同一个计算按神经元逐行展开成查找表，只有 k₃、k₆ 命中（k₂ 弱命中），输出 = 0.2·v₂ + 1.9·v₃ + 1.2·v₆</figcaption></figure>
+<p><strong>左图：按矩阵乘法的顺序算，分三步。</strong></p>
+<ol>
+<li><strong>比对，<code>xW₁</code>。</strong> x 和 <code>W₁</code> 的 6 列分别做点积，得到 6 个匹配分数 <code>[−0.8, 0.2, 1.9, −1.5, −0.3, 1.2]</code>。每一列是一个 key，分数越大，说明 x 越像这个 key 描述的模式。</li>
+<li><strong>过滤，<code>act(·)</code>。</strong> 图里用 ReLU，负数变成 0，剩下 <code>[0, 0.2, 1.9, 0, 0, 1.2]</code>。这一步是非线性的。去掉它，<code>xW₁W₂</code> 就只是乘了一个合并后的矩阵 <code>W₁W₂</code>，每个槽位都会参与，"只取命中的几条"也就无从谈起。</li>
+<li><strong>取值，<code>·W₂</code>。</strong> 行向量乘矩阵，按定义就是用向量的第 i 个数乘矩阵的第 i 行，再把各行加起来。<code>W₂</code> 的第 i 行就是 value <code>vᵢ</code>，所以结果是 <code>0.2·v₂ + 1.9·v₃ + 1.2·v₆</code>。分数为 0 的三行不管存了什么，都进不了输出。</li>
+</ol>
+<p><strong>右图：同一个计算，按神经元逐行列出来。</strong> 每一行是一个 (key, value) 槽位：先算匹配度 <code>x·kᵢ</code>，过 act，再按这个系数取出 <code>vᵢ</code>。把每行的贡献加起来，就得到左图矩阵乘法的结果（脚本里两者相差 4×10⁻¹⁶，只是浮点误差）。所以"查表"不是比喻，只是把矩阵乘法按神经元拆开来看。</p>
+<p>和真实模型的两点区别：</p>
+<ul>
+<li>Gemma 2 用的是 GELU，没命中的槽位输出接近 0 的小负数，不是正好为 0。</li>
+<li>Gemma 2 是门控结构，"匹配度"是 <code>GELU(x·k_gate,i) × (x·k_up,i)</code>，不是一个点积过激活。查表的读法不变。</li>
+</ul>
 <p><strong>每个中间神经元就是一个 (key, value) 对</strong>：</p>
 <table>
 <thead>
@@ -2830,7 +2793,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p>这也是为什么 MoE（见 <a href="#36-moe把一个-ffn-拆成很多个每个-token-只走几个">3.6</a>）、剪枝、量化（见 <a href="#99-量化gptqawqsmoothquant">9.9</a>）的研究都盯着 FFN 下手——<strong>那里才是肉</strong>。</p>
 <h3 id="36-moe把一个-ffn-拆成很多个每个-token-只走几个" class="anchored" data-num="3.6"><span class="clause">3.6</span><span class="htext">MoE：把一个 FFN 拆成很多个，每个 token 只走几个</span><button class="cite" type="button" data-ref="3.6" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：MoE（Mixture of Experts）把每层的一个大 FFN 换成 $N_E$ 个 FFN（专家），再加一个路由器，每个 token 只送给打分最高的 k 个专家。参数量随 $N_E$ 涨，每个 token 的计算量只随 k 涨。</strong></p>
-<p><strong>接 <a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的查找表视角最好理解。</strong> FFN 是 36864 个 (key, value) 记忆槽，<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 那张表里每次真正"命中"的只是少数，其余槽位的激活接近 0，算了也白算。MoE 把这个观察推到结构层面：<strong>把槽位分成很多组，每组一个专家，先猜哪几组会命中，只算那几组。</strong></p>
+<p><strong>接 <a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的查找表视角最好理解。</strong> FFN 是 36864 个 (key, value) 记忆槽，<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 那张图里每次真正"命中"的只是少数，其余槽位的激活接近 0，算了也白算。MoE 把这个观察推到结构层面：<strong>把槽位分成很多组，每组一个专家，先猜哪几组会命中，只算那几组。</strong></p>
 <p><strong>结构</strong></p>
 <pre><code>              ┌→ 专家 1 (FFN) ─┐
               ├→ 专家 2 (FFN) ─┤
