@@ -178,7 +178,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 113 节</p>
+    <p class="rail-meta">Gemma 2 27B · 119 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -195,6 +195,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#14-tied-embedding"><span class="nav-num">1.4</span><span class="nav-txt">tied embedding</span></a>
 <a class="nav-sec" href="#15-输入输出词表能不能不同"><span class="nav-num">1.5</span><span class="nav-txt">输入输出词表能不能不同</span></a>
 <a class="nav-ch" href="#2-attention"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-sec" href="#20-基础attentionsoftmax-与位置编码"><span class="nav-num">2.0</span><span class="nav-txt">基础：attention、softmax 与位置编码</span></a>
 <a class="nav-sec" href="#21-head_dim-与-d_model-已经解耦"><span class="nav-num">2.1</span><span class="nav-txt">head_dim 与 d_model 已经解耦</span></a>
 <a class="nav-sec" href="#22-先投影再切头"><span class="nav-num">2.2</span><span class="nav-txt">先投影，再切头</span></a>
 <a class="nav-sec" href="#23-softmax-归一化的轴"><span class="nav-num">2.3</span><span class="nav-txt">Softmax 归一化的轴</span></a>
@@ -284,6 +285,12 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#122-多次采样两种方差只有一种能靠重跑消掉"><span class="nav-num">12.2</span><span class="nav-txt">多次采样：两种方差，只有一种能靠重跑消掉</span></a>
 <a class="nav-sec" href="#123-比较两个模型用配对别用两个独立区间"><span class="nav-num">12.3</span><span class="nav-txt">比较两个模型：用配对，别用两个独立区间</span></a>
 <a class="nav-sec" href="#124-评测数字里的其他噪声源"><span class="nav-num">12.4</span><span class="nav-txt">评测数字里的其他噪声源</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="#13-可解释性神经元能不能当解释单位"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-sec" href="#131-怎么解读一个神经元"><span class="nav-num">13.1</span><span class="nav-txt">怎么&quot;解读&quot;一个神经元</span></a>
+<a class="nav-sec" href="#132-sae-与-transcoder另训一张更宽的表"><span class="nav-num">13.2</span><span class="nav-txt">SAE 与 transcoder：另训一张更宽的表</span></a>
+<a class="nav-sec" href="#133-20252026-年的反转神经元本身没那么糟"><span class="nav-num">13.3</span><span class="nav-txt">2025–2026 年的反转：神经元本身没那么糟</span></a>
+<a class="nav-sec" href="#134-现在该怎么说"><span class="nav-num">13.4</span><span class="nav-txt">现在该怎么说</span></a>
 <a class="nav-ch" href="#附录-a勘误与易踩的坑"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
 <a class="nav-sec" href="#a1-原图gemma-2-幻灯片的两处错误"><span class="nav-num"></span><span class="nav-txt">A.1 原图（Gemma 2 幻灯片）的两处错误</span></a>
 <a class="nav-sec" href="#a2-论文与-config-的口径不一致"><span class="nav-num"></span><span class="nav-txt">A.2 论文与 config 的口径不一致</span></a>
@@ -313,11 +320,11 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 
 <blockquote>
 <p>以 Gemma 2 27B 为解剖对象，从 KV cache 一路推到信息论、对齐和评测。</p>
-<p><strong>作者</strong>：<a href="https://geoffrey1014.github.io/">Weigang He</a>　<strong>最后更新</strong>：2026-11-26</p>
+<p><strong>作者</strong>：<a href="https://geoffrey1014.github.io/">Weigang He</a>　<strong>最后更新</strong>：2026-11-27</p>
 <p><strong>适合谁</strong>：已经知道 Transformer 大致结构、想把每个数字都算清楚的读者。需要线性代数和概率基础，不熟的地方第 <a href="#11-用到的数学">11</a> 章有速查。</p>
 <p><strong>为什么是 Gemma 2</strong>：它是结构清晰、公开资料齐全的稠密模型，每个参数都能对上论文和 <code>config.json</code>。更新的架构选择（MoE、MLA、其他位置编码）在 <a href="#05-gemma-2-之外同一位置上的其他选择">0.5</a> 和对应章节里对照。</p>
 <p><strong>怎么写成的</strong>：本文由作者与 Claude（Anthropic）多轮对话整理而成。具体数字和论文结论逐条对照原始论文、官方配置或数值实验核实，不确定的地方标"待核实"，发现过的错误记在<a href="#附录-a勘误与易踩的坑">附录 A</a>。欢迎指错。</p>
-<p><strong>阅读路线</strong>：零基础先读 1 → 2.1–2.3 → 3.1 → 5.1–5.3 → 6.1；关心推理部署读 9 → 2.5 → 2.11 → 9.9；关心训练与对齐读 10 → 12。章节有编号，可以直接按"4.7 节"引用。</p>
+<p><strong>阅读路线</strong>：零基础先读 1 → 2.0–2.3 → 3.1 → 5.1–5.3 → 6.1；关心推理部署读 9 → 2.5 → 2.11 → 9.9；关心训练与对齐读 10 → 12；关心可解释性读 3.2 → 8.3 → 13。章节有编号，可以直接按"4.7 节"引用。</p>
 </blockquote>
 <hr />
 <h2 id="0-速查表gemma-2-27b-全部关键数字" class="anchored" data-num="0"><span class="clause">0</span><span class="htext">速查表：Gemma 2 27B 全部关键数字</span><button class="cite" type="button" data-ref="0" aria-label="复制章节引用">§</button></h2>
@@ -1096,6 +1103,109 @@ q₄  ■  ■  ■  ■            q₄  ■  ■  ■  ■
 <hr />
 <hr />
 <h2 id="2-attention" class="anchored" data-num="2"><span class="clause">2</span><span class="htext">Attention</span><button class="cite" type="button" data-ref="2" aria-label="复制章节引用">§</button></h2>
+<h3 id="20-基础attentionsoftmax-与位置编码" class="anchored" data-num="2.0"><span class="clause">2.0</span><span class="htext">基础：attention、softmax 与位置编码</span><button class="cite" type="button" data-ref="2.0" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：attention 让每个 token 去前文里"查"和自己有关的 token，按相关程度把它们的内容加权平均，作为自己的新信息；softmax 负责把"相关程度"变成加起来为 1 的权重；位置编码负责告诉模型谁在前、谁在后。</strong> 这一节先把三样东西的公式和图摆出来，2.1 之后再逐个展开细节。</p>
+<p><strong>① attention 在做什么</strong></p>
+<p>每个 token 的向量 $x$ 先被三个矩阵投影成三种身份：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>公式</th>
+<th>直觉</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>query</td>
+<td>$q = xW_Q$</td>
+<td>我在找什么</td>
+</tr>
+<tr>
+<td>key</td>
+<td>$k = xW_K$</td>
+<td>我身上有什么标签</td>
+</tr>
+<tr>
+<td>value</td>
+<td>$v = xW_V$</td>
+<td>被选中时我交出去的内容</td>
+</tr>
+</tbody>
+</table>
+<p>把一句话的 t 个 token 叠成矩阵 $X$（每行一个 token），一个头的计算就是一行公式：</p>
+<p>$$Q = XW_Q,\quad K = XW_K,\quad V = XW_V, \qquad \text{Attention}(Q,K,V) = \text{softmax}\!\Big(\frac{QK^\top}{\sqrt{d_{\text{head}}}} + M\Big)\,V$$</p>
+<p>$M$ 是 mask：可以看的位置填 0，不能看的（因果模型里是"未来"的位置）填 $-\infty$。</p>
+<figure><img src="attention-flow.png" alt="一个头里的 attention：X 投影成 Q、K、V；Q 和 K 的点积除以 √d 得到打分，未来位置被 mask 成 −∞；逐行 softmax 得到注意力权重 A，每行和为 1；A 乘 V 得到输出 Z，例如 z₃ = 0.21·v₁ + 0.15·v₂ + 0.64·v₃"><figcaption>一个头里的 attention：X 投影成 Q、K、V；Q 和 K 的点积除以 √d 得到打分，未来位置被 mask 成 −∞；逐行 softmax 得到注意力权重 A，每行和为 1；A 乘 V 得到输出 Z，例如 z₃ = 0.21·v₁ + 0.15·v₂ + 0.64·v₃</figcaption></figure>
+<p>按图走一遍（数字沿用 <a href="#23-softmax-归一化的轴">2.3</a> 的例子，看第 3 个 token 那一行）：</p>
+<ol>
+<li><strong>打分</strong>：$q_3$ 和 $k_1, k_2, k_3$ 分别做点积再除以 $\sqrt d$，得到 $[0.33,\ 0,\ 1.45]$。点积越大，说明"我要找的"和"你的标签"越对得上。</li>
+<li><strong>mask</strong>：$k_4$ 是未来的 token，第 3 个 token 生成时还看不到它，打分设成 $-\infty$。</li>
+<li><strong>softmax</strong>：逐行把打分变成权重 $[0.21,\ 0.15,\ 0.64,\ 0]$，非负且加起来是 1。</li>
+<li><strong>取值</strong>：用这组权重对 value 加权平均，$z_3 = 0.21\,v_1 + 0.15\,v_2 + 0.64\,v_3$。注意 V 不参与打分，只在这一步被取用。</li>
+</ol>
+<p><strong>多头</strong>：上面是一个头。Gemma 2 27B 每层有 32 个头，各自用自己的 $W_Q, W_K, W_V$ 独立做一遍，输出拼起来再乘 $W_O$，加回残差流：</p>
+<p>$$\text{MultiHead}(X) = \text{Concat}(\text{head}_1, \dots, \text{head}_{32})\,W_O$$</p>
+<p>Gemma 2 27B 一个头里的形状（t 是序列长度）：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>形状</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$X$</td>
+<td>$t \times 4608$</td>
+<td>残差流</td>
+</tr>
+<tr>
+<td>$Q, K, V$（单头）</td>
+<td>$t \times 128$</td>
+<td>head_dim = 128，见 <a href="#21-head_dim-与-d_model-已经解耦">2.1</a></td>
+</tr>
+<tr>
+<td>打分 $QK^\top$、权重 $A$</td>
+<td>$t \times t$</td>
+<td>每个 query 对每个 key 一个数，这就是 attention 随长度平方增长的来源</td>
+</tr>
+<tr>
+<td>单头输出 $AV$</td>
+<td>$t \times 128$</td>
+<td></td>
+</tr>
+<tr>
+<td>32 头拼接后</td>
+<td>$t \times 4096$</td>
+<td>再乘 $W_O$（$4096 \times 4608$）回到 $t \times 4608$</td>
+</tr>
+</tbody>
+</table>
+<p>细节在后面：投影和切头的顺序见 <a href="#22-先投影再切头">2.2</a>，softmax 的轴和 $\sqrt d$ 见 <a href="#23-softmax-归一化的轴">2.3</a>，哪些步骤跨位置见 <a href="#24-token-mixing-vs-channel-mixing">2.4</a>，K/V 头比 Q 头少一半见 <a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a>。</p>
+<p><strong>② softmax：把一组打分变成概率</strong></p>
+<p>$$\text{softmax}(z)_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$$</p>
+<p>两步：先取指数，任何实数都变成正数；再除以总和，加起来正好是 1。名字的意思是"软的 argmax"：argmax 把全部权重给最大的那一个，softmax 大部分给最大的，其余按差距分一点。</p>
+<figure><img src="softmax-steps.png" alt="softmax 的三步：打分 [2, 1, 0.5, −1] 取指数后变成 [7.39, 2.72, 1.65, 0.37]，除以总和 12.12 得到 [0.61, 0.22, 0.14, 0.03]；如果打分整体放大 4 倍，结果变成 [0.980, 0.018, 0.002, 0.000]，几乎全部给最大的那个"><figcaption>softmax 的三步：打分 [2, 1, 0.5, −1] 取指数后变成 [7.39, 2.72, 1.65, 0.37]，除以总和 12.12 得到 [0.61, 0.22, 0.14, 0.03]；如果打分整体放大 4 倍，结果变成 [0.980, 0.018, 0.002, 0.000]，几乎全部给最大的那个</figcaption></figure>
+<p>从图里能读出三个性质：</p>
+<ul>
+<li><strong>输出非负、加起来是 1</strong>，所以能当加权平均的系数。</li>
+<li><strong>保持大小顺序</strong>：打分大的，权重也大。</li>
+<li><strong>放大差距，而且对尺度很敏感</strong>：打分 $[2, 1, 0.5, -1]$ 的最大权重是 0.61；同一组打分乘 4，最大权重变成 0.98，几乎成了 argmax。这就是 attention 打分要除以 $\sqrt{d_{\text{head}}}$ 的原因：点积的数值随维度变大，不除就会落进这种"几乎只看一个"的饱和区，梯度很小（推导见 <a href="#23-softmax-归一化的轴">2.3</a>，更多性质见 <a href="#113-概率论">11.3</a>）。</li>
+</ul>
+<p><strong>③ 位置编码：告诉模型顺序</strong></p>
+<p><strong>为什么需要。</strong> 看上面的公式，attention 只比较向量的内容，不知道每个向量排在第几位。如果不加任何位置信息、也不加因果 mask，把输入的词打乱顺序，每个词的输出只是跟着换了位置，数值完全不变。"狗咬人"和"人咬狗"会得到同样的结果。所以位置信息必须额外放进去，主流有两种放法：</p>
+<figure><img src="positional-encoding.png" alt="两种位置编码。左：正弦位置编码的热图，每一行是一个位置的编码向量，左边的维度随位置变化快，右边的变化慢。右：RoPE 把 q、k 按各自的位置旋转，位置 (1, 3) 和 (5, 7) 都相差 2，转完后夹角相同，点积都是 0.657"><figcaption>两种位置编码。左：正弦位置编码的热图，每一行是一个位置的编码向量，左边的维度随位置变化快，右边的变化慢。右：RoPE 把 q、k 按各自的位置旋转，位置 (1, 3) 和 (5, 7) 都相差 2，转完后夹角相同，点积都是 0.657</figcaption></figure>
+<p><strong>(a) 正弦位置编码：加在输入上</strong>（原始 Transformer，Vaswani et al. 2017）。给第 $m$ 个位置造一个和 embedding 同样长的向量 $p_m$，直接加到 embedding 上：</p>
+<p>$$p_{m,\,2i} = \sin\!\big(m \,/\, 10000^{2i/d}\big), \qquad p_{m,\,2i+1} = \cos\!\big(m \,/\, 10000^{2i/d}\big), \qquad x_m \leftarrow x_m + p_m$$</p>
+<p>每一对维度 $(2i, 2i+1)$ 是一个以固定频率转动的"指针"。左图里，前面的维度频率高，位置每变一下就变很多，分辨相邻的词；后面的维度频率低，要走很远才变一点，分辨大范围的距离。像钟表的秒针和时针，合起来每个位置的编码都不一样。GPT-2 用的是另一种加法：每个位置一个可学习的向量，训练出来，而不是用公式算。</p>
+<p><strong>(b) RoPE：加在注意力里</strong>（Gemma 2、Llama、Qwen、DeepSeek 都用）。不往残差流里加东西，而是在算点积之前，把 q 和 k 按各自的位置旋转。同样把向量两两分组，每一对看成平面上的一个点，第 $m$ 个位置的 q 转 $m\theta_i$ 角：</p>
+<p>$$\begin{pmatrix} q'_{2i} \\ q'_{2i+1} \end{pmatrix} = \begin{pmatrix} \cos m\theta_i & -\sin m\theta_i \\ \sin m\theta_i & \cos m\theta_i \end{pmatrix} \begin{pmatrix} q_{2i} \\ q_{2i+1} \end{pmatrix}, \qquad \theta_i = 10000^{-2i/d}$$</p>
+<p>k 也一样，只是用它自己的位置 $n$。好处是点积只剩相对位置：</p>
+<p>$$q'_m \cdot k'_n = q^\top R_{n-m}\, k$$</p>
+<p>右图是二维的情况：q 在位置 1、k 在位置 3，和 q 在位置 5、k 在位置 7，两者都相差 2。两个向量各自转了不同的角度，但夹角一样，点积都是 0.657。模型从打分里读到的只有"相隔多远"，不是"各在第几位"。为什么这样、频率怎么设、超出训练长度为什么失效，见 <a href="#28-rope把位置写成旋转角">2.8</a>–<a href="#210-rope-之外alibi-与-nope">2.10</a>。</p>
+<p>（三张图由 <code>fig_attention_basics.py</code> 生成。脚本会检查 attention 图的打分经 softmax 后正好回到 2.3 的那张权重表，以及 RoPE 两个例子的点积相等。）</p>
 <h3 id="21-head_dim-与-d_model-已经解耦" class="anchored" data-num="2.1"><span class="clause">2.1</span><span class="htext">head_dim 与 d_model 已经解耦</span><button class="cite" type="button" data-ref="2.1" aria-label="复制章节引用">§</button></h3>
 <p><code>head_dim = d_model / n_heads</code> 只是原始论文的<strong>约定</strong>（512/8=64），不是数学要求。</p>
 <p><strong>真正的形状约束只有两条</strong>：Q 和 K 的 head_dim 必须相同（点积要求）；<code>W_O</code> 的输出必须是 <code>d_model</code>（残差要求）。中间那个宽度 <code>n_h × d_head</code> <strong>完全自由</strong>。</p>
@@ -2594,7 +2704,8 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p>这也是为什么单个神经元经常能被解读出"人能看懂的模式"（Geva et al. 2021 逐个检查发现浅层对应句法、深层对应语义主题，见附录 D）：它就是一个专职的模式探测器，命中了就往外写一段固定内容。</p>
+<p>这也是为什么单个神经元经常能被解读出"人能看懂的模式"。Geva et al. 2021 的做法是：拿大量文本跑模型，挑出让第 i 个神经元激活最强的那些片段，看它们有什么共同点。结果浅层神经元多对应表层模式（比如某个固定搭配），深层神经元多对应语义主题（比如都在谈电视节目）。能这样逐个研究，是因为每个神经元的行为完全由两个固定向量决定：<code>kᵢ</code> 决定<strong>什么时候亮</strong>，<code>vᵢ</code> 决定<strong>亮了写什么</strong>，不论输入是什么，它能写进输出的只有 <code>vᵢ</code> 这一个方向，变的只是强度；而且 act 逐元素作用，它亮不亮和其他神经元无关。</p>
+<p>不过"经常"不等于"总是"：很多神经元会同时对几种无关的模式响应（多义），原因见 <a href="#83-叠加superposition">8.3</a>。神经元到底能不能当作解释单位，以及 2025–2026 年的新证据，见第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章。</p>
 <p>规模：<code>36864 槽/层 × 46 层 = 1,695,744 个记忆槽</code>，每槽 3 个 4608 维向量，<code>1.7M × 13824 = 23.4B</code> ✓ 正好是 FFN 参数量。</p>
 <p><strong>与 attention 的对偶</strong>：</p>
 <p>$$\text{Attention}(x) = \sum_j \alpha_j v_j \qquad\qquad \text{FFN}(x) = \sum_i \beta_i v_i$$</p>
@@ -2737,31 +2848,67 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <thead>
 <tr>
 <th>组件</th>
-<th>非线性</th>
+<th>非线性从哪来</th>
+<th>一个反例</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>RMSNorm</td>
-<td>有（除以自身范数）</td>
+<td>除以 x 自己的均方根</td>
+<td>输入翻倍，输出不变</td>
 </tr>
 <tr>
 <td>QKᵀ → softmax</td>
-<td>有（softmax + Q、K 都来自 x，本身二次）</td>
+<td>① Q、K 都由 x 算出，相乘是二次的；② softmax</td>
+<td>输入翻倍，分数变 4 倍；softmax 输入翻倍，输出不翻倍</td>
 </tr>
 <tr>
 <td>FFN</td>
-<td>有（GELU + 门控相乘）</td>
+<td>① GELU；② 门控相乘，两路都依赖 x</td>
+<td>GELU(1)+GELU(−1) ≠ GELU(0)；去掉 GELU 只剩门控，输入翻倍，输出变 4 倍</td>
 </tr>
 <tr>
 <td>全部权重矩阵</td>
 <td><strong>无，纯线性</strong></td>
+<td>—</td>
 </tr>
 </tbody>
 </table>
+<p>判断方法就是上面那两条，最好用的是齐次性：<strong>把输入换成 $2x$，看输出是不是正好变成 2 倍</strong>。不是 2 倍，就是非线性。逐行看：</p>
+<p><strong>1. RMSNorm：除以自身范数</strong></p>
+<p><a href="#43-rmsnorm">4.3</a> 的公式核心是把向量除以它自己的均方根。因为 $\text{RMS}(x) = \Vert x\Vert/\sqrt d$，去掉常数 $\sqrt d$ 和逐元素缩放 $\gamma$（这两个都是线性的），剩下的就是：</p>
+<p>$$f(x) = \frac{x}{\Vert x\Vert}$$</p>
+<ul>
+<li><strong>为什么非线性</strong>：分母不是固定常数，而是随输入 $x$ 一起变。</li>
+<li><strong>代入 $2x$</strong>：$f(2x) = \dfrac{2x}{\Vert 2x\Vert} = \dfrac{2x}{2\Vert x\Vert} = f(x)$。输入放大 2 倍，输出纹丝不动（还是 1 倍，不是 2 倍），齐次性不成立。这就是 <a href="#44-雅可比与-0-次齐次">4.4</a> 说的 <strong>0 次齐次</strong>：输入乘 $c$，输出乘 $c^0 = 1$。</li>
+<li><strong>可加性也不成立</strong>：取 $a=(1,0)$、$b=(0,1)$，分别归一化再相加得 $(1,1)$；先相加再归一化得 $(1,1)/\sqrt2 \approx (0.71, 0.71)$。</li>
+<li>几何上，它把所有向量拉到同一个球面上，只保留方向，就是 <a href="#42-几何图像投影与缩放">4.2</a> 图里的"第二步"。（分母里还有个很小的 $\epsilon$，翻倍后的输出因此不是严格不变，差别可以忽略。）</li>
+</ul>
+<p><strong>2. $QK^\top \to \text{softmax}$：两层非线性叠在一起</strong></p>
+<p>① <strong>Q、K 都来自 $x$，本身是二次的。</strong> $Q = xW_Q$ 和 $K = xW_K$ 各自都是线性的，但乘在一起时 $x$ 出现了两次：</p>
+<p>$$QK^\top = (xW_Q)(xW_K)^\top = x\,(W_Q W_K^\top)\,x^\top$$</p>
+<ul>
+<li><strong>代入 $2x$</strong>：$Q$ 放大 2 倍，$K$ 也放大 2 倍，乘积放大 $2\times2 = 4$ 倍。和 $y = x^2$ 一样是二次项，不是 2 倍。</li>
+<li>所以哪怕后面不接 softmax，光 $QK^\top$ 这一步就已经是非线性的。</li>
+<li>3.1 节 GeGLU 的门控相乘 $\odot$ 被算作非线性，也是这个原因：两边都带 $x$，一乘就是二次项（下面 FFN 那条再展开）。</li>
+</ul>
+<p>② <strong>softmax。</strong></p>
+<p>$$\text{softmax}(s)_i = \frac{e^{s_i}}{\sum_j e^{s_j}}$$</p>
+<ul>
+<li>先套了指数函数 $e^{(\cdot)}$，又像 RMSNorm 一样除以一个依赖输入自身的求和项，两处都是非线性。</li>
+<li><strong>代入 $2s$</strong>：$\text{softmax}([1, 0]) = [0.73, 0.27]$，$\text{softmax}([2, 0]) = [0.88, 0.12]$，而 2 倍应是 $[1.46, 0.54]$。其实不用算也知道：softmax 的输出每行加起来恒为 1，输入怎么放大，输出加起来都不可能变成 2。</li>
+</ul>
+<p>一个容易混淆的点：<strong>权重一旦算定，"按权重对 V 加权平均"这一步本身是线性的</strong>。attention 的非线性在于权重是从 $x$ 算出来的，由输入决定"看谁"。</p>
+<p><strong>3. FFN：GELU + 门控相乘</strong></p>
+<p>① <strong>GELU。</strong> $\text{GELU}(z) = z\,\Phi(z)$，乘的 $\Phi(z)$ 随输入变，和 RMSNorm 的分母一样不是常数。用可加性测：</p>
+<p>$$\text{GELU}(1) + \text{GELU}(-1) = 0.841 - 0.159 = 0.683 \;\neq\; \text{GELU}(1 + (-1)) = \text{GELU}(0) = 0$$</p>
+<p>② <strong>门控相乘。</strong> GeGLU 的中间结果是 $\text{GELU}(xW_{gate}) \odot (xW_{up})$，两路都依赖 $x$。即使把 GELU 拿掉，剩下的 $(xW_{gate}) \odot (xW_{up})$ 代入 $2x$ 后，两路各放大 2 倍，逐元素相乘后放大 4 倍，和 $QK^\top$ 一样是二次项。所以 GeGLU 就算把激活换成恒等函数，也还是非线性的。</p>
+<p><strong>4. 全部权重矩阵：线性。</strong> $W_Q$、$W_K$、$W_V$、$W_O$、$W_{gate}$、$W_{up}$、$W_{down}$ 单拿出来都只是"$x$ 乘一个固定矩阵"，代入 $2x$ 输出正好 2 倍。</p>
 <blockquote>
-<p><strong>带参数的部分全是线性的，非线性全在不带参数的地方。</strong></p>
+<p><strong>带参数的部分全是线性的，非线性全在不带参数的地方</strong>：除以自身范数、两个依赖 $x$ 的量相乘、softmax、GELU，都没有可学习的参数。参数只决定"往哪个方向投影"，弯曲来自这几个固定的运算。</p>
 </blockquote>
+<p>（上面的数字都用 numpy 核对过：RMSNorm 对 $x$ 和 $2x$ 输出相同；$QK^\top$ 和去掉 GELU 的门控在输入翻倍后都正好变 4 倍；softmax 和 GELU 的数值同上。）</p>
 <h3 id="34-为什么必须交替" class="anchored" data-num="3.4"><span class="clause">3.4</span><span class="htext">为什么必须交替</span><button class="cite" type="button" data-ref="3.4" aria-label="复制章节引用">§</button></h3>
 <p>去掉 FFN 只堆纯注意力，输出会<strong>双指数级塌缩成秩 1</strong>（Dong et al. 2021, <em>Attention is not all you need</em>），所有 token 表示趋同。拆成三步看这是怎么发生的。</p>
 <p><strong>第一步：attention 的输出本质是加权平均</strong>。见 <a href="#23-softmax-归一化的轴">2.3</a>，softmax 保证每行权重和为 1、全部非负——这正是"加权平均"的定义。一个 token 新的表示，是它自己和其他 token 的 value 向量按某种权重<strong>混合</strong>出来的，混合结果不可能比参与混合的向量更"极端"，只会落在它们中间。</p>
@@ -4958,7 +5105,7 @@ loss = -log_probs[correct_id]                        # 1 次索引
 <p>d = 4608 时这个数天文级。代价是任意两方向间有一点串扰。</p>
 <p><strong>为什么串扰不致命</strong>：特征是<strong>稀疏</strong>的，任意时刻只有极少数概念激活。"埃菲尔铁塔"和"食蚁兽"共享维度不要紧，因为几乎不同时出现。</p>
 <p><strong>可观察后果</strong>：神经元是<strong>多义的</strong>（polysemantic）——单个神经元会同时对"学术引用""韩语文本""DNA 序列"响应。不是模型糊涂，是它在同一批维度上叠放了多个特征。</p>
-<p>形式化见 Elhage et al. 2022（Anthropic，<em>Toy Models of Superposition</em>）。<strong>稀疏自编码器（SAE）就是拆包工具</strong>——投影到几万维的稀疏空间，把叠在一起的特征分离成单义的。</p>
+<p>形式化见 Elhage et al. 2022（Anthropic，<em>Toy Models of Superposition</em>）。<strong>稀疏自编码器（SAE）是为拆包设计的工具</strong>：投影到几万维甚至更高维的稀疏空间，试图把叠在一起的特征分离成单义的。但 2025–2026 年的研究发现，SAE 拆出的特征随训练种子变化很大，可解释性只比原神经元好一点，其中最稳定的那部分往往就是原来的神经元。详见第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章。</p>
 <h3 id="84-幻觉是解压伪影" class="anchored" data-num="8.4"><span class="clause">8.4</span><span class="htext">幻觉是解压伪影</span><button class="cite" type="button" data-ref="8.4" aria-label="复制章节引用">§</button></h3>
 <pre><code>训练语料（几十 TB）
       ↓ 有损压缩
@@ -7508,6 +7655,147 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <p><strong>评测分数是带误差的测量值。</strong> 误差有两层：换题的误差只能靠加题减小，重跑的误差可以靠多次采样减小；比较两个模型时，配对能把共同的题目难度抵消掉。</p>
 </blockquote>
 <hr />
+<h1 class="part">第八部分：可解释性</h1>
+<h2 id="13-可解释性神经元能不能当解释单位" class="anchored" data-num="13"><span class="clause">13</span><span class="htext">可解释性：神经元能不能当解释单位</span><button class="cite" type="button" data-ref="13" aria-label="复制章节引用">§</button></h2>
+<blockquote>
+<p><a href="#32-ffn-是一张-key-value-查找表">3.2</a> 说每个 FFN 神经元是一个 (key, value) 对，可以单独解读；<a href="#83-叠加superposition">8.3</a> 又说神经元是多义的，要用 SAE 拆开。这两句话放在一起像是矛盾的。这一章把它们对上，并整理 2025–2026 年的新证据：<strong>神经元整体上比几年前认为的更适合当解释单位，但"每个神经元只管一件事"仍然不成立。</strong></p>
+</blockquote>
+<h3 id="131-怎么解读一个神经元" class="anchored" data-num="13.1"><span class="clause">13.1</span><span class="htext">怎么"解读"一个神经元</span><button class="cite" type="button" data-ref="13.1" aria-label="复制章节引用">§</button></h3>
+<p>按 3.2 的公式，第 i 个神经元的行为完全由两个固定向量决定：$k_i$ 决定<strong>什么时候亮</strong>，$v_i$ 决定<strong>亮了写什么</strong>。解读也就从这两头入手：</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>做法</th>
+<th>回答的问题</th>
+<th>代表工作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>看输入端：最强激活样本</strong></td>
+<td>拿大量文本跑模型，记录 $\text{act}(x\cdot k_i)$，挑出激活最强的几十个片段，看它们的共同点</td>
+<td>$k_i$ 在检测什么</td>
+<td>Geva et al. 2021</td>
+</tr>
+<tr>
+<td><strong>看输出端：投影到词表</strong></td>
+<td>把 $v_i$ 乘上 unembedding 矩阵，看它把哪些词的 logit 推高</td>
+<td>$v_i$ 写进去的内容最终偏向哪些词</td>
+<td>Geva et al. 2022</td>
+</tr>
+<tr>
+<td><strong>自动解释</strong></td>
+<td>让一个大模型读最强激活样本、写一句解释，再让它只凭这句解释去预测激活，用预测和真实激活的相关性给解释打分</td>
+<td>解释有多准，能不能批量做</td>
+<td>Bills et al. 2023（OpenAI）</td>
+</tr>
+<tr>
+<td><strong>因果干预</strong></td>
+<td>把神经元置零或放大，看输出怎么变</td>
+<td>它是不是真的<strong>在被用</strong></td>
+<td>ROME 类方法（<a href="#81-为什么是-ffn">8.1</a>）</td>
+</tr>
+</tbody>
+</table>
+<p>前两种只是<strong>相关</strong>证据，第四种才是<strong>因果</strong>证据。</p>
+<p><strong>为什么只盯 FFN 中间层，不去解读残差流的某一维</strong>：FFN 中间层有逐元素激活，act 对每个坐标单独起作用，坐标轴本身因此有意义，这叫<strong>特权基</strong>（privileged basis，Elhage et al. 2022 的用语）。残差流上只有加法和线性投影，信息可以存在任意方向上，单看某个坐标轴通常读不出东西。</p>
+<p><strong>最强激活样本的局限</strong>：它只看激活最强的那一端。一个神经元可能在最强端很干净，在中等强度时却对很多无关输入都有响应。Bills et al. 2023 用 GPT-4 去解释 GPT-2 XL 的约 30 万个神经元，打分达到 0.8 的只有一千多个。这是"单个神经元经常多义"最常被引用的证据之一。</p>
+<h3 id="132-sae-与-transcoder另训一张更宽的表" class="anchored" data-num="13.2"><span class="clause">13.2</span><span class="htext">SAE 与 transcoder：另训一张更宽的表</span><button class="cite" type="button" data-ref="13.2" aria-label="复制章节引用">§</button></h3>
+<p>8.3 的叠加论证给了一条思路：既然特征数远多于神经元数，就<strong>另训练一个更宽、更稀疏的模型</strong>，把叠在一起的特征拆开。</p>
+<p><strong>稀疏自编码器（SAE）</strong>：拿某一层的激活 $x$，编码到一个比原来宽几十倍的稀疏向量 $f$，再解码回来：</p>
+<p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat{x} = \sum_j f_j\, d_j + b_{\text{dec}}$$</p>
+<p>$$\mathcal{L} = \|x - \hat{x}\|^2 + \lambda \|f\|_1$$</p>
+<p>第一项要求还原得准，第二项要求每次只有很少的 $f_j$ 非零。训练完后，每个 $f_j$（连同它的解码方向 $d_j$）就是一个候选"特征"。</p>
+<ul>
+<li>Bricken et al. 2023（Anthropic，<em>Towards Monosemanticity</em>）在单层小模型上做到了，拆出的特征比原神经元好解释得多</li>
+<li>Templeton et al. 2024（<em>Scaling Monosemanticity</em>）扩展到 Claude 3 Sonnet，最大的 SAE 有 3400 万个特征</li>
+<li><strong>Gemma Scope</strong>（Lieberum et al. 2024，Google DeepMind）为 Gemma 2 2B 和 9B 的所有层、所有子层都训练了 SAE（JumpReLU 变体），<strong>27B 只覆盖了部分层</strong>。本文的主角也有现成的 SAE 可以用</li>
+</ul>
+<p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。Anthropic 2025 年的电路追踪（Ameisen et al. 2025；Lindsey et al. 2025）用的是它的跨层版本（cross-layer transcoder）。</p>
+<p><strong>和 3.2 的联系</strong>：SAE 的解码 $\sum_j f_j d_j$，与 FFN 的 $\sum_i \text{act}(x\cdot k_i)\,v_i$ 是同一个形状。Transcoder 更直接，它<strong>本身就是一个 FFN</strong>，只是更宽、更稀疏。所以"神经元 vs SAE 特征"之争，本质上是下面两张 key-value 表谁更好读：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>原 FFN</th>
+<th>SAE / transcoder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>槽数</td>
+<td>每层 36864（Gemma 2 27B）</td>
+<td>每层几万到几百万</td>
+</tr>
+<tr>
+<td>怎么来的</td>
+<td>和整个模型一起训练，为预测下一个 token 服务</td>
+<td>事后单独训练，目标是模仿原层</td>
+</tr>
+<tr>
+<td>稀疏程度</td>
+<td>门控激活，不算特别稀疏</td>
+<td>训练目标里显式要求稀疏</td>
+</tr>
+<tr>
+<td>是不是模型真正用的</td>
+<td>是，模型就是用它算的</td>
+<td>是近似，有重建误差</td>
+</tr>
+</tbody>
+</table>
+<h3 id="133-20252026-年的反转神经元本身没那么糟" class="anchored" data-num="13.3"><span class="clause">13.3</span><span class="htext">2025–2026 年的反转：神经元本身没那么糟</span><button class="cite" type="button" data-ref="13.3" aria-label="复制章节引用">§</button></h3>
+<p>前几年的主流做法是：神经元多义、不好读，所以先用 SAE 拆开，再分析拆出来的特征。2025–2026 年的一批工作从两个方向动摇了这个前提。</p>
+<p><strong>SAE 那一侧：拆出来的特征不稳定，也不一定更有用</strong></p>
+<ul>
+<li><strong>换个随机种子，特征就不一样了</strong>（Paulo &amp; Belrose 2025）：同一个模型、同一批数据，只改 SAE 的初始化种子。在 Llama 3 8B 一个 FFN 上训练的 13.1 万特征 SAE，<strong>只有约 30% 的特征在不同种子之间是共享的</strong>。作者的结论是：SAE 特征是激活空间的一种"实用的分解"，不是模型"真正在用"的那份特征清单</li>
+<li><strong>下游任务上没有稳定优势</strong>（Kantamneni et al. 2025，Google DeepMind 等）：在数据少、类别不平衡、标签噪声、分布偏移四种情形下用 SAE 特征做探针，SAE 偶尔在个别数据集上更好，但<strong>加进 SAE 并不能稳定地胜过只用普通基线</strong></li>
+</ul>
+<p><strong>神经元那一侧：直接用神经元也能做得很好</strong></p>
+<ul>
+<li><strong>可解释性和 SAE 差不多</strong>（Ye et al. 2025，NeurIPS 2025）：直接用 3.2 的 key-value 视角，拿现代可解释性基准去评测原始 FFN 的 key/value 向量。SAE 只带来"可观察但很小"的提升，有些方面原始 FFN 反而更好。作者称 FFN 是一个<strong>很强的基线</strong></li>
+<li><strong>电路在神经元基底上就是稀疏的</strong>（Arora et al. 2026，ICML 2026）：直接在 MLP 神经元上做基于梯度的归因和电路追踪。在主谓一致任务上，<strong>约 10² 个 MLP 神经元</strong>组成的电路就足以控制模型行为。在"某城市所在州的首府"这类两跳推理任务上，少量神经元编码了中间推理步骤，干预它们能改变输出。作者的结论是：<strong>MLP 神经元作为特征基底，和 SAE 一样稀疏</strong></li>
+<li><strong>很多 transcoder 特征其实就是神经元</strong>（Shabalin &amp; Piotrowski 2026，NeurIPS 2026 workshop）：分析 13 个公开的 transcoder，发现有一类特征的权重几乎和单个 MLP 神经元对齐，作者叫它"神经元特征"。在靠后的层，这类特征占了活跃特征的相当一部分。而且<strong>只有这类特征和原 MLP 有稳定的对应关系</strong>，其他特征换一次训练变化更大，也更接近随机初始化</li>
+</ul>
+<p><strong>MoE 的专家更干净</strong>（Herbst et al. 2026，ICML 2026）：用稀疏探针比较，MoE 模型里专家的神经元<strong>一致地比稠密 FFN 的神经元更少多义</strong>，而且路由越稀疏，差距越大。作者把原因归于稀疏性把神经元和专家推向单义。专家本身更像"细粒度的任务专家"，例如专管 LaTeX 里的闭合括号，而不是按学科划分的领域专家。这和 Mixtral 论文（Jiang et al. 2024）的路由分析一致：那里也没看到专家按学科分工。路由和细粒度专家见 <a href="#36-moe把一个-ffn-拆成很多个每个-token-只走几个">3.6</a>。</p>
+<p class="warn">⚠️ 保留：以上 2026 年的结论只核对了论文摘要。Shabalin &amp; Piotrowski 是 workshop 论文。另有一篇标题很像的 <em>Revenge of Monosemanticity</em>（Abedsoltan et al. 2026）是理论工作，研究的是聚类数据上的回归 MLP，<strong>不涉及语言模型</strong>，不要拿来当本章结论的证据。</p>
+<h3 id="134-现在该怎么说" class="anchored" data-num="13.4"><span class="clause">13.4</span><span class="htext">现在该怎么说</span><button class="cite" type="button" data-ref="13.4" aria-label="复制章节引用">§</button></h3>
+<table>
+<thead>
+<tr>
+<th>说法</th>
+<th>现状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单个神经元<strong>经常</strong>能读出人能看懂的模式</td>
+<td>✅ 成立</td>
+</tr>
+<tr>
+<td><strong>每个</strong>神经元只对应一种模式</td>
+<td>❌ 不成立。多义神经元普遍存在，Shabalin &amp; Piotrowski 的摘要里仍写着神经元"普遍被认为是多义的"</td>
+</tr>
+<tr>
+<td>神经元太乱，<strong>不能</strong>当分析单位，必须先用 SAE 拆开</td>
+<td>❌ 被削弱。电路分析和可解释性基准上，神经元和 SAE 差不多</td>
+</tr>
+<tr>
+<td>SAE 拆出的是模型<strong>真正使用</strong>的单义特征</td>
+<td>⚠️ 存疑。换种子只有约 30% 特征共享；transcoder 中最稳定的那部分恰恰就是神经元</td>
+</tr>
+<tr>
+<td>叠加存在，特征数多于神经元数</td>
+<td>✅ 仍是主流解释，8.3 的论证不变</td>
+</tr>
+</tbody>
+</table>
+<p>用 3.2 的语言来说：<strong>模型自己训练出来的那张 36864 槽的 key-value 表，本身已经相当好读</strong>。另训一张几十万槽的表去模仿它，换来的可读性提升比预期小，而新表里最可靠的那些槽，很多就是原表里的槽。</p>
+<blockquote>
+<p><strong>多义是真的，但它是"一部分神经元兼职几份工作"，不是"神经元一团乱麻"。</strong> 想知道模型在做什么，先直接看神经元往往就够；SAE 和 transcoder 是补充工具，不是必经的第一步。</p>
+</blockquote>
+<hr />
 <h2 id="附录-a勘误与易踩的坑" class="anchored"><span class="htext">附录 A：勘误与易踩的坑</span><button class="cite" type="button" data-ref="附录 A：勘误与易踩的坑" aria-label="复制章节引用">§</button></h2>
 <h3 id="a1-原图gemma-2-幻灯片的两处错误" class="anchored"><span class="htext">A.1 原图（Gemma 2 幻灯片）的两处错误</span><button class="cite" type="button" data-ref="A.1 原图（Gemma 2 幻灯片）的两处错误" aria-label="复制章节引用">§</button></h3>
 <table>
@@ -8076,6 +8364,58 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <td>Elhage et al. 2022, <em>Toy Models of Superposition</em>（Anthropic）</td>
 </tr>
 <tr>
+<td>FFN value 投影到词表</td>
+<td>Geva et al. 2022, <em>Transformer Feed-Forward Layers Build Predictions by Promoting Concepts in the Vocabulary Space</em>（arXiv 2203.14680，EMNLP 2022）</td>
+</tr>
+<tr>
+<td>自动解释神经元</td>
+<td>Bills et al. 2023, <em>Language models can explain neurons in language models</em>（OpenAI）</td>
+</tr>
+<tr>
+<td>SAE</td>
+<td>Bricken et al. 2023, <em>Towards Monosemanticity: Decomposing Language Models With Dictionary Learning</em>（Anthropic）；Templeton et al. 2024, <em>Scaling Monosemanticity</em>（Anthropic）</td>
+</tr>
+<tr>
+<td>Gemma 2 的 SAE</td>
+<td>Lieberum et al. 2024, <em>Gemma Scope: Open Sparse Autoencoders Everywhere All At Once on Gemma 2</em>（arXiv 2408.05147）</td>
+</tr>
+<tr>
+<td>Transcoder</td>
+<td>Dunefsky et al. 2024, <em>Transcoders Find Interpretable LLM Feature Circuits</em>（arXiv 2406.11944，NeurIPS 2024）</td>
+</tr>
+<tr>
+<td>电路追踪</td>
+<td>Ameisen et al. 2025, <em>Circuit Tracing: Revealing Computational Graphs in Language Models</em>；Lindsey et al. 2025, <em>On the Biology of a Large Language Model</em>（Anthropic）</td>
+</tr>
+<tr>
+<td>SAE 特征随种子变化</td>
+<td>Paulo &amp; Belrose 2025, <em>Sparse Autoencoders Trained on the Same Data Learn Different Features</em>（arXiv 2501.16615）</td>
+</tr>
+<tr>
+<td>SAE 做探针的效果</td>
+<td>Kantamneni et al. 2025, <em>Are Sparse Autoencoders Useful? A Case Study in Sparse Probing</em>（arXiv 2502.16681）</td>
+</tr>
+<tr>
+<td>FFN 与 SAE 可解释性相当</td>
+<td>Ye et al. 2025, <em>Transformer Key-Value Memories Are Nearly as Interpretable as Sparse Autoencoders</em>（arXiv 2510.22332，NeurIPS 2025）</td>
+</tr>
+<tr>
+<td>神经元基底上的电路</td>
+<td>Arora et al. 2026, <em>Language Model Circuits Are Sparse in the Neuron Basis</em>（arXiv 2601.22594，ICML 2026）</td>
+</tr>
+<tr>
+<td>transcoder 特征 ≈ 神经元</td>
+<td>Shabalin &amp; Piotrowski 2026, <em>Comparing Sparsified MLPs and Transcoders: Many Transcoder Features Are Neurons in Disguise</em>（arXiv 2610.24521，NeurIPS 2026 workshop）</td>
+</tr>
+<tr>
+<td>MoE 专家的多义性</td>
+<td>Herbst et al. 2026, <em>The Expert Strikes Back: Interpreting Mixture-of-Experts Language Models at Expert Level</em>（ICML 2026，PMLR 306）</td>
+</tr>
+<tr>
+<td>聚类回归中的单义神经元（理论）</td>
+<td>Abedsoltan et al. 2026, <em>Revenge of Monosemanticity: Neuron Specialization as a New Form of Feature Learning in MLPs</em>（arXiv 2608.24007）</td>
+</tr>
+<tr>
 <td>知识容量</td>
 <td>Allen-Zhu &amp; Li 2024, <em>Physics of Language Models 3.3: Knowledge Capacity Scaling Laws</em></td>
 </tr>
@@ -8494,13 +8834,13 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <li>✅ <strong>SFT / RLHF / DPO / GRPO 的训练流水线</strong>（2026-10-20 补入）→ <a href="#108-训练流水线每一步吃什么产出什么">10.8</a></li>
 <li>✅ <strong>LoRA / QLoRA 微调</strong> → <a href="#109-lora只训练一个低秩的增量">10.9</a></li>
 <li>✅ <strong>评测统计</strong>：置信区间、多次采样方差、配对比较 → 第 <a href="#12-评测统计一个分数有多可信">12</a> 章；所需的方差与中心极限定理补在 <a href="#113-概率论">11.3</a></li>
+<li>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章</li>
 </ul>
 <p><strong>还没聊到</strong>：</p>
 <ul>
 <li><strong>Gemma 2 的 logit soft-capping</strong>（attention 和最终 logits 各有一个）</li>
 <li><strong>KV cache 量化</strong>：DeepSeek-V2 部署时把 KV cache 压到平均 6 bit（<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到），和权重量化的难点有什么不同</li>
 <li><strong>长上下文训练数据</strong>：<a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>、<a href="#210-rope-之外alibi-与-nope">2.10</a> 的共同结论是位置编码只解决"别出分布"，真正决定有效长度的数据配方还没展开</li>
-<li><strong>SAE / 可解释性</strong>：怎么真的把叠加的特征拆出来</li>
 <li><strong>多模态</strong>：图像 patch 怎么变成"软 token"，以及 VLM 的两条路线</li>
 <li><strong>训练并行策略</strong>：DP / TP / PP / ZeRO 各自切的是什么</li>
 </ul>
