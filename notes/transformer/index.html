@@ -178,7 +178,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 119 节</p>
+    <p class="rail-meta">Gemma 2 27B · 120 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -215,6 +215,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#35-ffn-才是大头"><span class="nav-num">3.5</span><span class="nav-txt">FFN 才是大头</span></a>
 <a class="nav-sec" href="#36-moe每层放很多个-ffn每个-token-只走几个"><span class="nav-num">3.6</span><span class="nav-txt">MoE：每层放很多个 FFN，每个 token 只走几个</span></a>
 <a class="nav-sec" href="#37-负载均衡为什么路由会塌以及怎么防"><span class="nav-num">3.7</span><span class="nav-txt">负载均衡：为什么路由会塌，以及怎么防</span></a>
+<a class="nav-sec" href="#38-同样大小moe-真的比稠密模型好吗"><span class="nav-num">3.8</span><span class="nav-txt">同样大小，MoE 真的比稠密模型好吗</span></a>
 <a class="nav-ch" href="#4-归一化与残差流"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
 <a class="nav-sec" href="#41-layernorm-公式逐项拆解"><span class="nav-num">4.1</span><span class="nav-txt">LayerNorm 公式逐项拆解</span></a>
 <a class="nav-sec" href="#42-几何图像投影与缩放"><span class="nav-num">4.2</span><span class="nav-txt">几何图像：投影与缩放</span></a>
@@ -3344,6 +3345,35 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p>共享专家不是共识：Qwen1.5-MoE 用 4 个共享 + 60 个路由（选 4），Qwen2-57B-A14B 用 8 个共享 + 64 个路由（选 8），而 Qwen3 MoE 明确<strong>不用</strong>共享专家。</p>
 <h3 id="37-负载均衡为什么路由会塌以及怎么防" class="anchored" data-num="3.7"><span class="clause">3.7</span><span class="htext">负载均衡：为什么路由会塌，以及怎么防</span><button class="cite" type="button" data-ref="3.7" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：路由器有"富者愈富"的倾向，几个专家吃掉大部分 token，其余专家饿死。传统做法是加辅助损失惩罚不均衡，代价是干扰主任务；DeepSeek-V3 改成给每个专家一个只影响"选谁"、不进 loss 的偏置，按负载调。</strong></p>
+<figure><img src="moe-load-balance.png" alt="路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例"><figcaption>路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例</figcaption></figure>
+<p><strong>先看图。</strong> 上排是一个玩具模拟（<code>fig_load_balance.py</code>，8 个专家、每个 token 选 2 个），只演示机制，不是真实训练曲线。设定很简单：专家接到的 token 越多就学得越快，路由器又会把分数推向学得好的专家。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>发生了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不做均衡</td>
+<td>起初大家都在 1/8 附近，随机波动让某个专家略占上风；150 步之后差距开始自我放大，400 步时两个专家各占 50% 的分配，也就是<strong>所有 token 都只走这两个专家</strong>，其余 6 个饿死（MaxVio = 3.00）</td>
+</tr>
+<tr>
+<td>辅助损失</td>
+<td>每个专家都稳在 1/8（MaxVio ≈ 0）。⚠️ 这个玩具没有建模主任务质量，所以看不出"干扰主任务"的代价，那部分证据要看下文 Wang et al. 的实验</td>
+</tr>
+<tr>
+<td>偏置调节</td>
+<td>同样稳在 1/8（MaxVio = 0.01），而且偏置不进 loss</td>
+</tr>
+</tbody>
+</table>
+<p>下排是两种办法各自的一步：</p>
+<ul>
+<li><strong>辅助损失</strong>（左下）：$\partial\mathcal{L}/\partial P_i = \alpha N f_i$。专家 1 这个 batch 接了 34% 的 token，梯度是 0.01 × 8 × 0.34 = 0.027；专家 8 只接了 3%，梯度 0.002。<strong>接得越多，概率被压得越狠</strong>，差了 11 倍多（0.34 / 0.03）。</li>
+<li><strong>偏置调节</strong>（右下）：专家 1、2 之前一直超载，偏置被调成 −0.20、−0.15。这个 token 的原始分数里专家 1、2 最高（0.62、0.55），本来会选它们；加上偏置后最高的变成专家 4（0.50）和 6（0.45），于是改选 4、6。门控仍用原始分数：$g_4$ = 0.48 / (0.48 + 0.35) = 0.58，$g_6$ = 0.42。</li>
+</ul>
 <p><strong>塌缩是怎么发生的</strong></p>
 <p>Shazeer et al. 2017 的原话大意是：这种不均衡会自我强化，被偏爱的专家训练得更快，于是更容易被门控网络选中。和 <a href="#55-梯度的稀疏与稠密">5.5</a> 的稀疏梯度是同一个逻辑：没被选中就没梯度，没梯度就不进步，不进步就更不会被选中。</p>
 <table>
@@ -3463,6 +3493,99 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p><strong>稳定性的另一个技巧：router z-loss</strong>（ST-MoE，Zoph et al. 2022）：</p>
 <p>$$L_z = \frac{1}{B}\sum_{i=1}^{B}\Big(\log\sum_{j=1}^{N_E} e^{x_j^{(i)}}\Big)^2$$</p>
 <p>惩罚路由器 logits 的 log-sum-exp，把 logits 压小，系数取 0.001。动机是数值越大、舍入误差越大（论文指出 bf16 的舍入误差最坏可比 float32 大 65536 倍），路由器 logits 一大就容易引发不可恢复的训练不稳——和 <a href="#97-flashattention分块与在线-softmax">9.7</a> 的"减最大值防溢出"同属数值问题。Switch Transformer 的对策更直接：只在路由器内部用 float32。</p>
+<h3 id="38-同样大小moe-真的比稠密模型好吗" class="anchored" data-num="3.8"><span class="clause">3.8</span><span class="htext">同样大小，MoE 真的比稠密模型好吗</span><button class="cite" type="button" data-ref="3.8" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：要看"同样"指的是什么。每个 token 的计算量相同时，MoE 明显更好；总参数相同时，稠密模型是上界，MoE 最多接近：存知识的任务能追平，推理和数学追不上。MoE 真正的卖点是用几分之一的算力，拿到接近同尺寸稠密模型的效果，代价是显存。</strong></p>
+<p><strong>常见的比较为什么不公平。</strong> 发布出来的 MoE 往往比"原来的模型"大得多：Mixtral 8x7B 共 46.7B，对照的 Mistral 7B 是 7B；DeepSeekMoE 16B 对照 DeepSeek 7B；Qwen2-57B-A14B 是从 Qwen2-7B 改造来的。MoE 赢了这种比较，也可能只是因为参数多，不能说明架构更好。Mixtral 论文说它在多数基准上追平或超过 Llama 2 70B，但两者训练数据不同，也不是受控对照。</p>
+<p>要公平，先定好<strong>对齐哪个量</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>对齐什么</th>
+<th>谁更好</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每 token 计算量（激活参数）</td>
+<td><strong>MoE 明显更好</strong></td>
+<td>DeepSeekMoE 表 9：稠密的 Dense×4 每 token 激活 0.47B 专家参数，Pile loss 1.908；DeepSeekMoE 2B 只激活 0.24B（一半），loss 1.808。Switch Transformer 全文的比较也都是这种算力对齐</td>
+</tr>
+<tr>
+<td>总参数</td>
+<td><strong>稠密 ≥ MoE</strong>：知识类追平，推理类落后</td>
+<td>DeepSeekMoE 表 2（见下）；Mixture of Parrots（Jelassi et al. 2025）</td>
+</tr>
+<tr>
+<td>总参数和训练算力都相同</td>
+<td>MoE 可以略好，但要多吃数据</td>
+<td>Li et al. 2025：约 2B 规模、激活率约 20% 时，MoE 的 BPC 比同算力稠密模型低 0.0064，但需要约 4.6 倍的训练数据</td>
+</tr>
+<tr>
+<td>直接切现成的稠密 FFN</td>
+<td>比原模型略差，换来省算力</td>
+<td>MoEfication（Zhang et al. 2022）：用 10%–30% 的 FFN 参数保住 95% 以上的性能</td>
+</tr>
+</tbody>
+</table>
+<p><strong>总参数相同的直接对照：DeepSeekMoE 2B vs Dense×16</strong>（同样 100B token 训练）。Dense×16 是作者专门造的稠密对照：16 个每个都是标准 FFN 大小的专家<strong>全部激活</strong>，等于一个 16 倍宽的稠密 FFN，总参数和 DeepSeekMoE 2B 一样。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">Dense×16</th>
+<th style="text-align: right;">DeepSeekMoE 2B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>专家总参数</td>
+<td style="text-align: right;">1.89B</td>
+<td style="text-align: right;">1.89B</td>
+</tr>
+<tr>
+<td>每 token 激活的专家参数</td>
+<td style="text-align: right;">1.89B</td>
+<td style="text-align: right;"><strong>0.24B</strong></td>
+</tr>
+<tr>
+<td>每 2K token 的 FLOPs</td>
+<td style="text-align: right;">24.6T</td>
+<td style="text-align: right;"><strong>4.3T</strong></td>
+</tr>
+<tr>
+<td>Pile loss（越低越好）</td>
+<td style="text-align: right;"><strong>1.806</strong></td>
+<td style="text-align: right;">1.808</td>
+</tr>
+<tr>
+<td>HellaSwag</td>
+<td style="text-align: right;"><strong>55.1</strong></td>
+<td style="text-align: right;">54.8</td>
+</tr>
+<tr>
+<td>ARC-easy</td>
+<td style="text-align: right;"><strong>51.9</strong></td>
+<td style="text-align: right;">49.4</td>
+</tr>
+<tr>
+<td>TriviaQA</td>
+<td style="text-align: right;">16.5</td>
+<td style="text-align: right;"><strong>16.6</strong></td>
+</tr>
+<tr>
+<td>NaturalQuestions</td>
+<td style="text-align: right;"><strong>6.3</strong></td>
+<td style="text-align: right;">5.7</td>
+</tr>
+</tbody>
+</table>
+<p>稠密模型在大多数项上略好，但它每个 token 的计算量是 MoE 的 5.7 倍（24.6T / 4.3T）。论文自己把同参数的稠密模型称为 MoE 的"严格上界"，DeepSeekMoE 的成绩是"接近上界"，不是超过。</p>
+<p><strong>为什么稠密是上界。</strong> 接 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> 的切分等式：一层 MoE 的输出等于一个 $N \cdot w$ 宽的大 FFN，只是每个 token 把没被选中的那些组的激活强行置 0（再乘上门控 $g_i$）。稠密模型每个 token 都能用上全部槽位，MoE 每次只能用其中 k/N。参数一样多时，MoE 是在"少算"，不是在"多学"。</p>
+<p><strong>为什么知识类能追平、推理类追不上。</strong> Mixture of Parrots 固定激活参数、只加专家数，发现记忆和知识问答的成绩一直涨，推理和数学很快饱和；在总参数相同时，TriviaQA、NQ 这类知识题上 MoE 大致追平稠密，常识推理和数学则落后。他们还给了理论构造：存在一类图推理问题，参数相同的稠密模型能解，专家数多到一定程度的 MoE 解不了。直觉是：存知识靠的是<strong>总共有多少个槽位</strong>（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的 key-value 视角，MoE 可以便宜地加槽位）；推理靠的是<strong>每个 token 能动用多宽的计算</strong>，这由激活参数决定。</p>
+<blockquote>
+<p><strong>结论：MoE 换的是"算力 → 显存"，不是"同样大小更聪明"。</strong> 显存紧张（比如本地部署）时，同尺寸的稠密模型更好；算力是瓶颈（大规模训练、大 batch 服务）时，MoE 用一小部分 FLOPs 拿到接近大稠密模型的效果。推理成本的另一面见 <a href="#94-带宽瓶颈与算术强度">9.4</a>。</p>
+</blockquote>
 <hr />
 <h2 id="4-归一化与残差流" class="anchored" data-num="4"><span class="clause">4</span><span class="htext">归一化与残差流</span><button class="cite" type="button" data-ref="4" aria-label="复制章节引用">§</button></h2>
 <h3 id="41-layernorm-公式逐项拆解" class="anchored" data-num="4.1"><span class="clause">4.1</span><span class="htext">LayerNorm 公式逐项拆解</span><button class="cite" type="button" data-ref="4.1" aria-label="复制章节引用">§</button></h3>
@@ -8913,6 +9036,14 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tr>
 <td>Qwen3 MoE</td>
 <td>Yang et al. 2025, <em>Qwen3 Technical Report</em>（arXiv 2505.09388）</td>
+</tr>
+<tr>
+<td>MoE 记忆强于推理（总参数对齐）</td>
+<td>Jelassi et al. 2025, <em>Mixture of Parrots: Experts improve memorization more than reasoning</em>（arXiv 2410.19034，ICLR 2025）</td>
+</tr>
+<tr>
+<td>等总参数、等算力的 MoE vs 稠密</td>
+<td>Li et al. 2025, <em>Can Mixture-of-Experts Surpass Dense LLMs Under Strictly Equal Resources?</em>（arXiv 2506.12119）</td>
 </tr>
 <tr>
 <td>离群特征 / LLM.int8()</td>
