@@ -2936,7 +2936,148 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tbody>
 </table>
 <p>FFN : Attention ≈ <strong>9 : 1</strong>。Transformer 论文叫《Attention Is All You Need》，但真正装参数的是那个平平无奇的 MLP。</p>
+<p><strong>逐个矩阵算一遍</strong>（Gemma 2 27B 一层，配置见 <a href="#01-架构参数">0.1</a>：d_model = 4608，32 个 Q 头、16 个 KV 头，head_dim = 128，FFN 中间宽度 36864）。一个 $n_{in} \times n_{out}$ 的矩阵有 $n_{in} \times n_{out}$ 个参数（Gemma 2 的线性层没有 bias）：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>矩阵</th>
+<th>形状</th>
+<th style="text-align: right;">参数量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attention</td>
+<td><code>W_Q</code></td>
+<td>4608 × (32 × 128 = 4096)</td>
+<td style="text-align: right;">18,874,368</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_K</code></td>
+<td>4608 × (16 × 128 = 2048)</td>
+<td style="text-align: right;">9,437,184</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_V</code></td>
+<td>4608 × (16 × 128 = 2048)</td>
+<td style="text-align: right;">9,437,184</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_O</code></td>
+<td>4096 × 4608</td>
+<td style="text-align: right;">18,874,368</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>小计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>56,623,104 ≈ 56.6M</strong></td>
+</tr>
+<tr>
+<td>FFN</td>
+<td><code>W_gate</code></td>
+<td>4608 × 36864</td>
+<td style="text-align: right;">169,869,312</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_up</code></td>
+<td>4608 × 36864</td>
+<td style="text-align: right;">169,869,312</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_down</code></td>
+<td>36864 × 4608</td>
+<td style="text-align: right;">169,869,312</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>小计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>509,607,936 ≈ 509.6M</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么正好是 9 倍</strong>：两边都提出公因子 4608。</p>
+<p>$$\text{Attention} = 4608 \times \underbrace{(4096 + 2048 + 2048 + 4096)}_{12288}, \qquad \text{FFN} = 4608 \times \underbrace{3 \times 36864}_{110592}, \qquad \frac{110592}{12288} = 9$$</p>
+<p>括号里就是"每个矩阵另一边有多宽"。attention 四个矩阵加起来是 12288，还不到 3 个 d_model；FFN 三个矩阵每个都是 36864，是 d_model 的 8 倍。</p>
+<p><strong>乘上 46 层，再加上不在层里的部分</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>算式</th>
+<th style="text-align: right;">参数量</th>
+<th style="text-align: right;">占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FFN</td>
+<td>46 × 509,607,936</td>
+<td style="text-align: right;">23,441,965,056</td>
+<td style="text-align: right;"><strong>86.1%</strong></td>
+</tr>
+<tr>
+<td>Attention</td>
+<td>46 × 56,623,104</td>
+<td style="text-align: right;">2,604,662,784</td>
+<td style="text-align: right;">9.6%</td>
+</tr>
+<tr>
+<td>Embedding</td>
+<td>256000 × 4608（tied，只算一次，见 <a href="#14-tied-embedding">1.4</a>）</td>
+<td style="text-align: right;">1,179,648,000</td>
+<td style="text-align: right;">4.3%</td>
+</tr>
+<tr>
+<td>RMSNorm</td>
+<td>185 × 4608（每层 4 个 + final，见 <a href="#43-rmsnorm">4.3</a>）</td>
+<td style="text-align: right;">852,480</td>
+<td style="text-align: right;">0.003%</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>27,227,128,320 ≈ 27.2B</strong></td>
+<td style="text-align: right;"></td>
+</tr>
+</tbody>
+</table>
+<p>核对：前两行加 RMSNorm 是 26,047,480,320，和官方报的 non-embedding 参数量一个不差（<a href="#02-参数拆解">0.2</a>）。官方的 embedding 数按论文的 256128 行算，比这里多 589,824，见 <a href="#12-词表256128-的含义">1.2</a>。</p>
 <p>原因是宽度：FFN 中间层 36864 是 d_model 的 8 倍（4 倍 × gate/up 并行），attention 内部宽度只有 4096，还不到 d_model。</p>
+<p><strong>算力上没有 9 : 1 那么悬殊。</strong> 每个 token 过一个矩阵要做约 2 × 参数量次浮点运算（<a href="#93-为什么是-2--参数量-flops">9.3</a>），所以只看权重矩阵，算力也是 9 : 1：FFN 每层每 token 约 1.02 GFLOPs，attention 的四个投影约 0.11 GFLOPs。但 attention 还有两步不带参数的计算，开销随上下文长度 t 增长：</p>
+<p>$$\underbrace{QK^\top}_{32 \times 128 \times t \times 2} + \underbrace{AV}_{32 \times 128 \times t \times 2} = 16384\,t \;\text{FLOPs}$$</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">上下文 t</th>
+<th style="text-align: right;">attention（投影 + 打分 + 加权）</th>
+<th style="text-align: right;">FFN</th>
+<th style="text-align: right;">attention / FFN</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">4096（局部层的窗口上限）</td>
+<td style="text-align: right;">0.11 + 0.07 = 0.18 GFLOPs</td>
+<td style="text-align: right;">1.02 GFLOPs</td>
+<td style="text-align: right;">0.18</td>
+</tr>
+<tr>
+<td style="text-align: right;">8192（全局层的训练长度）</td>
+<td style="text-align: right;">0.11 + 0.13 = 0.25 GFLOPs</td>
+<td style="text-align: right;">1.02 GFLOPs</td>
+<td style="text-align: right;">0.24</td>
+</tr>
+</tbody>
+</table>
+<p>光打分加权一项要追上 FFN，t 得到 $1.02\text{G} / 16384 \approx 62{,}000$。在 Gemma 2 的 8K 上下文里，FFN 在算力上也还是大头，只是从 9 倍缩到了 4 倍左右。</p>
 <p>这也是为什么 MoE（见 <a href="#36-moe把一个-ffn-拆成很多个每个-token-只走几个">3.6</a>）、剪枝、量化（见 <a href="#99-量化gptqawqsmoothquant">9.9</a>）的研究都盯着 FFN 下手——<strong>那里才是肉</strong>。</p>
 <h3 id="36-moe把一个-ffn-拆成很多个每个-token-只走几个" class="anchored" data-num="3.6"><span class="clause">3.6</span><span class="htext">MoE：把一个 FFN 拆成很多个，每个 token 只走几个</span><button class="cite" type="button" data-ref="3.6" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：MoE（Mixture of Experts）把每层的一个大 FFN 换成 $N_E$ 个 FFN（专家），再加一个路由器，每个 token 只送给打分最高的 k 个专家。参数量随 $N_E$ 涨，每个 token 的计算量只随 k 涨。</strong></p>
