@@ -3112,7 +3112,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p>所以：<strong>MoE 是一种新架构，要（继续）训练；专家不是同一个 FFN 的副本。</strong> 从头训练时每个专家随机初始化，起点就不同（DeepSeekMoE、Switch 都是从头训的）；就算用 upcycling 从同一份权重出发，也要故意打破对称，否则 N 个一模一样的专家对同一个 token 输出完全相同，路由选谁都一样，分化会很慢。Qwen2 的做法是：把稠密 FFN 拷几份、沿中间维打乱、切成小专家，再把每个专家 50% 的参数重新随机初始化。Mixtral 论文只说"和 Mistral 7B 架构相同，只是每层有 8 个 FFN"，<strong>没说</strong>专家是否从 Mistral 7B 初始化，网上"Mixtral 是 upcycle 出来的"属于推测。</p>
+<p>所以：<strong>MoE 是一种新架构，要（继续）训练；专家不是同一个 FFN 的副本。</strong> 从头训练时每个专家随机初始化，起点就不同（DeepSeekMoE、Switch 都是从头训的）；用 upcycling 时，各专家起点完全相同，靠的是<strong>随机初始化的路由器</strong>：它把不同的 token 分给不同的专家，专家吃到不同的数据，继续训练中才慢慢分化。Komatsuzaki et al. 的原始做法就是直接拷贝、不加扰动；他们试过给每个专家加独立的高斯噪声，噪声小时几乎没影响，噪声大了反而变差。Qwen2 选了更激进的做法：把稠密 FFN 拷几份、沿中间维打乱、切成小专家，再把每个专家 50% 的参数重新随机初始化，让专家的起点就不一样。Mixtral 论文只说"和 Mistral 7B 架构相同，只是每层有 8 个 FFN"，<strong>没说</strong>专家是否从 Mistral 7B 初始化，网上"Mixtral 是 upcycle 出来的"属于推测。</p>
 <p><strong>② 结构和公式</strong></p>
 <p>$$\text{MoE}(x) = \sum_{i \in \text{TopK}(s(x),\,k)} g_i(x)\cdot \text{FFN}_i(x), \qquad s(x) = \text{softmax}(x W_r)$$</p>
 <table>
@@ -3246,7 +3246,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <tbody>
 <tr>
 <td>Shazeer et al. 2017</td>
-<td style="text-align: right;">最多数千（分层 MoE）</td>
+<td style="text-align: right;">最多 131072（分层 MoE）</td>
 <td style="text-align: right;">k（带噪声 top-k）</td>
 <td style="text-align: right;">MoE 层最多 137B</td>
 <td style="text-align: right;">—</td>
@@ -3345,7 +3345,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p>共享专家不是共识：Qwen1.5-MoE 用 4 个共享 + 60 个路由（选 4），Qwen2-57B-A14B 用 8 个共享 + 64 个路由（选 8），而 Qwen3 MoE 明确<strong>不用</strong>共享专家。</p>
 <h3 id="37-负载均衡为什么路由会塌以及怎么防" class="anchored" data-num="3.7"><span class="clause">3.7</span><span class="htext">负载均衡：为什么路由会塌，以及怎么防</span><button class="cite" type="button" data-ref="3.7" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：路由器有"富者愈富"的倾向，几个专家吃掉大部分 token，其余专家饿死。传统做法是加辅助损失惩罚不均衡，代价是干扰主任务；DeepSeek-V3 改成给每个专家一个只影响"选谁"、不进 loss 的偏置，按负载调。</strong></p>
-<figure><img src="moe-load-balance.png" alt="路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例"><figcaption>路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例</figcaption></figure>
+<figure><img src="moe-load-balance.png" alt="路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家几乎各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例"><figcaption>路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家几乎各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例</figcaption></figure>
 <p><strong>先看图。</strong> 上排是一个玩具模拟（<code>fig_load_balance.py</code>，8 个专家、每个 token 选 2 个），只演示机制，不是真实训练曲线。设定很简单：专家接到的 token 越多就学得越快，路由器又会把分数推向学得好的专家。</p>
 <table>
 <thead>
@@ -3357,7 +3357,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <tbody>
 <tr>
 <td>不做均衡</td>
-<td>起初大家都在 1/8 附近，随机波动让某个专家略占上风；150 步之后差距开始自我放大，400 步时两个专家各占 50% 的分配，也就是<strong>所有 token 都只走这两个专家</strong>，其余 6 个饿死（MaxVio = 3.00）</td>
+<td>起初大家都在 1/8 附近，随机波动让某个专家略占上风；150 步之后差距开始自我放大，到第 400 步，两个专家各占约 50% 的分配（0.500、0.495），也就是<strong>几乎所有 token 都只走这两个专家</strong>，其余 6 个合计不到 1%（MaxVio = 3.00，按最后 50 步平均算）。50% 是上限：每个 token 选 2 个不同的专家，一个专家最多拿到一半的分配</td>
 </tr>
 <tr>
 <td>辅助损失</td>
@@ -3369,11 +3369,15 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p>下排是两种办法各自的一步：</p>
-<ul>
-<li><strong>辅助损失</strong>（左下）：$\partial\mathcal{L}/\partial P_i = \alpha N f_i$。专家 1 这个 batch 接了 34% 的 token，梯度是 0.01 × 8 × 0.34 = 0.027；专家 8 只接了 3%，梯度 0.002。<strong>接得越多，概率被压得越狠</strong>，差了 11 倍多（0.34 / 0.03）。</li>
-<li><strong>偏置调节</strong>（右下）：专家 1、2 之前一直超载，偏置被调成 −0.20、−0.15。这个 token 的原始分数里专家 1、2 最高（0.62、0.55），本来会选它们；加上偏置后最高的变成专家 4（0.50）和 6（0.45），于是改选 4、6。门控仍用原始分数：$g_4$ = 0.48 / (0.48 + 0.35) = 0.58，$g_6$ = 0.42。</li>
-</ul>
+<p>下排是两种办法各自的一步。</p>
+<p><strong>左下，辅助损失：图上的梯度数字分三步算出来</strong>（损失的完整定义见下文"办法一"）。</p>
+<ol>
+<li><strong>损失长什么样</strong>：$\mathcal{L}_{\text{aux}} = \alpha N \sum_i f_i P_i$。$\alpha$ = 0.01 是 Switch Transformer 用的系数，$N$ = 8 是专家数；$f_i$ 是这个 batch 里实际分给专家 i 的 token 比例（图里的柱高），$P_i$ 是路由器给专家 i 的平均概率。</li>
+<li><strong>谁能求导</strong>：$f_i$ 是数出来的个数，没法求导，求导时当常数；能求导的只有 $P_i$。这样损失对 $P_i$ 就是一次函数，系数就是梯度：$\partial\mathcal{L}/\partial P_i = \alpha N f_i$。代入：专家 1 接了 34%，0.01 × 8 × 0.34 = 0.0272 ≈ 0.027；专家 8 接了 3%，0.01 × 8 × 0.03 = 0.0024 ≈ 0.002。</li>
+<li><strong>数字的意思</strong>：$P_1$ 涨 0.01，损失涨 0.000272；$P_8$ 涨 0.01，损失只涨 0.000024。梯度下降往损失变小的方向走，所以压 $P_1$ 的力度是压 $P_8$ 的 11 倍多（0.34 / 0.03）。<strong>接得越多，概率被压得越狠。</strong></li>
+</ol>
+<p class="warn">⚠️ 光看 $\partial\mathcal{L}/\partial P_i$ 会以为 8 个专家的概率都在被压，只是轻重不同。但这 8 个 $P_i$ 出自同一个 softmax，加起来恒为 1，不可能一起降。路由器真正被更新的是 logit $z_j$，链式法则算下来，每个 token 上 $\partial\mathcal{L}/\partial z_j \propto p_j\,(f_j - \bar f)$，其中 $\bar f = \sum_i f_i\, p_i$ 是按路由概率加权的平均负载。假设每个 token 的路由概率正好等于图里的负载，那么 $\bar f$ = 0.202：专家 1、2（0.34、0.22）高于它，logit 被压低；专家 3–8 低于它，logit 被<strong>抬高</strong>（<code>numpy</code> 中心差分验证过，和公式一致）。所以净效果是<strong>把概率从忙的专家挪给闲的专家</strong>。</p>
+<p><strong>右下，偏置调节</strong>：专家 1、2 之前一直超载，偏置被调成 −0.20、−0.15。这个 token 的原始分数里专家 1、2 最高（0.62、0.55），本来会选它们；加上偏置后最高的变成专家 4（0.50）和 6（0.45），于是改选 4、6。门控仍用原始分数：$g_4$ = 0.48 / (0.48 + 0.35) = 0.58，$g_6$ = 0.42。</p>
 <p><strong>塌缩是怎么发生的</strong></p>
 <p>Shazeer et al. 2017 的原话大意是：这种不均衡会自我强化，被偏爱的专家训练得更快，于是更容易被门控网络选中。和 <a href="#55-梯度的稀疏与稠密">5.5</a> 的稀疏梯度是同一个逻辑：没被选中就没梯度，没梯度就不进步，不进步就更不会被选中。</p>
 <table>
@@ -3419,7 +3423,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p><strong>为什么要两个量相乘</strong>：$f_i$ 来自 argmax，<strong>不可导</strong>；$P_i$ 来自 softmax 的平均，可导。乘起来后梯度只经 $P_i$ 流动，$\partial\mathcal{L}/\partial P_i = \alpha N_E f_i$——实际接 token 越多的专家，路由器给它的概率被压得越狠。完全均匀时 $\sum f_iP_i = N_E\cdot\frac{1}{N_E}\cdot\frac{1}{N_E} = \frac{1}{N_E}$，乘上 $N_E$ 正好等于 $\alpha$，这就是那个 $N_E$ 的作用：让损失值不随专家数变化。</p>
+<p><strong>为什么要两个量相乘</strong>：$f_i$ 来自 argmax，<strong>不可导</strong>；$P_i$ 来自 softmax 的平均，可导。乘起来后梯度只经 $P_i$ 流动，$\partial\mathcal{L}/\partial P_i = \alpha N_E f_i$——实际接 token 越多的专家，路由器给它的概率被压得越狠。因为 softmax 的概率加起来恒为 1，落到 logit 上的净效果是：负载高于平均的专家被压，低于平均的被抬（见上面的算例）。完全均匀时 $\sum f_iP_i = N_E\cdot\frac{1}{N_E}\cdot\frac{1}{N_E} = \frac{1}{N_E}$，乘上 $N_E$ 正好等于 $\alpha$，这就是那个 $N_E$ 的作用：让损失值不随专家数变化。</p>
 <p>更早的版本：Shazeer 2017 用"重要性"（每个专家收到的门控权重之和）的变异系数平方当损失；GShard 用的是同样"不可导的计数 × 可导的平均门控"的乘积结构。</p>
 <p class="warn">⚠️ <strong>代价</strong>：这个损失和语言建模无关，它的梯度会和主任务梯度打架。$\alpha$ 大了伤质量，小了压不住塌缩。</p>
 <p><strong>办法二：容量因子（capacity factor）</strong></p>
@@ -8339,6 +8343,18 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tr>
 <td>2.3 只给了 $A_{ij} = \exp(s_{ij})/\sum\exp(s_{ij'})$，没说 $s_{ij}$ 怎么来</td>
 <td>补上了打分（含 $1/\sqrt{d_{\text{head}}}$ 缩放）、mask、softmax 三步和数值例子；9.7 原来写的 $S = QK^\top$ 省略了缩放、$\text{softmax}(s_i)$ 与 2.3 下标不一致，现已对齐并加对照表（见 <a href="#23-softmax-归一化的轴">2.3</a>、<a href="#97-flashattention分块与在线-softmax">9.7</a>）</td>
+</tr>
+<tr>
+<td>"upcycling 从同一份权重出发也要故意打破对称，否则分化会很慢"（3.6 旧版）</td>
+<td>和原论文不符。Komatsuzaki et al. 2023 的专家就是原 MLP 的完全相同拷贝，分化靠随机初始化的路由器把不同 token 分给不同专家；加独立噪声小了没影响、大了有害。重新初始化 50% 参数是 Qwen2 自己的选择（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
+</tr>
+<tr>
+<td>"Shazeer et al. 2017 最多数千个专家"（3.6 旧版）</td>
+<td>摘要确实写"up to thousands"，但正文实验最多到 <strong>131072</strong> 个专家（分层 MoE，MoE 层 137B 参数）（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
+</tr>
+<tr>
+<td>3.7 辅助损失只给了 $\partial\mathcal{L}/\partial P_i = \alpha N f_i$</td>
+<td>容易误读成所有专家的概率都被压。$P_i$ 出自同一个 softmax，落到 logit 上是 $\propto p_j(f_j-\bar f)$：高于平均负载的被压、低于平均的被抬；已补算例（见 <a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>）</td>
 </tr>
 </tbody>
 </table>
