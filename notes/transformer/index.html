@@ -3082,6 +3082,29 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p>这也是为什么 MoE（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）、剪枝、量化（见 <a href="#99-量化gptqawqsmoothquant">9.9</a>）的研究都盯着 FFN 下手——<strong>那里才是肉</strong>。</p>
 <h3 id="36-moe每层放很多个-ffn每个-token-只走几个" class="anchored" data-num="3.6"><span class="clause">3.6</span><span class="htext">MoE：每层放很多个 FFN，每个 token 只走几个</span><button class="cite" type="button" data-ref="3.6" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：MoE（Mixture of Experts）把每层的一个 FFN 换成 $N_E$ 个权重各自独立的 FFN（专家），再加一个路由器，每个 token 只送给打分最高的 k 个专家。参数量随 $N_E$ 涨，每个 token 的计算量只随 k 涨。</strong></p>
+<p><strong>MoE 到底解决什么问题。</strong> 稠密模型里参数和计算量绑在一起：参数翻倍，每个 token 的计算量也翻倍。Shazeer et al. 2017 的出发点是：网络能吸收多少信息受参数量限制，而"条件计算"（每个输入只激活网络的一部分）可以大幅增加容量，计算量却不按比例增加。MoE 就是把两者拆开：<strong>总参数决定能存多少，激活参数决定每个 token 花多少算力。</strong> 训练和推理的计算量都按激活参数算，所以两头都受益：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>收益</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练</td>
+<td>同样的算力预算，练出更好的模型</td>
+<td>Switch Transformer 摘要：以 T5-Base / T5-Large 为基础，相同计算资源下预训练速度最高提升 7 倍；<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ② 里计算量相同的 Switch，loss 比 Dense 低得多</td>
+</tr>
+<tr>
+<td>推理</td>
+<td>同样的效果，每个 token 更便宜</td>
+<td>DeepSeek-V3 总参数 671B，每个 token 只激活 37B，大 batch 服务时的计算成本按 37B 算；本地 batch = 1 时还能更快（<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ⑦）</td>
+</tr>
+</tbody>
+</table>
+<p>但 MoE 没有消除瓶颈，而是把它挪了地方：省下了 FLOPs，代价是显存（所有专家都要放下，训练和推理都是）、跨卡通信、负载均衡（<a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>），以及中等 batch 下的低硬件利用率（下文 ④）。Switch Transformer 的摘要就把复杂度、通信成本和训练不稳定列为 MoE 推广的障碍；DeepSeek-V3 报告则专门设计了 DualPipe 等方案，让跨节点 MoE 训练中的通信和计算几乎完全重叠。所以与其说 MoE 是为了解决训练的算力瓶颈，不如说它<strong>用显存和通信去换 FLOPs</strong>，训练和推理都吃到这份红利。</p>
 <p><strong>接 <a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的查找表视角最好理解。</strong> FFN 是 36864 个 (key, value) 记忆槽，<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 那张图里每次真正"命中"的只是少数，其余槽位的激活接近 0，算了也白算。MoE 把这个观察做成结构：<strong>放很多组槽位，每组是一个专家，先猜哪几组会命中，只算那几组。</strong></p>
 <figure><img src="moe-routing.png" alt="MoE 路由：左边稠密模型每层一个 FFN；右边 8 个专家，token A 的路由器选中专家 2、4，token B 选中专家 7、5，输出是选中专家输出的加权和"><figcaption>MoE 路由：左边稠密模型每层一个 FFN；右边 8 个专家，token A 的路由器选中专家 2、4，token B 选中专家 7、5，输出是选中专家输出的加权和</figcaption></figure>
 <p><strong>① 专家是"复制"出来的，还是"拆"出来的？</strong></p>
@@ -3225,12 +3248,39 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <tr>
 <td>主要瓶颈</td>
 <td>跨卡通信、负载不均</td>
-<td>显存和读权重的带宽（按总参数算），见 <a href="#94-带宽瓶颈与算术强度">9.4</a></td>
+<td>显存容量按总参数算；每一步读多少权重看这一步碰到了几个专家（batch = 1 时约等于激活参数），见下文和 <a href="#94-带宽瓶颈与算术强度">9.4</a></td>
 </tr>
 </tbody>
 </table>
 <p><strong>路由器是怎么学的</strong>：$W_r$ 和其他权重一起端到端训练，梯度经 $g_i$ 流回 $W_r$：哪个被选中专家的输出让 loss 降得多，它的分数就被推高。⚠️ TopK 这一步不可导，<strong>没被选中的专家拿不到这个 token 的梯度</strong>，路由器也得不到"如果当时选了别的专家会怎样"的信号。这正是下一节负载均衡问题的根源。</p>
-<p><strong>推理为什么吃亏</strong>：FLOPs 按激活参数算，但所有专家都得放在显存里。解码时一个 batch 里不同 token 选不同的专家，合起来会碰到很多专家，每一步都要把这些专家的权重从显存读一遍，而每个专家只分到少数几个 token，读一次权重只做很少的计算。所以 MoE 小 batch 解码特别吃亏，要靠大 batch 才划算（见 <a href="#94-带宽瓶颈与算术强度">9.4</a>）。</p>
+<p><strong>推理的账要按 batch 大小分开算。</strong> 所有专家都得常驻显存，占用按总参数算；但解码时每一步要从显存读哪些权重，取决于这一步的 token 一共选中了哪些专家：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>这一步要读的专家权重</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>batch = 1（本地自己用）</td>
+<td>每层只读被选中的 k 个专家，约等于激活参数</td>
+<td>速度接近同激活参数的小稠密模型，远快于同总参数的稠密模型</td>
+</tr>
+<tr>
+<td>中等 batch（几个到几十个请求）</td>
+<td>不同 token 选不同专家，合起来很快碰到大部分专家。例：256 选 8 时，32 个 token 平均碰到约 64% 的专家（按均匀、独立路由估算）</td>
+<td>读的量接近整个大模型，每个专家却只分到几个 token，算力大半闲着，<strong>最不划算</strong></td>
+</tr>
+<tr>
+<td>大 batch（云端服务）</td>
+<td>几乎读全部专家，但每个专家分到很多 token</td>
+<td>读一次权重能做足够多计算，FLOPs 省下来的好处才真正兑现</td>
+</tr>
+</tbody>
+</table>
+<p>所以"MoE 推理吃亏"说的是中等 batch 下的硬件利用率，不是单用户的速度（算术强度的分析见 <a href="#94-带宽瓶颈与算术强度">9.4</a>，本地部署怎么选见 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦）。</p>
 <p><strong>⑤ 演化</strong></p>
 <table>
 <thead>
@@ -3498,97 +3548,315 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <p>$$L_z = \frac{1}{B}\sum_{i=1}^{B}\Big(\log\sum_{j=1}^{N_E} e^{x_j^{(i)}}\Big)^2$$</p>
 <p>惩罚路由器 logits 的 log-sum-exp，把 logits 压小，系数取 0.001。动机是数值越大、舍入误差越大（论文指出 bf16 的舍入误差最坏可比 float32 大 65536 倍），路由器 logits 一大就容易引发不可恢复的训练不稳——和 <a href="#97-flashattention分块与在线-softmax">9.7</a> 的"减最大值防溢出"同属数值问题。Switch Transformer 的对策更直接：只在路由器内部用 float32。</p>
 <h3 id="38-同样大小moe-真的比稠密模型好吗" class="anchored" data-num="3.8"><span class="clause">3.8</span><span class="htext">同样大小，MoE 真的比稠密模型好吗</span><button class="cite" type="button" data-ref="3.8" aria-label="复制章节引用">§</button></h3>
-<p><strong>一句话：要看"同样"指的是什么。每个 token 的计算量相同时，MoE 明显更好；总参数相同时，稠密模型是上界，MoE 最多接近：存知识的任务能追平，推理和数学追不上。MoE 真正的卖点是用几分之一的算力，拿到接近同尺寸稠密模型的效果，代价是显存。</strong></p>
-<p><strong>常见的比较为什么不公平。</strong> 发布出来的 MoE 往往比"原来的模型"大得多：Mixtral 8x7B 共 46.7B，对照的 Mistral 7B 是 7B；DeepSeekMoE 16B 对照 DeepSeek 7B；Qwen2-57B-A14B 是从 Qwen2-7B 改造来的。MoE 赢了这种比较，也可能只是因为参数多，不能说明架构更好。Mixtral 论文说它在多数基准上追平或超过 Llama 2 70B，但两者训练数据不同，也不是受控对照。</p>
-<p>要公平，先定好<strong>对齐哪个量</strong>：</p>
+<p><strong>一句话：要看"同样"指的是什么。每个 token 的计算量相同时，MoE 明显更好；总参数相同时，稠密模型是上界，MoE 最多接近它。MoE 真正的卖点是用几分之一的算力，拿到接近同尺寸稠密模型的效果，代价是显存。</strong></p>
+<p><strong>① "同样大小"有三种意思</strong></p>
+<p>一个 MoE 模型有三个量可以拿来和稠密模型对齐，结论各不相同：</p>
 <table>
 <thead>
 <tr>
 <th>对齐什么</th>
-<th>谁更好</th>
-<th>证据</th>
+<th>它代表什么</th>
+<th>结论</th>
+<th>主要证据</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>每 token 计算量（激活参数）</td>
+<td>激活参数（每个 token 实际用到的参数）</td>
+<td>每个 token 的计算量</td>
 <td><strong>MoE 明显更好</strong></td>
-<td>DeepSeekMoE 表 9：稠密的 Dense×4 每 token 激活 0.47B 专家参数，Pile loss 1.908；DeepSeekMoE 2B 只激活 0.24B（一半），loss 1.808。Switch Transformer 全文的比较也都是这种算力对齐</td>
+<td>② 的 Switch vs Dense</td>
 </tr>
 <tr>
 <td>总参数</td>
-<td><strong>稠密 ≥ MoE</strong>：知识类追平，推理类落后</td>
-<td>DeepSeekMoE 表 2（见下）；Mixture of Parrots（Jelassi et al. 2025）</td>
+<td>显存占用、能存多少东西</td>
+<td><strong>稠密 ≥ MoE</strong>，MoE 最多接近</td>
+<td>② ③ 的 Dense×16；④ 的 Mixture of Parrots</td>
 </tr>
 <tr>
-<td>总参数和训练算力都相同</td>
-<td>MoE 可以略好，但要多吃数据</td>
-<td>Li et al. 2025：约 2B 规模、激活率约 20% 时，MoE 的 BPC 比同算力稠密模型低 0.0064，但需要约 4.6 倍的训练数据</td>
-</tr>
-<tr>
-<td>直接切现成的稠密 FFN</td>
-<td>比原模型略差，换来省算力</td>
-<td>MoEfication（Zhang et al. 2022）：用 10%–30% 的 FFN 参数保住 95% 以上的性能</td>
+<td>总参数 + 训练算力 + 训练数据，三样全相同</td>
+<td>最严格的公平</td>
+<td>MoE 可以略好，但条件苛刻</td>
+<td>⑤ 的 Li et al. 2025</td>
 </tr>
 </tbody>
 </table>
-<p><strong>总参数相同的直接对照：DeepSeekMoE 2B vs Dense×16</strong>（同样 100B token 训练）。Dense×16 是作者专门造的稠密对照：16 个每个都是标准 FFN 大小的专家<strong>全部激活</strong>，等于一个 16 倍宽的稠密 FFN，总参数和 DeepSeekMoE 2B 一样。</p>
+<p><strong>发布出来的比较通常哪个都没对齐。</strong> 新发布的 MoE 往往比"原来的模型"大得多：Mixtral 8x7B 共 46.7B，对照的 Mistral 7B 是 7B；DeepSeekMoE 16B 对照 DeepSeek 7B；Qwen2-57B-A14B 是从 Qwen2-7B 改造来的。MoE 赢了这种比较，也可能只是因为参数多，说明不了架构更好。Mixtral 论文说它在多数基准上追平或超过 Llama 2 70B，但两者训练数据不同，也不是受控对照。</p>
+<p><strong>② 一组受控实验：DeepSeekMoE 论文的验证实验</strong></p>
+<p>DeepSeekMoE 论文（Dai et al. 2024，arXiv 2401.06066）在小规模上做了一组很干净的对照：所有模型都是 9 层、隐藏维度 1280，用同一份语料训练 100B token，attention 部分完全一样，<strong>只有 FFN 不同</strong>。</p>
+<p>先定一个单位。<strong>"1 份"= 这个规模下一个标准稠密模型的 FFN</strong>（9 层加起来约 0.118B 参数）。各个模型的区别，只在 FFN 一共有几份、每个 token 用几份：</p>
+<ul>
+<li><strong>Dense×N</strong>：把 FFN 加宽到 N 份，每个 token 全部都用。所以 Dense×4 就是"FFN 是标准大小 4 倍的稠密模型"，总参数 = 激活参数 = 4 份。论文的实现方式是放 N 个标准大小、每个 token 都过的共享专家，按 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> 的切分等式，这和一个 N 倍宽的 FFN 完全等价。为了让对照只差 FFN，作者故意没按常见的 attention : FFN ≈ 1 : 2 去配比例，所以 Dense×16 是一个 FFN 特别胖的稠密模型。</li>
+<li><strong>Switch</strong>：16 个标准大小的专家，每个 token 选 1 个。</li>
+<li><strong>DeepSeekMoE 2B</strong>：1 个共享 + 63 个路由专家，每个只有 1/4 份；每个 token 过 1 个共享 + 7 个路由，共 8 个小专家 = 2 份。</li>
+</ul>
+<p>把论文表 1、表 2 和附录 B 表 9 里的模型排在一起（Pile loss 是在 Pile 验证集上的交叉熵，越低越好，见 <a href="#61-公式与直觉">6.1</a>）：</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">FFN 共几份</th>
+<th style="text-align: right;">每 token 用几份</th>
+<th style="text-align: right;">FLOPs / 2K token</th>
+<th style="text-align: right;">Pile loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dense</td>
+<td style="text-align: right;">1 †</td>
+<td style="text-align: right;">1 †</td>
+<td style="text-align: right;">2.9T</td>
+<td style="text-align: right;">2.060</td>
+</tr>
+<tr>
+<td>Switch</td>
+<td style="text-align: right;">16 †</td>
+<td style="text-align: right;">1 †</td>
+<td style="text-align: right;">2.9T</td>
+<td style="text-align: right;">1.881</td>
+</tr>
+<tr>
+<td>Dense×4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">未报告</td>
+<td style="text-align: right;">1.908</td>
+</tr>
+<tr>
+<td>DeepSeekMoE 2B</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4.3T</td>
+<td style="text-align: right;"><strong>1.808</strong></td>
+</tr>
+<tr>
+<td>Dense×16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">24.6T</td>
+<td style="text-align: right;"><strong>1.806</strong></td>
+</tr>
+</tbody>
+</table>
+<p>"FFN 共几份"决定总参数，"每 token 用几份"决定计算量。Dense、Switch 来自表 1，Dense×4 来自表 9，DeepSeekMoE 和 Dense×16 来自表 2（表 9 里也有）。</p>
+<p>† 表 1 只给了总参数（0.2B / 2.0B）和激活参数（都是 0.2B），这四个份数是按论文的配置说明推算的：所有 MoE 的专家总参数都是 16 份，Switch 和 Dense 的激活参数对齐。其余三行的份数直接来自表 2 和表 9 的专家数与专家相对大小。</p>
+<p>这张表可以读出三个比较：</p>
+<ol>
+<li><strong>计算量相同，MoE 完胜。</strong> Switch 和 Dense 每个 token 都只用 1 份 FFN，FLOPs 都是 2.9T；Switch 多出来的 15 份只占显存、不增加计算，loss 从 2.060 降到 1.881。</li>
+<li><strong>MoE 用一半计算量，赢过稠密。</strong> DeepSeekMoE 每个 token 用 2 份，Dense×4 用 4 份，loss 是 1.808 对 1.908，③ 里的 11 项指标 DeepSeekMoE 全胜。</li>
+<li><strong>总参数相同，稠密略好或打平。</strong> DeepSeekMoE 和 Dense×16 都是 16 份，loss 1.808 对 1.806，几乎一样；但 Dense×16 每个 token 用了 8 倍的 FFN，总 FLOPs 是 5.7 倍（24.6T / 4.3T）。论文自己把 Dense×16 称为 MoE 的"严格上界"，DeepSeekMoE 是"接近上界"，不是超过。</li>
+</ol>
+<p><strong>③ 总参数相同时，逐项看 benchmark</strong></p>
+<p>下表是表 2 和表 9 的全部 11 项指标，按论文的分类排列。三列按每 token 计算量从小到大排；每行加粗的是三者中最好的（Dense×4 一项也没拿到）：</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>指标</th>
+<th style="text-align: right;">Dense×4</th>
+<th style="text-align: right;">DeepSeekMoE 2B</th>
+<th style="text-align: right;">Dense×16</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语言建模</td>
+<td>Pile loss（越低越好）</td>
+<td style="text-align: right;">1.908</td>
+<td style="text-align: right;">1.808</td>
+<td style="text-align: right;"><strong>1.806</strong></td>
+</tr>
+<tr>
+<td>理解与推理</td>
+<td>HellaSwag（0-shot）</td>
+<td style="text-align: right;">47.6</td>
+<td style="text-align: right;">54.8</td>
+<td style="text-align: right;"><strong>55.1</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>PIQA（0-shot）</td>
+<td style="text-align: right;">70.0</td>
+<td style="text-align: right;"><strong>72.3</strong></td>
+<td style="text-align: right;">71.9</td>
+</tr>
+<tr>
+<td></td>
+<td>ARC-easy（0-shot）</td>
+<td style="text-align: right;">43.9</td>
+<td style="text-align: right;">49.4</td>
+<td style="text-align: right;"><strong>51.9</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>ARC-challenge（0-shot）</td>
+<td style="text-align: right;">30.5</td>
+<td style="text-align: right;"><strong>34.3</strong></td>
+<td style="text-align: right;">33.8</td>
+</tr>
+<tr>
+<td>阅读理解</td>
+<td>RACE-middle（5-shot）</td>
+<td style="text-align: right;">42.4</td>
+<td style="text-align: right;">44.0</td>
+<td style="text-align: right;"><strong>46.3</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>RACE-high（5-shot）</td>
+<td style="text-align: right;">30.7</td>
+<td style="text-align: right;">31.7</td>
+<td style="text-align: right;"><strong>33.0</strong></td>
+</tr>
+<tr>
+<td>代码</td>
+<td>HumanEval（Pass@1，0-shot）</td>
+<td style="text-align: right;">1.8</td>
+<td style="text-align: right;"><strong>4.9</strong></td>
+<td style="text-align: right;">4.3</td>
+</tr>
+<tr>
+<td></td>
+<td>MBPP（Pass@1，3-shot）</td>
+<td style="text-align: right;">0.2</td>
+<td style="text-align: right;">2.2</td>
+<td style="text-align: right;">2.2</td>
+</tr>
+<tr>
+<td>闭卷问答</td>
+<td>TriviaQA（EM，5-shot）</td>
+<td style="text-align: right;">9.9</td>
+<td style="text-align: right;"><strong>16.6</strong></td>
+<td style="text-align: right;">16.5</td>
+</tr>
+<tr>
+<td></td>
+<td>NaturalQuestions（EM，5-shot）</td>
+<td style="text-align: right;">3.0</td>
+<td style="text-align: right;">5.7</td>
+<td style="text-align: right;"><strong>6.3</strong></td>
+</tr>
+</tbody>
+</table>
+<p>DeepSeekMoE 对 Dense×16：稠密好 6 项，MoE 好 4 项，MBPP 持平。读这张表要注意三点：</p>
+<ul>
+<li><strong>差距都很小，而且互有胜负。</strong> 差距最大的是 ARC-easy（2.5 分）和 RACE-middle（2.3 分），其余都在 1.3 分以内。"稠密在多数项上略好"成立，但不是压倒性的。</li>
+<li><strong>小模型的部分分数接近地板。</strong> HumanEval 4–5%、MBPP 2%、NQ 6%，这么低的分数随机波动占比很大，单项胜负不宜过度解读。</li>
+<li><strong>这张表看不出"知识类追平、推理类落后"。</strong> 闭卷问答一胜一负，推理类也一胜一负，只有阅读理解两项都是稠密赢。④ 的知识/推理分化来自另一篇专门研究它的论文，不是从这里读出来的。</li>
+</ul>
+<p><strong>为什么稠密是上界。</strong> 接 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> 的切分等式：一层 MoE 的输出等于一个 $N \cdot w$ 宽的大 FFN，只是每个 token 把没被选中的那些组的激活强行置 0（再乘上门控 $g_i$）。稠密模型每个 token 都能用上全部槽位，MoE 每次只能用其中 k/N。参数一样多时，MoE 是在"少算"，不是在"多学"。</p>
+<p><strong>④ 知识和推理：Mixture of Parrots（Jelassi et al. 2025）</strong></p>
+<p>这篇论文专门比较 MoE 在两类任务上的表现，用 65B token 训练了一系列稠密模型和 MoE：</p>
+<table>
+<thead>
+<tr>
+<th>实验</th>
+<th>发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定激活参数，只增加专家数</td>
+<td>记忆类（世界知识问答，如 TriviaQA、NQ）成绩持续上涨；推理类（常识推理、数学）很快饱和</td>
+</tr>
+<tr>
+<td>固定总参数</td>
+<td>世界知识题上，激活参数少得多的 MoE 大致追平稠密；常识推理和数学上，MoE 不如稠密</td>
+</tr>
+<tr>
+<td>理论构造（单层 Transformer）</td>
+<td>存在一类图连通性问题：某个宽度的专家，放多少个都解不了，而稍宽一点的稠密模型就能解。总参数相同时，专家数超过 $(\log N)^2$ 量级（$N$ 是输入序列长度，图就编码在序列里），MoE 就解不了稠密模型能解的题</td>
+</tr>
+</tbody>
+</table>
+<p>直觉是：存知识靠的是<strong>总共有多少个槽位</strong>（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的 key-value 视角，MoE 可以便宜地加槽位）；推理靠的是<strong>每个 token 能动用多宽的计算</strong>，这由激活参数决定。</p>
+<p><strong>⑤ 三样资源全对齐：Li et al. 2025</strong></p>
+<p>最严格的问法是：总参数、训练算力、训练数据都相同，MoE 还能不能赢？Li et al. 2025 的答案是能，但有条件。</p>
+<ul>
+<li><strong>激活率要合适。</strong> 激活率 = 激活参数 / 总参数。2B 模型上，激活率在约 15%–48% 之间时 MoE 胜过同算力的稠密模型；最佳点约 20%，验证集 BPC（bits per character，每个字符的平均编码位数，越低越好，见 <a href="#73-单位与困惑度">7.3</a>）比同算力稠密模型低 0.0064，只比两倍算力的稠密模型高 0.0049。7B 模型上最佳点同样约 20%。</li>
+<li><strong>要多吃数据。</strong> 在 20% 激活率下，MoE 的优势依赖约 4.6 倍的训练数据。作者用重复使用数据（data reuse）的办法把数据量拉回到和稠密模型相同，才算做到"三样全相等"。</li>
+</ul>
+<p><strong>⑥ 直接切现成的稠密模型</strong></p>
+<p>另一个问法是：拿一个已经训好的稠密模型，把 FFN 切成专家，会怎样？MoEfication（Zhang et al. 2022）就是这么做的：每个 token 只用 10%–30% 的 FFN 参数，保住原模型 95% 以上的性能。结果比原模型略差，换来的是省算力。总参数没变，所以这也符合"稠密是上界"。</p>
+<p><strong>⑦ 本地部署怎么选</strong></p>
+<p>本地自己用时有两个约束，分别由两个量决定：</p>
+<ul>
+<li><strong>装不装得下，看总参数。</strong> 所有专家都要放进显存或内存。</li>
+<li><strong>跑得快不快，看激活参数。</strong> 一个人用基本是 batch = 1，解码速度卡在"每生成一个 token 要从显存读多少字节的权重"（<a href="#94-带宽瓶颈与算术强度">9.4</a>）。batch = 1 时 MoE 每层只读被选中的专家，读的量约等于激活参数（<a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④）。</li>
+</ul>
+<p>用 Qwen3 的三个模型算一笔账（参数量来自官方模型卡；int4 按 0.5 字节/参数估算，只算权重，忽略 KV cache 和量化的额外开销）：</p>
 <table>
 <thead>
 <tr>
 <th></th>
-<th style="text-align: right;">Dense×16</th>
-<th style="text-align: right;">DeepSeekMoE 2B</th>
+<th style="text-align: right;">Qwen3-14B（稠密）</th>
+<th style="text-align: right;">Qwen3-30B-A3B（MoE）</th>
+<th style="text-align: right;">Qwen3-32B（稠密）</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>专家总参数</td>
-<td style="text-align: right;">1.89B</td>
-<td style="text-align: right;">1.89B</td>
+<td>总参数</td>
+<td style="text-align: right;">14.8B</td>
+<td style="text-align: right;">30.5B</td>
+<td style="text-align: right;">32.8B</td>
 </tr>
 <tr>
-<td>每 token 激活的专家参数</td>
-<td style="text-align: right;">1.89B</td>
-<td style="text-align: right;"><strong>0.24B</strong></td>
+<td>激活参数</td>
+<td style="text-align: right;">14.8B</td>
+<td style="text-align: right;">3.3B</td>
+<td style="text-align: right;">32.8B</td>
 </tr>
 <tr>
-<td>每 2K token 的 FLOPs</td>
-<td style="text-align: right;">24.6T</td>
-<td style="text-align: right;"><strong>4.3T</strong></td>
+<td>int4 权重占用</td>
+<td style="text-align: right;">≈ 7.4 GB</td>
+<td style="text-align: right;">≈ 15.3 GB</td>
+<td style="text-align: right;">≈ 16.4 GB</td>
 </tr>
 <tr>
-<td>Pile loss（越低越好）</td>
-<td style="text-align: right;"><strong>1.806</strong></td>
-<td style="text-align: right;">1.808</td>
+<td>每 token 要读的权重</td>
+<td style="text-align: right;">≈ 7.4 GB</td>
+<td style="text-align: right;">≈ 1.7 GB</td>
+<td style="text-align: right;">≈ 16.4 GB</td>
 </tr>
 <tr>
-<td>HellaSwag</td>
-<td style="text-align: right;"><strong>55.1</strong></td>
-<td style="text-align: right;">54.8</td>
-</tr>
-<tr>
-<td>ARC-easy</td>
-<td style="text-align: right;"><strong>51.9</strong></td>
-<td style="text-align: right;">49.4</td>
-</tr>
-<tr>
-<td>TriviaQA</td>
-<td style="text-align: right;">16.5</td>
-<td style="text-align: right;"><strong>16.6</strong></td>
-</tr>
-<tr>
-<td>NaturalQuestions</td>
-<td style="text-align: right;"><strong>6.3</strong></td>
-<td style="text-align: right;">5.7</td>
+<td>速度上限（假设带宽 1 TB/s）</td>
+<td style="text-align: right;">≈ 135 token/s</td>
+<td style="text-align: right;">≈ 600 token/s</td>
+<td style="text-align: right;">≈ 61 token/s</td>
 </tr>
 </tbody>
 </table>
-<p>稠密模型在大多数项上略好，但它每个 token 的计算量是 MoE 的 5.7 倍（24.6T / 4.3T）。论文自己把同参数的稠密模型称为 MoE 的"严格上界"，DeepSeekMoE 的成绩是"接近上界"，不是超过。</p>
-<p><strong>为什么稠密是上界。</strong> 接 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> 的切分等式：一层 MoE 的输出等于一个 $N \cdot w$ 宽的大 FFN，只是每个 token 把没被选中的那些组的激活强行置 0（再乘上门控 $g_i$）。稠密模型每个 token 都能用上全部槽位，MoE 每次只能用其中 k/N。参数一样多时，MoE 是在"少算"，不是在"多学"。</p>
-<p><strong>为什么知识类能追平、推理类追不上。</strong> Mixture of Parrots 固定激活参数、只加专家数，发现记忆和知识问答的成绩一直涨，推理和数学很快饱和；在总参数相同时，TriviaQA、NQ 这类知识题上 MoE 大致追平稠密，常识推理和数学则落后。他们还给了理论构造：存在一类图推理问题，参数相同的稠密模型能解，专家数多到一定程度的 MoE 解不了。直觉是：存知识靠的是<strong>总共有多少个槽位</strong>（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的 key-value 视角，MoE 可以便宜地加槽位）；推理靠的是<strong>每个 token 能动用多宽的计算</strong>，这由激活参数决定。</p>
+<p>实际速度会比上限低（attention、KV cache 也要读），但倍数关系大致成立。</p>
+<ul>
+<li><strong>和 Qwen3-14B 比：效果相当，MoE 多占一倍显存，换来 4 倍多的速度。</strong> Qwen3 技术报告称 Qwen3-30B-A3B-Base 与 Qwen3-14B-Base 表现相当。</li>
+<li><strong>和 Qwen3-32B 比：显存差不多，MoE 快约 10 倍，但效果通常更弱。</strong> 报告没有直接比较这两个；按 ②–④ 的规律，总参数相同时稠密更强。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>你的情况</th>
+<th>选哪个</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>显存刚好只够装一个模型（比如一张 24 GB 显卡）</td>
+<td>同样的显存，要效果选稠密，要速度选 MoE</td>
+</tr>
+<tr>
+<td>内存大、带宽或算力一般（大统一内存的 Mac，或"显卡 + 大容量内存"）</td>
+<td><strong>MoE 往往更好</strong>：装得下大的总参数，速度按激活参数算。llama.cpp 的 <code>--cpu-moe</code>（全部专家权重放 CPU 内存）、<code>--n-cpu-moe N</code>（前 N 层的专家放 CPU）可以只把 attention 等每个 token 都要用的部分留在 GPU</td>
+</tr>
+<tr>
+<td>内存很小（比如 8 GB）</td>
+<td>大 MoE 装不下，只能用小模型（稠密或小 MoE）</td>
+</tr>
+</tbody>
+</table>
 <blockquote>
-<p><strong>结论：MoE 换的是"算力 → 显存"，不是"同样大小更聪明"。</strong> 显存紧张（比如本地部署）时，同尺寸的稠密模型更好；算力是瓶颈（大规模训练、大 batch 服务）时，MoE 用一小部分 FLOPs 拿到接近大稠密模型的效果。推理成本的另一面见 <a href="#94-带宽瓶颈与算术强度">9.4</a>。</p>
+<p><strong>结论：MoE 换的是"算力 → 显存"，不是"同样大小更聪明"。</strong> 同样的显存，稠密模型更聪明；同样的效果，MoE 要多占显存，但每个 token 读得少、算得少，所以更快。本地部署看你卡在哪：显存装不下就选稠密，显存够、嫌慢就选 MoE。云端大 batch 服务时，MoE 用一小部分 FLOPs 拿到接近大稠密模型的效果；中等 batch 最不划算（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④、<a href="#94-带宽瓶颈与算术强度">9.4</a>）。</p>
 </blockquote>
 <hr />
 <h2 id="4-归一化与残差流" class="anchored" data-num="4"><span class="clause">4</span><span class="htext">归一化与残差流</span><button class="cite" type="button" data-ref="4" aria-label="复制章节引用">§</button></h2>
@@ -5889,7 +6157,7 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 </tr>
 </tbody>
 </table>
-<p><strong>MoE 是往相反方向走的</strong>（结构见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）——每个 token 只激活一部分专家，FLOPs 降了但权重总量没降，算术强度<strong>更低</strong>。所以 MoE 在小 batch 下解码效率特别难看，必须靠大 batch 才划算。这也是 MoE 主要出现在云端而非本地部署的原因。Mixtral 论文自己也说 MoE 更适合能把算术强度做上去的批量场景；DeepSeek-V3 报告提到解码时每个专家分到的 batch 通常不超过 256 个 token，瓶颈在访存而非计算。</p>
+<p><strong>MoE 是往相反方向走的</strong>（结构见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）——每个 token 只激活一部分专家，FLOPs 降了但权重总量没降，算术强度<strong>更低</strong>。同样的 batch 下，每个专家平均只分到 $B \cdot k / N_E$ 个 token，所以 MoE 要靠大 batch 才能把硬件利用率拉上来。最难看的是中等 batch：一批 token 合起来碰到大部分专家，读的量接近全部权重，每个专家却只分到几个 token。⚠️ 但这说的是硬件利用率，不是单用户速度。batch = 1 时每层只读被选中的 k 个专家，每个 token 读的字节数约等于激活参数，速度接近同激活参数的小稠密模型、远快于同总参数的稠密模型；所以只要显存或内存装得下，MoE 在本地部署反而很受欢迎（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④、<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦）。Mixtral 论文自己也说 MoE 更适合能把算术强度做上去的批量场景；DeepSeek-V3 报告提到解码时每个专家分到的 batch 通常不超过 256 个 token，瓶颈在访存而非计算。</p>
 <p class="warn">⚠️ MLA 是这张表里的一个例外：吸收权重之后，它的解码 kernel 反而可能是<strong>算力瓶颈</strong>（见 <a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 末尾）。</p>
 <h3 id="95-投机解码" class="anchored" data-num="9.5"><span class="clause">9.5</span><span class="htext">投机解码</span><button class="cite" type="button" data-ref="9.5" aria-label="复制章节引用">§</button></h3>
 <p><strong>立论基础</strong>：权重读一遍的时间够算好多个 token。</p>
@@ -8356,6 +8624,10 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <td>3.7 辅助损失只给了 $\partial\mathcal{L}/\partial P_i = \alpha N f_i$</td>
 <td>容易误读成所有专家的概率都被压。$P_i$ 出自同一个 softmax，落到 logit 上是 $\propto p_j(f_j-\bar f)$：高于平均负载的被压、低于平均的被抬；已补算例（见 <a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>）</td>
 </tr>
+<tr>
+<td>"MoE 在小 batch 下解码效率特别难看……这也是 MoE 主要出现在云端而非本地部署的原因"（9.4、3.6 旧版）；"显存紧张（比如本地部署）时，同尺寸的稠密模型更好"（3.8 旧版）</td>
+<td>混淆了硬件利用率和单用户速度。batch = 1 时 MoE 每个 token 只读激活参数，速度远快于同总参数的稠密模型；利用率最差的是中等 batch。本地部署要分"装不装得下"（总参数）和"跑得快不快"（激活参数）两个约束（见 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦、<a href="#94-带宽瓶颈与算术强度">9.4</a>）</td>
+</tr>
 </tbody>
 </table>
 <h3 id="a5-概念上最容易混的几组" class="anchored"><span class="htext">A.5 概念上最容易混的几组</span><button class="cite" type="button" data-ref="A.5 概念上最容易混的几组" aria-label="复制章节引用">§</button></h3>
@@ -8441,7 +8713,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tr>
 <td><strong>总参数</strong></td>
 <td><strong>激活参数</strong></td>
-<td>MoE 的显存和读权重带宽按总参数算，FLOPs 按激活参数算（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
+<td>MoE 的显存占用按总参数算，FLOPs 按激活参数算；每一步读多少权重看这一步碰到几个专家，batch = 1 时约等于激活参数（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
 </tr>
 <tr>
 <td><strong>每参数存储位数</strong></td>
@@ -9052,6 +9324,14 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tr>
 <td>Qwen3 MoE</td>
 <td>Yang et al. 2025, <em>Qwen3 Technical Report</em>（arXiv 2505.09388）</td>
+</tr>
+<tr>
+<td>Qwen3 各模型参数量</td>
+<td>Hugging Face 官方模型卡 Qwen/Qwen3-14B（14.8B）、Qwen/Qwen3-30B-A3B（30.5B / 激活 3.3B）、Qwen/Qwen3-32B（32.8B），2026-11-29 查询</td>
+</tr>
+<tr>
+<td>llama.cpp 的 MoE 专家放 CPU 选项</td>
+<td>ggml-org/llama.cpp <code>common/arg.cpp</code> 中的 <code>--cpu-moe</code>、<code>--n-cpu-moe</code>，2026-11-29 查询</td>
 </tr>
 <tr>
 <td>MoE 记忆强于推理（总参数对齐）</td>
