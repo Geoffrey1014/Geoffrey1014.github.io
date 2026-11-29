@@ -4080,13 +4080,55 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <ul>
 <li><strong>知识不会因为多转几圈而变多。</strong> 容量按参数算，上面的闭卷问答和 Ouro 的 2 bit / 参数都说明了这点。要存更多知识，还得加参数（比如用 MoE）。</li>
 <li><strong>算力不省。</strong> 循环省参数、省显存，但不省 FLOPs 和延迟，还会多出 KV cache。</li>
-<li><strong>改造现成模型的收益过去一直不大。</strong> 2026 年的 LoopRes（Zhao et al. 2026）在摘要里说，以前把预训练模型微调成循环结构，收益只比普通 SFT 多一点；它声称自己的方法在 Qwen3-1.7B 上用 2 倍算力，比 SFT 高 29.1%，并在最大 30B 的模型上成立。这只是单篇论文的结果，只核对了摘要。</li>
-<li><strong>公开结果大多还在几 B 参数以内。</strong> 前沿闭源模型是否采用，没有查到可靠的公开信息（待核实）。</li>
+<li><strong>改造现成模型的收益过去一直不大，但 2026 年底已出现大规模突破。</strong> 2026 年的 LoopRes（Zhao et al. 2026）在摘要里说，以前把预训练模型微调成循环结构，收益只比普通 SFT 多一点；它声称自己的方法在 Qwen3-1.7B 上用 2 倍算力，比 SFT 高 29.1%，并在最大 30B 的模型上成立（只核对了摘要）。同期 Z.ai 的 GLM-5.4（见下文 ⑤）也走的是“已有底座继续训练改造成循环”的路线。</li>
+<li><strong>规模上限在 2026 年 11 月被打破，但多数闭源旗舰仍未公开证实。</strong> 2025 年到 2026 年中公开的循环模型大多停留在几 B 参数以内（如 Ouro 1.4B/2.6B、Huginn 3.5B）；到 2026 年 11 月底，开源权重已做到 26.4B（Inkling 2 Mini），严格对齐预算的学术预训练做到 69B（美团 Bai et al. 2026），公开明确采用循环架构的旗舰商用模型已达到 <strong>750B</strong>（Z.ai GLM-5.4）。至于其他闭源旗舰（如外界传闻 OpenAI GPT-6 Astra 采用类似设计）尚未获官方证实。</li>
 </ul>
-<p><strong>⑤ 和 MoE 结合</strong></p>
-<p>两者互补，自然有人合起来做。Bai et al. 2026 把循环省下来的参数挪去加路由专家：每个 token 的计算量不变，总参数和基线对齐。他们训练了 69B 和 51B 两个 MoE 模型（各 1T token），在四个 benchmark 上的平均分比同预算、不循环的基线分别高 1.16 和 2.29 个百分点（只核对了摘要）。</p>
+<p><strong>⑤ 和 MoE 结合与大规模实践（2026-11）</strong></p>
+<p>MoE 和循环在“参数 vs 计算”上正好互补，2026 年 11 月集中出现了一批数十 B 到 750B 规模的 Looped / Looped MoE 实践：</p>
+<table>
+<thead>
+<tr>
+<th>模型 / 论文</th>
+<th style="text-align: right;">总参数量</th>
+<th>循环方式与要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GLM-5.4</strong>（Z.ai 智谱，2026-11-23）</td>
+<td style="text-align: right;"><strong>750B</strong></td>
+<td>目前公开明确采用循环架构的最大旗舰模型。基于 GLM-5 底座继续训练改造，核心 28 层循环执行 2 遍；用门控渐进更新、混合 KV cache 与复用稀疏注意力索引解决大规模循环的稳定性与显存开销，官方称推理/编码能力对标 2T–3T 常规模型</td>
+</tr>
+<tr>
+<td><strong>Bai et al. 2026</strong>（美团，2026-11-25）</td>
+<td style="text-align: right;"><strong>69B</strong>（MLA）/ <strong>51B</strong>（KDA）</td>
+<td>严格对齐总参数与单 token FLOPs、从头预训练（1T tokens）的最大 Looped MoE 学术实验（详解见下）</td>
+</tr>
+<tr>
+<td><strong>LoopRes</strong>（Zhao et al. 2026-11）</td>
+<td style="text-align: right;">最高 <strong>30B</strong></td>
+<td>验证将现有开源预训练大模型改造成循环结构的上限</td>
+</tr>
+<tr>
+<td><strong>Inkling 2 Mini</strong>（Thinking Machines Lab，2026-11）</td>
+<td style="text-align: right;"><strong>26.4B</strong>（激活 ~3.4B / 等效 ~5.4B）</td>
+<td>开源权重 Looped MoE：24 个物理层按 <code>6 + 12 + 6</code> 排布，中间 12 层循环 3 遍得等效 48 层深度；NVFP4/MXFP8 混合量化约 20 GB，可在 32 GB 消费级设备上本地跑</td>
+</tr>
+<tr>
+<td>早期代表（Huginn、Ouro 等，2025）</td>
+<td style="text-align: right;">1.4B – 3.5B</td>
+<td>固定参数、增加测试时算力的早期小尺寸验证</td>
+</tr>
+</tbody>
+</table>
+<p><strong>美团 Bai et al. 2026（arXiv 2611.34276）的系统拆解</strong>：此前循环模型大多靠“多算几遍、增加 FLOPs”换效果；美团大模型团队（Shipeng Bai、Jianchao Tan 等）在<strong>严格等总参数（iso-parameter）+ 等单 token 计算量（iso-FLOP）</strong>的公平条件下，回答了 Looped MoE 怎么配才划算：</p>
+<ul>
+<li><strong>参数分配（Parameter Allocation）</strong>：单遍核心深度取总展开深度的约 <strong>25%–35%</strong>，把循环复用省下来的参数预算投入<strong>加容量但不增每 token 算力</strong>的地方——即在每层扩充更多路由专家（routed experts）以及配置更大的嵌入层。</li>
+<li><strong>信息流（Information Flow）</strong>：引入<strong>门控内循环状态更新（gated inner-loop state updates）</strong>和<strong>跨阶段残差连接（cross-stage residual connection）</strong>，缓解 MoE 层反复复用时的隐状态同质化与跨轮信息丢失，同时不增加 Top-k 路由开销。</li>
+<li><strong>跨架构结果</strong>：在 1T token 预训练下，<strong>69B MLA</strong>（多头潜在注意力，见 <a href="#211-mla把-kv-压缩进低维潜在空间">2.11</a>）和 <strong>51B KDA</strong>（线性注意力变体）两个 Looped MoE 模型，在 4 个基准上的平均分比同参数、同算力的常规 MoE 基线分别高 <strong>1.16</strong> 和 <strong>2.29</strong> 个百分点。</li>
+</ul>
 <blockquote>
-<p><strong>MoE 和循环是两个方向相反的旋钮。</strong> MoE 加参数不加计算，换来知识；循环加计算不加参数，换来推理。知识按参数存（<a href="#82-容量2-bit--参数">8.2</a>），推理按深度算。</p>
+<p><strong>MoE 和循环是两个方向相反的旋钮。</strong> MoE 加参数不加计算，换来知识；循环加计算不加参数，换来推理。知识按参数存（<a href="#82-容量2-bit--参数">8.2</a>），推理按深度算。两者合用时，循环省下的层数参数正好可以拿去扩充 MoE 专家容量。</p>
 </blockquote>
 <hr />
 <h2 id="4-归一化与残差流" class="anchored" data-num="4"><span class="clause">4</span><span class="htext">归一化与残差流</span><button class="cite" type="button" data-ref="4" aria-label="复制章节引用">§</button></h2>
@@ -9785,8 +9827,16 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>Zhao et al. 2026, <em>Unlocking the Power of Loops in Pretrained LLMs with Loop Residuals</em>（arXiv 2611.31094，只核对了摘要）</td>
 </tr>
 <tr>
-<td>循环 + MoE</td>
-<td>Bai et al. 2026, <em>Scaling Looped MoE Language Models under Matched Budgets: Information Flow and Parameter Allocation</em>（arXiv 2611.34276，只核对了摘要）</td>
+<td>循环 + MoE（等参数、等算力）</td>
+<td>Bai et al. 2026（美团）, <em>Scaling Looped MoE Language Models under Matched Budgets: Information Flow and Parameter Allocation</em>（arXiv 2611.34276，2026-11-25）</td>
+</tr>
+<tr>
+<td>750B 旗舰循环 Transformer</td>
+<td>Z.ai（智谱）2026-11-23, <em>GLM-5.4</em>（z.ai/blog/glm-5.4）</td>
+</tr>
+<tr>
+<td>26.4B 开源 Looped MoE</td>
+<td>Thinking Machines Lab 2026-11, <em>Inkling 2 Mini</em>（thinkingmachines.ai/news/inkling-2-mini/）</td>
 </tr>
 <tr>
 <td>困惑度作为行业共用标尺、OpenAI 历代 base 模型 log-perplexity</td>
