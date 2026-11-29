@@ -178,7 +178,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 120 节</p>
+    <p class="rail-meta">Gemma 2 27B · 122 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -216,6 +216,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#36-moe每层放很多个-ffn每个-token-只走几个"><span class="nav-num">3.6</span><span class="nav-txt">MoE：每层放很多个 FFN，每个 token 只走几个</span></a>
 <a class="nav-sec" href="#37-负载均衡为什么路由会塌以及怎么防"><span class="nav-num">3.7</span><span class="nav-txt">负载均衡：为什么路由会塌，以及怎么防</span></a>
 <a class="nav-sec" href="#38-同样大小moe-真的比稠密模型好吗"><span class="nav-num">3.8</span><span class="nav-txt">同样大小，MoE 真的比稠密模型好吗</span></a>
+<a class="nav-sec" href="#39-循环-transformer反过来少参数多计算"><span class="nav-num">3.9</span><span class="nav-txt">循环 Transformer：反过来，少参数、多计算</span></a>
 <a class="nav-ch" href="#4-归一化与残差流"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
 <a class="nav-sec" href="#41-layernorm-公式逐项拆解"><span class="nav-num">4.1</span><span class="nav-txt">LayerNorm 公式逐项拆解</span></a>
 <a class="nav-sec" href="#42-几何图像投影与缩放"><span class="nav-num">4.2</span><span class="nav-txt">几何图像：投影与缩放</span></a>
@@ -246,6 +247,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#73-单位与困惑度"><span class="nav-num">7.3</span><span class="nav-txt">单位与困惑度</span></a>
 <a class="nav-sec" href="#74-289-bittoken-的含义"><span class="nav-num">7.4</span><span class="nav-txt">2.89 bit/token 的含义</span></a>
 <a class="nav-sec" href="#75-压缩即智能"><span class="nav-num">7.5</span><span class="nav-txt">压缩即智能</span></a>
+<a class="nav-sec" href="#76-困惑度怎么读能比什么不能比什么"><span class="nav-num">7.6</span><span class="nav-txt">困惑度怎么读：能比什么、不能比什么</span></a>
 <a class="nav-ch" href="#8-知识存储在哪"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
 <a class="nav-sec" href="#81-为什么是-ffn"><span class="nav-num">8.1</span><span class="nav-txt">为什么是 FFN</span></a>
 <a class="nav-sec" href="#82-容量2-bit--参数"><span class="nav-num">8.2</span><span class="nav-txt">容量：2 bit / 参数</span></a>
@@ -3104,7 +3106,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p>但 MoE 没有消除瓶颈，而是把它挪了地方：省下了 FLOPs，代价是显存（所有专家都要放下，训练和推理都是）、跨卡通信、负载均衡（<a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>），以及中等 batch 下的低硬件利用率（下文 ④）。Switch Transformer 的摘要就把复杂度、通信成本和训练不稳定列为 MoE 推广的障碍；DeepSeek-V3 报告则专门设计了 DualPipe 等方案，让跨节点 MoE 训练中的通信和计算几乎完全重叠。所以与其说 MoE 是为了解决训练的算力瓶颈，不如说它<strong>用显存和通信去换 FLOPs</strong>，训练和推理都吃到这份红利。</p>
+<p>但 MoE 没有消除瓶颈，而是把它挪了地方：省下了 FLOPs，代价是显存（所有专家都要放下，训练和推理都是）、跨卡通信、负载均衡（<a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>），以及中等 batch 下的低硬件利用率（下文 ④）。Switch Transformer 的摘要就把复杂度、通信成本和训练不稳定列为 MoE 推广的障碍；DeepSeek-V3 报告则专门设计了 DualPipe 等方案，让跨节点 MoE 训练中的通信和计算几乎完全重叠。所以与其说 MoE 是为了解决训练的算力瓶颈，不如说它<strong>用显存和通信去换 FLOPs</strong>，训练和推理都吃到这份红利。反方向的做法，即不加参数、只加计算，见 <a href="#39-循环-transformer反过来少参数多计算">3.9</a> 的循环 Transformer。</p>
 <p><strong>接 <a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的查找表视角最好理解。</strong> FFN 是 36864 个 (key, value) 记忆槽，<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 那张图里每次真正"命中"的只是少数，其余槽位的激活接近 0，算了也白算。MoE 把这个观察做成结构：<strong>放很多组槽位，每组是一个专家，先猜哪几组会命中，只算那几组。</strong></p>
 <figure><img src="moe-routing.png" alt="MoE 路由：左边稠密模型每层一个 FFN；右边 8 个专家，token A 的路由器选中专家 2、4，token B 选中专家 7、5，输出是选中专家输出的加权和"><figcaption>MoE 路由：左边稠密模型每层一个 FFN；右边 8 个专家，token A 的路由器选中专家 2、4，token B 选中专家 7、5，输出是选中专家输出的加权和</figcaption></figure>
 <p><strong>① 专家是"复制"出来的，还是"拆"出来的？</strong></p>
@@ -3770,7 +3772,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p>直觉是：存知识靠的是<strong>总共有多少个槽位</strong>（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的 key-value 视角，MoE 可以便宜地加槽位）；推理靠的是<strong>每个 token 能动用多宽的计算</strong>，这由激活参数决定。</p>
+<p>直觉是：存知识靠的是<strong>总共有多少个槽位</strong>（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的 key-value 视角，MoE 可以便宜地加槽位）；推理靠的是<strong>每个 token 能动用多宽的计算</strong>，这由激活参数决定。反过来只加深度、不加参数的做法见 <a href="#39-循环-transformer反过来少参数多计算">3.9</a>，那里的结果正好是镜像：推理涨，知识不涨。</p>
 <p><strong>⑤ 三样资源全对齐：Li et al. 2025</strong></p>
 <p>最严格的问法是：总参数、训练算力、训练数据都相同，MoE 还能不能赢？Li et al. 2025 的答案是能，但有条件。</p>
 <ul>
@@ -3857,6 +3859,234 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </table>
 <blockquote>
 <p><strong>结论：MoE 换的是"算力 → 显存"，不是"同样大小更聪明"。</strong> 同样的显存，稠密模型更聪明；同样的效果，MoE 要多占显存，但每个 token 读得少、算得少，所以更快。本地部署看你卡在哪：显存装不下就选稠密，显存够、嫌慢就选 MoE。云端大 batch 服务时，MoE 用一小部分 FLOPs 拿到接近大稠密模型的效果；中等 batch 最不划算（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④、<a href="#94-带宽瓶颈与算术强度">9.4</a>）。</p>
+</blockquote>
+<h3 id="39-循环-transformer反过来少参数多计算" class="anchored" data-num="3.9"><span class="clause">3.9</span><span class="htext">循环 Transformer：反过来，少参数、多计算</span><button class="cite" type="button" data-ref="3.9" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：循环 Transformer（looped / recurrent-depth Transformer）把同一组层反复跑很多遍，每一遍共享权重。参数只算一组层，计算量和"深度"按跑了几遍算。MoE（<a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）是"多参数、少计算"，循环正好反过来；它补的主要是推理，不是知识。</strong></p>
+<figure><img src="looped-structure.png" alt="循环 Transformer 的结构：三列对比 2 层普通、2 层循环 3 次、6 层普通，循环模型的参数和 2 层一样，展开深度和 6 层一样"><figcaption>循环 Transformer 的结构：三列对比 2 层普通、2 层循环 3 次、6 层普通，循环模型的参数和 2 层一样，展开深度和 6 层一样</figcaption></figure>
+<p><strong>① 结构</strong></p>
+<p>记号 $k \otimes L$（Saunshi et al. 2025）：一个 $k$ 层的块循环 $L$ 遍。它的参数只有 $k$ 层，展开深度是 $kL$ 层，每个 token 的计算量和 $kL$ 层的普通模型一样，因为每一遍都要实打实算一次。所以 <a href="#93-为什么是-2--参数量-flops">9.3</a> 的"每 token 约 2 × 参数量 FLOPs"在这里要改成 2 × 展开后的参数量。</p>
+<p>和普通 Transformer、MoE 放在一起看：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>普通 Transformer</th>
+<th>MoE（<a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</th>
+<th>循环 Transformer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>总参数（占显存、存知识）</td>
+<td>基准</td>
+<td>多得多</td>
+<td>少（只有一组层）</td>
+</tr>
+<tr>
+<td>每 token 计算量</td>
+<td>基准</td>
+<td>少（只走几个专家）</td>
+<td>多（一组层 × 遍数）</td>
+</tr>
+<tr>
+<td>主要补什么</td>
+<td>—</td>
+<td>记忆、知识（<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ④）</td>
+<td>多步推理（下文 ②）</td>
+</tr>
+</tbody>
+</table>
+<p>实际的大模型不一定整段循环，常见的是下面这种三段式（Geiping et al. 2025）：</p>
+<figure><img src="looped-three-stage.png" alt="三段式结构：前段 P 把 token 编进隐空间，循环块 R 反复调用 r 遍，前段输出 e 每一遍都重新喂给循环块，最后由后段 C 输出；Geiping et al. 的模型是 (2, 4, 2)，平均 r = 32 时展开 132 层"><figcaption>三段式结构：前段 P 把 token 编进隐空间，循环块 R 反复调用 r 遍，前段输出 e 每一遍都重新喂给循环块，最后由后段 C 输出；Geiping et al. 的模型是 (2, 4, 2)，平均 r = 32 时展开 132 层</figcaption></figure>
+<p>$$e = P(x), \qquad s_i = R(e,\ s_{i-1}),\ \ i = 1, \dots, r, \qquad p = C(s_r)$$</p>
+<table>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$P$</td>
+<td>前段（prelude），几层普通 Transformer 层，把 token 编进隐空间，输出 $e$</td>
+</tr>
+<tr>
+<td>$R$</td>
+<td>循环块（recurrent block），被反复调用的那组层</td>
+</tr>
+<tr>
+<td>$s_i$</td>
+<td>第 $i$ 遍之后的隐状态；$s_0$ 是随机初始化的</td>
+</tr>
+<tr>
+<td>$C$</td>
+<td>后段（coda），几层普通层加输出头，从最后的 $s_r$ 预测下一个 token</td>
+</tr>
+<tr>
+<td>$r$</td>
+<td>循环遍数，训练时随机抽，测试时可以改</td>
+</tr>
+</tbody>
+</table>
+<p>两个细节：<strong>$e$ 每一遍都重新喂给循环块</strong>（输入注入），$s_0$ 用随机值。作者的解释是这样能让循环稳定，结果不依赖初始值；类比梯度下降，每一步都要用到数据，不能只看上一步的位置。他们的模型是 (2, 4, 2)，即前段 2 层、循环块 4 层、后段 2 层，隐藏维度 5280；参数约 1.5B 在前段和后段，1.5B 在循环块，0.5B 在 embedding，共 3.5B。平均循环 32 遍时，展开深度是 2 + 4 × 32 + 2 = 132 层。</p>
+<p>变体主要在"跑几遍"上：Universal Transformer（Dehghani et al. 2018）最早给每个位置加了动态停止；Ouro（Zhu et al. 2025）让整段 24 层循环 4 遍，每一遍后面接一个退出门，简单的输入可以提前停；Mixture-of-Recursions（Bae et al. 2025）用路由器给每个 token 分配不同的循环次数，相当于把 MoE 的路由从"宽度"挪到了"深度"。</p>
+<p><strong>② 要解决什么问题</strong></p>
+<p><strong>问题一：推理需要深度，不一定需要参数。</strong> 这是现在最主要的动机。Saunshi et al. 2025 在 Pile 上训练 250B token，对比三种模型：$k \otimes 1$（参数少、浅）、$k \otimes 24/k$（参数少、循环到 24 层深）、$24 \otimes 1$（24 层 1B 普通模型）。下图是 $k = 12$ 的结果：</p>
+<figure><img src="looped-results.png" alt="Saunshi et al. 2025 表 3 中 k = 12 的结果：12 层循环 2 次的模型在数学应用题（34.3）和推理原语（51.2）上超过 24 层普通模型（29.3、47.5），在闭卷问答（9.3 对 11.2）和开卷问答（30.8 对 33.9）上不如它"><figcaption>Saunshi et al. 2025 表 3 中 k = 12 的结果：12 层循环 2 次的模型在数学应用题（34.3）和推理原语（51.2）上超过 24 层普通模型（29.3、47.5），在闭卷问答（9.3 对 11.2）和开卷问答（30.8 对 33.9）上不如它</figcaption></figure>
+<ul>
+<li><strong>闭卷问答</strong>（TriviaQA 这类直接考记住了什么）：循环几乎没帮上忙，8.2 → 9.3，离 24 层的 11.2 还差得远。知识要靠参数存。</li>
+<li><strong>推理原语</strong>（纯粹考多步推理的合成题）和<strong>数学应用题</strong>：循环模型反而<strong>超过</strong>参数多一倍的 24 层模型（51.2 对 47.5，34.3 对 29.3）。</li>
+<li><strong>困惑度</strong>介于两者之间：8.16 → 7.90，24 层是 7.40。</li>
+</ul>
+<p>参数更少时这个分化更明显：$4 \otimes 6$ 只有 24 层模型 1/6 的参数，推理原语 56.9，比 24 层模型的 47.5 还高；闭卷问答只有 6.7，是 24 层模型（11.2）的六成。</p>
+<p>这和 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ④ 的 Mixture of Parrots 正好互为镜像：加专家（加参数）主要涨记忆，加循环（加深度）主要涨推理。论文还从理论上说明了为什么：很多推理问题可以用迭代算法解，迭代正好对应循环；他们证明 $m$ 步思维链（CoT）可以用 $m$ 遍循环来模拟（循环块需要略多几层和一点额外维度），所以每一遍循环可以看成一步"不写出来的思考"。</p>
+<p><strong>问题二：在隐空间里思考，不用多吐 token。</strong> 现在的推理模型靠生成更长的思维链来多花算力；循环模型改成在内部多转几圈。Geiping et al. 2025 的摘要列了三个好处：不需要专门的 CoT 训练数据，上下文窗口小也能用，还能表达不容易用文字说出来的推理。他们的 3.5B 模型（训练 800B token）测试时转的遍数越多，成绩越好，最多相当于 50B 参数模型的计算量：</p>
+<table>
+<thead>
+<tr>
+<th>循环遍数 r</th>
+<th style="text-align: right;">4</th>
+<th style="text-align: right;">8</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">32</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ARC-Challenge</td>
+<td style="text-align: right;">28.0</td>
+<td style="text-align: right;">35.2</td>
+<td style="text-align: right;">37.7</td>
+<td style="text-align: right;">38.2</td>
+</tr>
+<tr>
+<td>HellaSwag</td>
+<td style="text-align: right;">43.5</td>
+<td style="text-align: right;">58.5</td>
+<td style="text-align: right;">64.7</td>
+<td style="text-align: right;">65.2</td>
+</tr>
+<tr>
+<td>MMLU</td>
+<td style="text-align: right;">23.4</td>
+<td style="text-align: right;">25.3</td>
+<td style="text-align: right;">31.3</td>
+<td style="text-align: right;">31.4</td>
+</tr>
+</tbody>
+</table>
+<p>（论文表 1，零样本。）从 16 遍到 32 遍几乎不再涨，多转的收益会饱和。</p>
+<p><strong>问题三：小模型拿到大模型的推理成绩。</strong> Ouro 1.4B 是 24 层循环 4 遍，预训练 7.7T token。论文表 7 拿它和 Qwen3-4B 比：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">Qwen3-4B（普通）</th>
+<th style="text-align: right;">Ouro 1.4B（循环 4 遍）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参数</td>
+<td style="text-align: right;">4.0B</td>
+<td style="text-align: right;">1.4B</td>
+</tr>
+<tr>
+<td>每 token 计算量（粗算，相当于多大的普通模型）</td>
+<td style="text-align: right;">4B</td>
+<td style="text-align: right;">约 5.6B</td>
+</tr>
+<tr>
+<td>预训练 token</td>
+<td style="text-align: right;">36T</td>
+<td style="text-align: right;">7.7T</td>
+</tr>
+<tr>
+<td>MMLU（知识为主）</td>
+<td style="text-align: right;"><strong>73.19</strong></td>
+<td style="text-align: right;">67.35</td>
+</tr>
+<tr>
+<td>MMLU-Pro</td>
+<td style="text-align: right;"><strong>51.40</strong></td>
+<td style="text-align: right;">48.62</td>
+</tr>
+<tr>
+<td>HellaSwag</td>
+<td style="text-align: right;"><strong>75.66</strong></td>
+<td style="text-align: right;">74.29</td>
+</tr>
+<tr>
+<td>BBH（多步推理）</td>
+<td style="text-align: right;">70.95</td>
+<td style="text-align: right;"><strong>71.02</strong></td>
+</tr>
+<tr>
+<td>GSM8K（数学）</td>
+<td style="text-align: right;">72.86</td>
+<td style="text-align: right;"><strong>78.92</strong></td>
+</tr>
+<tr>
+<td>MATH500（数学）</td>
+<td style="text-align: right;">59.60</td>
+<td style="text-align: right;"><strong>82.40</strong></td>
+</tr>
+</tbody>
+</table>
+<p>规律和问题一一致：知识类 Ouro 落后，数学和多步推理领先。⚠️ 读这张表要注意比较口径：Ouro 每个 token 算 4 遍，计算量粗算约为 1.4B × 4 = 5.6B（embedding 不参与循环，实际略少），<strong>比 Qwen3-4B 还多</strong>，只是参数少；另一方面它的训练数据只有 Qwen3 的约 1/5。所以这张表说明的是"同样的参数，循环能换来更强的推理"，不是"同样的算力更强"。</p>
+<p>Ouro 还做了受控实验：循环模型和普通模型存知识的能力都约为 <strong>2 bit / 参数</strong>（和 <a href="#82-容量2-bit--参数">8.2</a> 的结论一致），循环不增加知识容量，增加的是组合事实、多跳推理这类"运用知识"的能力。</p>
+<p><strong>问题四（较早的动机）：算法泛化和长度泛化。</strong> Universal Transformer 的出发点是：普通 Transformer 遇到比训练时更长的输入，连复制字符串这种 RNN 很容易做的事都做不好；在深度方向加入循环，就有了 RNN 那种"同一个操作反复做"的归纳偏置。之后，Yang et al. 2023 发现在上下文学习中模拟迭代算法时，循环模型只用不到 10% 的参数就和普通 Transformer 相当；Fan et al. 2024 用自适应步数的循环模型，明显改善了加法、奇偶校验这类有迭代解法的任务的长度泛化。</p>
+<p><strong>问题五：压缩现成模型。</strong> Relaxed Recursive Transformers（Bae et al. 2024）把训好的 Gemma 2B 改造成层层共享权重的循环模型，每一遍加一个小的 LoRA（<a href="#109-lora只训练一个低秩的增量">10.9</a>）保留差异；得到的 1B 循环模型好于同尺寸的普通预训练模型，并能恢复原模型的大部分性能。</p>
+<p><strong>③ 训练和推理分开看</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>训练时</th>
+<th>推理时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>跑几遍</td>
+<td>每个样本随机抽遍数，测试时才能改。Geiping et al. 从对数正态-泊松分布里抽，平均 32 遍，偶尔抽到很多遍</td>
+<td>可以多转（测试时扩展算力），也可以提前停（Ouro 的退出门、Mixture-of-Recursions 的路由器）</td>
+</tr>
+<tr>
+<td>反向传播</td>
+<td>激活显存随遍数涨。Geiping et al. 只对最后 8 遍反传（截断反传，和 RNN 的做法一样），所以显存和总遍数无关</td>
+<td>没有</td>
+</tr>
+<tr>
+<td>稳定性</td>
+<td>比普通模型难训。Ouro 训练中发现 8 遍不稳定，改成 4 遍；Geiping et al. 发现小规模时各种初始化都行，到大规模就必须仔细选归一化和初始化</td>
+<td>—</td>
+</tr>
+<tr>
+<td>KV cache</td>
+<td>—</td>
+<td>每一遍的 attention 都会产生自己的 KV cache，Ouro 4 遍就是 4 倍。它的实验里，解码时只保留最后一遍的 cache，GSM8K 从 78.92 只掉到 78.85，cache 省 4 倍；只保留第一遍则崩到 18.73。prefill 阶段四遍都得保留</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>—</td>
+<td>计算量和延迟按展开深度算。除非循环块小到能放进片上缓存，否则每一遍都要从显存重新读一遍权重，batch = 1 时的速度和展开后的大模型差不多（按 <a href="#94-带宽瓶颈与算术强度">9.4</a> 推算）。<strong>省的是显存，不是算力</strong></td>
+</tr>
+</tbody>
+</table>
+<p>一个 2026 年的小规模实验（Kolokolov 2026，4600 万到 1.1 亿参数）显示，训练时遍数怎么抽影响很大：如果抽样范围包含"只跑 1 遍"，后面几遍就退化成对第一遍的小修正；从 2 遍起抽，每一遍才保持完整一层的作用。</p>
+<p><strong>④ 局限</strong></p>
+<ul>
+<li><strong>知识不会因为多转几圈而变多。</strong> 容量按参数算，上面的闭卷问答和 Ouro 的 2 bit / 参数都说明了这点。要存更多知识，还得加参数（比如用 MoE）。</li>
+<li><strong>算力不省。</strong> 循环省参数、省显存，但不省 FLOPs 和延迟，还会多出 KV cache。</li>
+<li><strong>改造现成模型的收益过去一直不大。</strong> 2026 年的 LoopRes（Zhao et al. 2026）在摘要里说，以前把预训练模型微调成循环结构，收益只比普通 SFT 多一点；它声称自己的方法在 Qwen3-1.7B 上用 2 倍算力，比 SFT 高 29.1%，并在最大 30B 的模型上成立。这只是单篇论文的结果，只核对了摘要。</li>
+<li><strong>公开结果大多还在几 B 参数以内。</strong> 前沿闭源模型是否采用，没有查到可靠的公开信息（待核实）。</li>
+</ul>
+<p><strong>⑤ 和 MoE 结合</strong></p>
+<p>两者互补，自然有人合起来做。Bai et al. 2026 把循环省下来的参数挪去加路由专家：每个 token 的计算量不变，总参数和基线对齐。他们训练了 69B 和 51B 两个 MoE 模型（各 1T token），在四个 benchmark 上的平均分比同预算、不循环的基线分别高 1.16 和 2.29 个百分点（只核对了摘要）。</p>
+<blockquote>
+<p><strong>MoE 和循环是两个方向相反的旋钮。</strong> MoE 加参数不加计算，换来知识；循环加计算不加参数，换来推理。知识按参数存（<a href="#82-容量2-bit--参数">8.2</a>），推理按深度算。</p>
 </blockquote>
 <hr />
 <h2 id="4-归一化与残差流" class="anchored" data-num="4"><span class="clause">4</span><span class="htext">归一化与残差流</span><button class="cite" type="button" data-ref="4" aria-label="复制章节引用">§</button></h2>
@@ -5627,6 +5857,12 @@ loss = -log_probs[correct_id]                        # 1 次索引
 <p><strong>困惑度</strong>：</p>
 <p>$$\text{PPL} = e^{L}$$</p>
 <p>含义是"<strong>模型的迷茫程度相当于在多少个选项里瞎猜</strong>"。</p>
+<p>展开写：$L = -\frac{1}{T}\sum_{t=1}^{T} \ln q(x_t \mid x_{&lt;t})$ 是 $T$ 个 token 交叉熵的平均，所以</p>
+<p>$$\text{PPL} = e^{L} = \Big(\prod_{t=1}^{T} \frac{1}{q(x_t \mid x_{&lt;t})}\Big)^{1/T}$$</p>
+<p>也就是每个 token 上"1 / 猜中概率"的<strong>几何平均</strong>；反过来，$e^{-L}$ 就是猜中概率的几何平均。</p>
+<p>算例：三个 token 猜中的概率分别是 1/2、1/4、1/8。$L = (\ln 2 + \ln 4 + \ln 8)/3 = 2\ln 2 \approx 1.386$ nat，PPL = 4，和"每次在 4 个等可能的选项里瞎猜"一样难。注意是几何平均：1/p 的算术平均是 (2 + 4 + 8)/3 ≈ 4.67，不是 4。</p>
+<p>底数不影响困惑度：用 bit 算就是 $2^{L_{\text{bit}}}$，因为 $2^{L/\ln 2} = e^{L}$，结果一样。</p>
+<p><strong>论文和实验室更常报 log-perplexity（也就是 loss 本身），而不是困惑度</strong>：差距小时看 loss 更直接。loss 降 0.01 nat，困惑度只降约 1%（$e^{-0.01} \approx 0.990$）。困惑度怎么比才公平、它和能力的关系、OpenAI 用它追踪进度的数据，见 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a>。</p>
 <table>
 <thead>
 <tr>
@@ -5758,6 +5994,166 @@ loss = -log_probs[correct_id]                        # 1 次索引
 <p><strong>loss 曲线为什么会平</strong>：</p>
 <p>$$\underbrace{\text{模型的 loss}}_{H(p,q)} = \underbrace{\text{语言固有的不确定性}}_{H(p)} + \underbrace{\text{模型还没学会的部分}}_{D_{KL}}$$</p>
 <p>训练能消掉的只有第二项。<strong>loss 趋于平坦不是学不动了，而是在逼近语言本身的熵。</strong></p>
+<h3 id="76-困惑度怎么读能比什么不能比什么" class="anchored" data-num="7.6"><span class="clause">7.6</span><span class="htext">困惑度怎么读：能比什么、不能比什么</span><button class="cite" type="button" data-ref="7.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：困惑度只在"同一份测试数据、同一个分词器"下才能直接比；在这个前提下，它和模型能力的关系出奇地紧，OpenAI 2026 年甚至提议拿它当行业共用的安全标尺。但它看不到推理时的算力、后训练和架构带来的能力差异，也有一个谁都不知道在哪的下限。</strong></p>
+<p><strong>① 换了分词器、换了数据，就不能直接比</strong></p>
+<p>困惑度是<strong>每个 token</strong> 的平均，而不同模型切 token 的方式不一样。看一个算例：同一段 1200 字节的文本，两个模型给整段文本的总概率完全一样，压缩后都是 600 bit，只是分词器不同：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">模型 A</th>
+<th style="text-align: right;">模型 B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>切出多少个 token</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: right;">400</td>
+</tr>
+<tr>
+<td>每 token 平均码长</td>
+<td style="text-align: right;">600 / 300 = 2.0 bit</td>
+<td style="text-align: right;">600 / 400 = 1.5 bit</td>
+</tr>
+<tr>
+<td>困惑度</td>
+<td style="text-align: right;">$2^{2.0}$ = 4.0</td>
+<td style="text-align: right;">$2^{1.5}$ ≈ 2.83</td>
+</tr>
+<tr>
+<td>每字节码长（BPB）</td>
+<td style="text-align: right;">600 / 1200 = 0.5 bit</td>
+<td style="text-align: right;">0.5 bit</td>
+</tr>
+</tbody>
+</table>
+<p>B 的困惑度低了三成，但两者的压缩能力<strong>一模一样</strong>，只是 B 把文本切得更碎，每个 token 要猜的东西更少。所以跨模型比较时要换成和分词无关的单位：</p>
+<ul>
+<li><strong>每字节位数（bits per byte，BPB）</strong>：The Pile 论文（Gao et al. 2020）推荐用它，换算是 $\text{BPB} = \frac{L_T}{L_B} \cdot \frac{\ell}{\ln 2}$，其中 $\ell$ 是每 token 的平均 loss（nat），$L_T / L_B$ 是"token 数 / 字节数"。论文给的例子：GPT-2 分词器在 Pile 上平均每字节 0.29335 个 token。</li>
+<li><strong>每字符位数（BPC）</strong>：Huang et al. 2024 和 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ⑤ 的 Li et al. 2025 用的都是它；<a href="#74-289-bittoken-的含义">7.4</a> 那个"0.64 bit/字符"也是这样换算来的。</li>
+</ul>
+<p>除了分词器，还要注意：</p>
+<ul>
+<li><strong>测试数据必须相同。</strong> 代码比散文好猜得多，同一个模型在两类数据上的困惑度可以差很多。</li>
+<li><strong>测试数据不能进过训练集。</strong> 背过的文本困惑度会低得不正常（数据污染）。</li>
+<li><strong>要比 base 模型。</strong> OpenAI 下面公布的也是 base 模型的数字。</li>
+</ul>
+<p><strong>② 困惑度和能力：为什么说它是"智能"的代理指标</strong></p>
+<p><a href="#75-压缩即智能">7.5</a> 讲了"压缩即智能"的道理，下面三篇论文给了实证，也给了反方意见：</p>
+<table>
+<thead>
+<tr>
+<th>论文</th>
+<th>做了什么</th>
+<th>发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Huang et al. 2024（COLM 2024）</td>
+<td>31 个公开大模型（分词器、数据、规模都不同），在外部语料上测 BPC，再和 12 个 benchmark 的平均分比</td>
+<td>两者<strong>几乎线性相关</strong>，每个能力领域（知识与常识、代码、数学推理）的 Pearson 相关系数都在 −0.95 左右</td>
+</tr>
+<tr>
+<td>Du et al. 2024（NeurIPS 2024）</td>
+<td>固定语料、分词器和架构，训练 300M 到 32B 不同规模、不同数据量的模型</td>
+<td><strong>预训练 loss 相同，下游表现就相同</strong>，和模型多大、训练了多少数据无关。TriviaQA、HellaSwag、RACE、WinoGrande 随 loss 下降平滑变好；MMLU、C-Eval、GSM8K 在 loss 高于约 2.2 时一直停在随机水平，降到 2.2 以下才开始涨</td>
+</tr>
+<tr>
+<td>Schaeffer et al. 2023（NeurIPS 2023）</td>
+<td>重新分析号称"涌现"的能力</td>
+<td>很多"突然出现"是评测指标造成的：用"全对才算对"这类不连续指标会显得突变，换成连续指标就是平滑变化</td>
+</tr>
+</tbody>
+</table>
+<p>Du et al. 回应了 Schaeffer et al.：他们看到的阈值现象在连续指标上<strong>同样存在</strong>。两者合起来的读法是：能力随 loss 变化，loss 才是更基本的自变量；某些难任务要等 loss 低过一个阈值才开始起步。注意 Du et al. 的结论有前提（同一份语料、同一个分词器、同一种架构），2.2 这个数也只对他们的设置有意义。</p>
+<p><strong>③ OpenAI 2026 年公布的数据</strong></p>
+<p>2026 年 11 月，OpenAI 首席科学家 Jakub Pachocki 在 "Perplexity and Intelligence" 一文里公布了 OpenAI 历代 base 模型在内部代码库上的 log-perplexity（即每 token 交叉熵）：</p>
+<figure><img src="perplexity-openai.png" alt="OpenAI base 模型在内部代码库上的 log-perplexity：GPT-3.5 为 0.986，GPT-4 为 0.913，2023 到 2025 年基本持平在 0.88 到 0.91，2026 年快速下降到 GPT-6.2 Astra 的 0.761，内部模型 0.732；OpenAI 预计 0.68 到 0.70 会出现下一批变革性能力"><figcaption>OpenAI base 模型在内部代码库上的 log-perplexity：GPT-3.5 为 0.986，GPT-4 为 0.913，2023 到 2025 年基本持平在 0.88 到 0.91，2026 年快速下降到 GPT-6.2 Astra 的 0.761，内部模型 0.732；OpenAI 预计 0.68 到 0.70 会出现下一批变革性能力</figcaption></figure>
+<p>文章把能力和阈值对应起来：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">log-perplexity</th>
+<th>模型</th>
+<th>文章描述的能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">≈ 0.99</td>
+<td>GPT-3.5</td>
+<td>能流畅对话，ChatGPT 的起点</td>
+</tr>
+<tr>
+<td style="text-align: right;">≈ 0.91</td>
+<td>GPT-4</td>
+<td>能有效利用思维链，由此引出了后来的推理模型</td>
+</tr>
+<tr>
+<td style="text-align: right;">&lt; 0.8</td>
+<td>2026 年的模型</td>
+<td>网络安全、数学等领域出现"变革性"能力</td>
+</tr>
+<tr>
+<td style="text-align: right;">≈ 0.76</td>
+<td>GPT-6.2 Astra</td>
+<td>开始在数学开放问题上产出突破性结果（图上标注为解出一个千禧年大奖难题，这是 OpenAI 的说法，本文未核实）</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.68–0.70</td>
+<td>尚未达到</td>
+<td>预计会出现下一批变革性能力，具体是什么作者也说不知道</td>
+</tr>
+</tbody>
+</table>
+<p>几个读法：</p>
+<ol>
+<li><strong>换算成直觉。</strong> 文章没说对数的底；按自然对数算，GPT-3.5 的 0.986 对应困惑度 2.68、每个 token 猜中的几何平均概率 37.3%；GPT-6.2 Astra 的 0.761 对应困惑度 2.14、几何平均概率 46.7%；0.68–0.70 的区间对应约 50%。这是在代码上，代码本来就比自然语言好猜，所以这些数和 <a href="#73-单位与困惑度">7.3</a> 里 Gemma 的"约 2 nat"不能比。</li>
+<li><strong>2023–2025 年几乎是平的。</strong> 从 GPT-4（0.913）到 GPT-5.2（0.888），33 个月只降了 0.025；GPT-4.1 / o3（0.902）甚至比更早的 GPT-4.5（0.876）还高。可这正是 o1、o3 这些推理模型能力大涨的时期。文章自己点明了原因：<strong>思维链推理不降低困惑度</strong>，那段时间的进步主要来自后训练和强化学习（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>），不是来自更好的压缩。</li>
+<li><strong>2026 年突然加速。</strong> 11 个月里从 0.888 降到 0.761（降了 0.127），是前 33 个月降幅的 5 倍。文章脚注把它主要归因于长期的研究和算力投入，只有较小部分归因于 AI 参与研发。</li>
+<li><strong>为什么公开这些数字。</strong> 作者认为能力的意外涌现主要来自压缩的进步，所以提议各家前沿实验室用"困惑度加其他指标"设一个共同上限：在理解和监控 AI 行为的能力达到某个具体里程碑之前（他举的例子是"思维链监控的下一代替代方案"），大家都不越过这个上限。</li>
+</ol>
+<p>文章也自己列了拿困惑度当共用标尺的四个难处：各家的测试集和训练数据不同，很难横向比；困惑度不对应任何具体任务；它看不到预训练之外的进步，最典型的就是思维链；不知道下限在哪。这些数字目前只能看 OpenAI 自己的趋势，不能拿去和别家比。</p>
+<p><strong>④ 下限在哪：越接近下限，每一点进步越值钱</strong></p>
+<p><a href="#75-压缩即智能">7.5</a> 的分解给出了答案的形式：</p>
+<p>$$\text{loss} = \underbrace{H(p)}_{\text{数据本身的熵，降不掉}} + \underbrace{D_{KL}}_{\text{模型还没学会的部分}}$$</p>
+<p>Chinchilla 论文（Hoffmann et al. 2022）拟合的 scaling law 把这一项单独写了出来：</p>
+<p>$$L(N, D) = E + \frac{A}{N^{0.34}} + \frac{B}{D^{0.28}}, \qquad E = 1.69,\ A = 406.4,\ B = 410.7$$</p>
+<p>其中 $N$ 是参数量，$D$ 是训练 token 数；论文说 $E$ 对应"自然文本的熵"，即理想模型也降不掉的部分。1.69 只对他们的数据和分词器有意义，换个数据集就是另一个数。</p>
+<p>这带来一个反直觉的结果：loss 的绝对降幅越来越小，但能消掉的部分是"loss − 下限"，越接近下限，同样 0.01 的进步占剩余可学部分的比例就越大。举个<strong>假设</strong>的例子：如果某个数据集的下限是 0.60，从 0.76 降到 0.70，消掉的是剩余可学部分（0.16）里的 0.06，即 37.5%。OpenAI 文章说的"越接近下限，困惑度的小进步对应越大的智能飞跃"就是这个意思。麻烦在于，没人知道真实的下限是多少。</p>
+<p><strong>⑤ 困惑度看不到的东西</strong></p>
+<table>
+<thead>
+<tr>
+<th>看不到什么</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>推理时多花的算力</td>
+<td>思维链、测试时扩展都不改变 base 模型的困惑度（OpenAI 文章明确这么说）；上面 2023–2025 年的平台期</td>
+</tr>
+<tr>
+<td>后训练</td>
+<td>强化学习带来的推理能力提升，不体现在 base 模型的困惑度上（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）</td>
+</tr>
+<tr>
+<td>能不能用上长上下文</td>
+<td>困惑度不掉，不等于用上了远处的信息（<a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>）</td>
+</tr>
+<tr>
+<td>架构不同时的能力结构</td>
+<td><a href="#39-循环-transformer反过来少参数多计算">3.9</a> 的循环模型 12⊗2 困惑度 7.90，比 24 层模型的 7.40 差，推理题却更好；<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 DeepSeekMoE 和 Dense×16 Pile loss 几乎相同（1.808 对 1.806），benchmark 却互有胜负。Du et al. 的"同 loss 同能力"是在架构固定的前提下</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>困惑度是一把好尺子，但只量一件事：模型对数据压缩得多好。</strong> 同一把尺子、同一份数据、同一种架构下，它和能力的关系很紧；跨分词器、跨数据、跨架构，或者把推理时算力和后训练算进来，就要换别的尺子补上。</p>
+</blockquote>
 <h2 id="8-知识存储在哪" class="anchored" data-num="8"><span class="clause">8</span><span class="htext">知识存储在哪</span><button class="cite" type="button" data-ref="8" aria-label="复制章节引用">§</button></h2>
 <h3 id="81-为什么是-ffn" class="anchored" data-num="8.1"><span class="clause">8.1</span><span class="htext">为什么是 FFN</span><button class="cite" type="button" data-ref="8.1" aria-label="复制章节引用">§</button></h3>
 <p>见 <a href="#32-ffn-是一张-key-value-查找表">3.2</a>——FFN 就是一张 (key, value) 查找表。attention 里没有任何持久内容可存，它的参数只负责"怎么算路由"；FFN 的参数才是内容本身。加上 FFN 占 86% 的参数。</p>
@@ -7027,20 +7423,24 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 <h3 id="102-rlhf-本体两步" class="anchored" data-num="10.2"><span class="clause">10.2</span><span class="htext">RLHF 本体：两步</span><button class="cite" type="button" data-ref="10.2" aria-label="复制章节引用">§</button></h3>
 <p><strong>第一步，训奖励模型</strong>。拿一个 LLM，把 LM head 换成输出单标量的头，用 Bradley-Terry 模型拟合人类偏好：</p>
 <p>$$P(y_w \succ y_l \mid x) = \sigma\big(r(x,y_w) - r(x,y_l)\big)$$</p>
-<p>这就是 Christiano et al. 2017 那套：先用逻辑函数把偏好概率表示成奖励之差，再对观测到的偏好做极大似然。</p>
+<p>其中 $y_w$（winner）是被偏好的回答、$y_l$（loser）是被排斥的回答，$\succ$ 读作"优于"，$\sigma(z) = \frac{1}{1+e^{-z}}$ 是 sigmoid 函数（<a href="#111-微积分">11.1</a>）：奖励差为 0 时概率 0.5，差为 $+2$ 时 $\sigma(2) \approx 0.88$。这就是 Christiano et al. 2017 那套：先用逻辑函数把偏好概率表示成奖励之差，再对观测到的偏好做极大似然（即最小化 $-\log P$，完整损失见 <a href="#108-训练流水线每一步吃什么产出什么">10.8</a>）。</p>
+<p>注意公式的<strong>平移不变性</strong>：给 $r(x,y)$ 加上任意只依赖 prompt 的常数 $c(x)$，差值 $r(x,y_w) - r(x,y_l)$ 完全不变。奖励的绝对数值没有意义，只有同一 prompt 下的相对差值有意义——这一性质将在下一节 DPO 推导中直接消掉算不动的配分函数。</p>
 <p><strong>第二步，用 PPO 优化策略</strong>：</p>
-<p>$$\max_\pi \; \mathbb{E}\big[r(x,y)\big] - \beta\, D_{KL}\big(\pi \,\|\, \pi_{\text{ref}}\big)$$</p>
-<p>那个 KL 项就是 <a href="#72-交叉熵用错概率去编码">7.2</a> 讲的 KL 散度，$\pi_{\text{ref}}$ 是 SFT 模型。<strong>它防止模型为了刷高奖励而跑飞</strong>——奖励模型是个有缺陷的代理，放开优化必然被钻空子（reward hacking）。</p>
+<p>$$\max_\pi \; \mathbb{E}_{x \sim \mathcal{D},\; y \sim \pi(\cdot \mid x)}\big[r(x,y)\big] - \beta\, D_{KL}\big(\pi \,\|\, \pi_{\text{ref}}\big)$$</p>
+<p>注意期望下标里的 $y \sim \pi(\cdot \mid x)$：<strong>回答 $y$ 必须由当前策略 $\pi$ 在线采样出来</strong>，这正是 PPO 必须边生成边训练的数学根源。那个 KL 项就是 <a href="#72-交叉熵用错概率去编码">7.2</a> 讲的 KL 散度，展开写就是 $D_{KL}(\pi \,\|\, \pi_{\text{ref}}) = \mathbb{E}_{y \sim \pi}\!\big[\log\frac{\pi(y|x)}{\pi_{\text{ref}}(y|x)}\big]$，所以合进期望里就等价于把每个样本的奖励改成 $r(x,y) - \beta\log\frac{\pi(y|x)}{\pi_{\text{ref}}(y|x)}$（即 <a href="#104-三个需要纠正的流行说法">10.4</a> 的 $\tilde r$）。$\pi_{\text{ref}}$ 是冻结的 SFT 模型，$\beta$ 控制拉力大小（$\beta \to 0$ 容易放飞、reward hacking；$\beta \to \infty$ 锁死在 $\pi_{\text{ref}}$ 学不动）。<strong>它防止模型为了刷高奖励而跑飞</strong>——奖励模型是个有缺陷的代理，放开优化必然被钻空子（reward hacking）。</p>
 <p>工程上要同时持有<strong>四个模型</strong>：策略、参考、奖励、价值（critic）。显存和复杂度都很高，这是 PPO 路线最大的痛点。完整的训练循环见 <a href="#108-训练流水线每一步吃什么产出什么">10.8</a>。</p>
 <h3 id="103-dpo把两步合成一步" class="anchored" data-num="10.3"><span class="clause">10.3</span><span class="htext">DPO：把两步合成一步</span><button class="cite" type="button" data-ref="10.3" aria-label="复制章节引用">§</button></h3>
 <p>推导只有三步：</p>
 <p><strong>① 解 KL 约束下的奖励最大化</strong>，最优策略有闭式解：</p>
-<p>$$\pi^*(y|x) = \frac{1}{Z(x)}\,\pi_{\text{ref}}(y|x)\exp\!\Big(\tfrac{1}{\beta}r(x,y)\Big)$$</p>
-<p><strong>② 反解出奖励</strong>：</p>
+<p>$$\pi^*(y|x) = \frac{1}{Z(x)}\,\pi_{\text{ref}}(y|x)\exp\!\Big(\tfrac{1}{\beta}r(x,y)\Big), \qquad Z(x) = \sum_{y}\pi_{\text{ref}}(y|x)\exp\!\Big(\tfrac{1}{\beta}r(x,y)\Big)$$</p>
+<p>怎么推出来的？把 <a href="#102-rlhf-本体两步">10.2</a> 的目标除以 $-\beta$ 再配方，可改写成 $-\beta\,D_{KL}\big(\pi(\cdot|x) \,\|\, \pi^*(\cdot|x)\big) + \beta\log Z(x)$：后一项与 $\pi$ 无关，而 KL 散度恒 $\ge 0$、当且仅当 $\pi = \pi^*$ 时取 0，故 $\pi^*$ 是唯一全局最优解。配分函数 $Z(x)$ 要对<strong>所有可能的完整回答序列 $y$</strong> 求和（指数级空间），根本算不动。</p>
+<p><strong>② 反解出奖励</strong>：两边取对数整理即可：</p>
 <p>$$r(x,y) = \beta\log\frac{\pi^*(y|x)}{\pi_{\text{ref}}(y|x)} + \beta\log Z(x)$$</p>
 <p><strong>③ 代进 Bradley-Terry</strong>。关键在于 $\beta\log Z(x)$ 只依赖 prompt，两个回答相减时<strong>消掉了</strong>——那个算不动的配分函数就这么没了。</p>
 <p>$$\mathcal{L}_{\text{DPO}} = -\mathbb{E}\left[\log\sigma\left(\beta\log\frac{\pi_\theta(y_w|x)}{\pi_{\text{ref}}(y_w|x)} - \beta\log\frac{\pi_\theta(y_l|x)}{\pi_{\text{ref}}(y_l|x)}\right)\right]$$</p>
-<p>一个<strong>纯监督式</strong>损失：不用采样、不用 critic、不用奖励模型，只要两个模型（策略 + 参考）。写起来跟普通分类没区别。</p>
+<p>其中序列对数概率就是逐 token 累加：$\log \pi_\theta(y|x) = \sum_{t=1}^{|y|}\log \pi_\theta(y_t \mid x, y_{&lt;t})$。记隐式奖励 $\hat r_\theta(x,y) = \beta\log\frac{\pi_\theta(y|x)}{\pi_{\text{ref}}(y|x)}$，求导可得 DPO 梯度：</p>
+<p>$$\nabla_\theta \mathcal{L}_{\text{DPO}} = -\beta\,\mathbb{E}\Big[\underbrace{\sigma\big(\hat r_\theta(x,y_l) - \hat r_\theta(x,y_w)\big)}_{\text{判错越离谱，权重越大}}\Big(\nabla_\theta \log\pi_\theta(y_w|x) - \nabla_\theta \log\pi_\theta(y_l|x)\Big)\Big]$$</p>
+<p>直观含义非常干净：拉高 $y_w$ 的对数概率、压低 $y_l$ 的对数概率，且当前隐式奖励判反得越离谱，更新权重越大。这是一个<strong>纯监督式</strong>损失：不用采样、不用 critic、不用奖励模型，只要两个模型（策略 + 参考）。写起来跟普通分类没区别。</p>
 <h3 id="104-三个需要纠正的流行说法" class="anchored" data-num="10.4"><span class="clause">10.4</span><span class="htext">三个需要纠正的流行说法</span><button class="cite" type="button" data-ref="10.4" aria-label="复制章节引用">§</button></h3>
 <p class="warn"><strong>⚠️ ①"DPO 不需要奖励模型"——误导</strong></p>
 <p>因为不训练单独的显式奖励模型，一些人误以为 DPO 完全绕开了奖励建模。实际上它学的是一个<strong>隐式奖励模型</strong>：</p>
@@ -7058,11 +7458,12 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 <p>具体局限：DPO 会找到<strong>利用分布外回答的有偏解</strong>，且对模型输出与偏好数据之间的<strong>分布偏移敏感</strong>。而 PPO 发挥好需要三个关键因素——优势归一化、大 batch、参考模型的 EMA 更新。</p>
 <p><strong>这解释了一个长期的观感差异</strong>：学术论文里 DPO 往往更好，工业界却坚持 PPO 路线。因为学术基准用固定的离线偏好数据集，正是 DPO 的舒适区；而 DPO 的软肋恰恰在"模型已经偏离数据分布之后怎么办"，这在真实的迭代训练里天天发生。</p>
 <h3 id="105-likelihood-displacement最反直觉的失败模式" class="anchored" data-num="10.5"><span class="clause">10.5</span><span class="htext">Likelihood displacement：最反直觉的失败模式</span><button class="cite" type="button" data-ref="10.5" aria-label="复制章节引用">§</button></h3>
-<p><strong>DPO 训练时，被偏好回答的概率经常是下降的。</strong> 叫 likelihood displacement（Razin et al. 2024）或 squeezing effect（Ren &amp; Sutherland 2024）。</p>
-<p><strong>机制</strong>：$y^+$ 和 $y^-$ 往往共享大量 token 和模式，压制 $y^-$ 会连带压低共享 token 的概率，把 $y^+$ 一起拖下去。而概率必须归一化，从两者身上抽走的质量<strong>必须跑到别处去</strong>——通常是偏好对之外那些"没见过"的回答上。</p>
+<p><strong>DPO 训练时，被偏好回答的概率经常是下降的。</strong> 叫 likelihood displacement（Razin et al. 2024）或 squeezing effect（Ren &amp; Sutherland 2024）。（下文的 $y^+, y^-$ 即前文的 $y_w, y_l$。）</p>
+<p><strong>机制</strong>：$y^+$ 和 $y^-$ 往往共享大量 token 和模式，压制 $y^-$ 会连带压低共享 token 的概率，把 $y^+$ 一起拖下去。而概率必须归一化，从两者身上抽走的质量<strong>必须跑到别处去</strong>——通常是偏好对之外那些"没见过"的回答上。从 <a href="#103-dpo把两步合成一步">10.3</a> 的损失公式看，DPO 只看对数概率之差 $\log\pi_\theta(y^+|x) - \log\pi_\theta(y^-|x)$：只要 $y^-$ 掉得比 $y^+$ 更快，<strong>两者概率同时下降照样能让 DPO loss 降低</strong>。</p>
 <p><strong>一个让人不安的例子</strong>：训练模型偏好 "No" 而非 "Never"，结果可以让 <strong>"Yes" 的概率大幅上升</strong>——概率质量转移到了含义完全相反的回答上。</p>
+<figure><img src="dpo-displacement.png" alt="DPO 的 Likelihood displacement 玩具数值演示。左：训练偏好 No 优于 Never，DPO loss 从 0.69 降到 0.46，但好答案 No 的概率从 39.4% 被连带拖低到 33.0%，被排斥的 Never 从 37.5% 掉到 10.5%，抽出来的概率质量涌向未见过的 Yes（从 13.8% 飙升到 53.2%）。右：在 (log π(y_w), log π(y_l)) 平面上，DPO 等高线只依赖两者差值，优化轨迹往左下方走（两者同时下降）仍不断跨入更低 loss 区域"><figcaption>DPO 的 Likelihood displacement 玩具数值演示。左：训练偏好 No 优于 Never，DPO loss 从 0.69 降到 0.46，但好答案 No 的概率从 39.4% 被连带拖低到 33.0%，被排斥的 Never 从 37.5% 掉到 10.5%，抽出来的概率质量涌向未见过的 Yes（从 13.8% 飙升到 53.2%）。右：在 (log π(y_w), log π(y_l)) 平面上，DPO 等高线只依赖两者差值，优化轨迹往左下方走（两者同时下降）仍不断跨入更低 loss 区域</figcaption></figure>
 <p><strong>在安全场景直接出事</strong>：该现象会降低模型对有害请求的拒答率，构成严重安全隐患。</p>
-<p><strong>还有个连锁反应</strong>：随着 $\pi_\theta(y^-|x)$ 趋近于零，损失对 $\pi^-$ 的梯度绝对值急剧增大，而对 $\pi^+$ 的梯度越来越小——<strong>训练重心逐渐从"学好答案"滑向"打压坏答案"</strong>，而后者是个无底洞。</p>
+<p><strong>还有个连锁反应</strong>：因为 $\frac{\partial \log \pi}{\partial \pi} = \frac{1}{\pi}$，在概率空间里损失对 $\pi^-$ 的梯度幅值正比于 $1/\pi^-$、对 $\pi^+$ 的正比于 $1/\pi^+$。随着 $\pi_\theta(y^-|x)$ 趋近于零，损失对 $\pi^-$ 的梯度绝对值急剧增大，而对 $\pi^+$ 的梯度越来越小——<strong>训练重心逐渐从"学好答案"滑向"打压坏答案"</strong>，而后者是个无底洞。</p>
 <p>这也解释了 DPO 常常损害数学和推理基准：那些任务只有极少数回答是对的，<strong>任何概率位移都是灾难性的</strong>。</p>
 <p>常见缓解手段：更小的学习率、CHES 分数筛样本、DPO-Shift、logits-SAM 等。</p>
 <h3 id="106-grpo-与-rlvr2025-年的转折" class="anchored" data-num="10.6"><span class="clause">10.6</span><span class="htext">GRPO 与 RLVR：2025 年的转折</span><button class="cite" type="button" data-ref="10.6" aria-label="复制章节引用">§</button></h3>
@@ -7070,7 +7471,8 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 <p><strong>GRPO 砍掉了 critic</strong>。对同一 prompt 采样一组回答（通常 8~64 个），给每个打分，拿<strong>组内平均值</strong>当基准——高于均值的被强化，低于的被抑制：</p>
 <p>$$A_i = \frac{r_i - \text{mean}(\{r_1,\dots,r_G\})}{\text{std}(\{r_1,\dots,r_G\})}$$</p>
 <p>用组内归一化的奖励替换 PPO 的价值函数，同时保留 PPO 式的 token 级重要性采样和 KL 惩罚。<strong>四个模型变三个</strong>，显存和不稳定性都大幅下降。出自 DeepSeekMath（2024），因 DeepSeek-R1（2025 年 1 月）而广为人知。</p>
-<p><strong>RLVR 换掉了奖励模型本身</strong>——这一步更关键。R1-Zero 刻意不用神经奖励模型，因为大规模 RL 训练下必然出现 reward hacking：<strong>训得够久，模型总会找到奖励模型的漏洞</strong>。改用可验证奖励（答案正确性 + 格式合规）让训练过程难以被钻空子。</p>
+<p><strong>RLVR 换掉了奖励模型本身</strong>——这一步更关键。R1-Zero 刻意不用神经奖励模型，因为大规模 RL 训练下必然出现 reward hacking：<strong>训得够久，模型总会找到奖励模型的漏洞</strong>。改用可验证奖励（答案正确性 + 格式合规）让训练过程难以被钻空子，同时把模型数进一步从三个降到两个（策略 + 参考）。</p>
+<figure><img src="ppo-grpo-arch.png" alt="PPO（RLHF）与 GRPO + RLVR 架构对比。上排 PPO 同时持有 4 个模型（策略与 Critic 训练，RM 与参考模型冻结），由 GAE 算出逐 token 不同的优势；下排 GRPO + RLVR 砍掉 Critic 与神经奖励模型只剩 2 个模型，对同一题采样 G 条回答由规则判分（例 G=4 时 r=[1,0,1,0] 经组内标准化得 A=[+1,-1,+1,-1]），整条回答共享同一个 A_i"><figcaption>PPO（RLHF）与 GRPO + RLVR 架构对比。上排 PPO 同时持有 4 个模型（策略与 Critic 训练，RM 与参考模型冻结），由 GAE 算出逐 token 不同的优势；下排 GRPO + RLVR 砍掉 Critic 与神经奖励模型只剩 2 个模型，对同一题采样 G 条回答由规则判分（例 G=4 时 r=[1,0,1,0] 经组内标准化得 A=[+1,-1,+1,-1]），整条回答共享同一个 A_i</figcaption></figure>
 <p>对照 <a href="#85-统一视角谁在增删信息">8.5</a> 那个视角，这里的转变是：<strong>从"让人判断好不好"变成"让机器判断对不对"</strong>。数学题、代码单测、形式化证明——正确性可自动验证，于是奖励信号既免费又不可作弊。</p>
 <p><strong>但边界很明确</strong>：GRPO 在"单次回答 + 单一可验证结果"上表现极好，在长序列的智能体任务上就吃力——<strong>信用分配问题</strong>。一个 agent 走了 50 步失败了，每一步都拿到同样的负信号，哪怕其中有些步是对的。</p>
 <h3 id="107-现状与不确定的地方" class="anchored" data-num="10.7"><span class="clause">10.7</span><span class="htext">现状与不确定的地方</span><button class="cite" type="button" data-ref="10.7" aria-label="复制章节引用">§</button></h3>
@@ -7156,6 +7558,7 @@ The cat is sleeping.&lt;end_of_turn&gt;
 </code></pre>
 <p><strong>loss mask</strong>：整条序列一起前向，但只有 <code>model</code> 那一轮的 token 计入 loss。Llama 2 论文的说法是把用户 prompt 部分的 loss 置零，只在回答 token 上反向传播。HuggingFace TRL 的 <code>SFTTrainer</code> 里对应两个开关：对话数据用 <code>assistant_only_loss=True</code>（需要对话模板里标好回答的位置），prompt-completion 数据默认就只算 completion。</p>
 <p><strong>packing</strong>：SFT 样本长短不一，补齐到同一长度会浪费大量算力（Krell et al. 2021 统计，最多一半的 token 是填充）。做法是把多条短样本拼进一条长序列。⚠️ 拼接后必须改注意力 mask，让每条样本只看自己，否则样本之间会互相"串"（论文称 cross-contamination），<strong>只插分隔符防不住</strong>。</p>
+<figure><img src="sft-masks.png" alt="SFT 的两种 Mask。左：Loss Mask 示意，整条对话序列全部参与前向，但 prompt 与控制头的 loss 置零，仅 model 回答部分计入 CE loss 并回传梯度。右：两条短样本拼接（packing）时的注意力 Mask，普通因果下三角会让样本 b 偷看样本 a（红框 cross-contamination），必须改为块对角因果 Mask 才能隔离"><figcaption>SFT 的两种 Mask。左：Loss Mask 示意，整条对话序列全部参与前向，但 prompt 与控制头的 loss 置零，仅 model 回答部分计入 CE loss 并回传梯度。右：两条短样本拼接（packing）时的注意力 Mask，普通因果下三角会让样本 b 偷看样本 a（红框 cross-contamination），必须改为块对角因果 Mask 才能隔离</figcaption></figure>
 <p><strong>数据要多少</strong>：</p>
 <table>
 <thead>
@@ -7198,9 +7601,11 @@ The cat is sleeping.&lt;end_of_turn&gt;
 </code></pre>
 <p>优势估计用 GAE（Schulman et al. 2015），每个 token 的 TD 残差 $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$，再按 $\gamma\lambda$ 加权累加：</p>
 <p>$$\hat A_t = \sum_{l=0}^{\infty}(\gamma\lambda)^l\,\delta_{t+l}$$</p>
-<p>$\lambda = 0$ 时只看一步（方差小、偏差大），$\lambda = 1$ 时看到底（偏差小、方差大）。更新用 PPO 的截断目标（Schulman et al. 2017）：</p>
+<p>落到 LLM 语境里：状态 $s_t = (x, y_{&lt;t})$ 是 prompt 加已生成前缀，动作 $a_t = y_t$ 是第 $t$ 个 token；<strong>奖励模型只在最后一个 token $T$ 给一个总分</strong>，中间步（$t &lt; T$）的即时奖励只有每 token 的 KL 惩罚 $r_t = -\beta\log\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\text{ref}}(y_t \mid s_t)}$，到末尾才加上 $r_{\text{RM}}(x,y)$，且折扣因子 $\gamma$ 通常取 1。展开两个极端就明白 $\lambda$ 的含义：$\lambda = 0$ 时只剩首项 $\hat A_t = \delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$（只看一步，方差小、偏差大）；$\lambda = 1$ 时中间项 $V(s_{t+1}), V(s_{t+2}),\dots$ 全部伸缩抵消，变成 $\sum_{l=0}^{T-t}\gamma^l r_{t+l} - V(s_t)$（看到底，偏差小、方差大）。</p>
+<p>更新用 PPO 的截断目标（Schulman et al. 2017，<strong>最大化</strong>；实现时取负号当 loss）：</p>
 <p>$$L^{\text{CLIP}} = \hat{\mathbb{E}}_t\Big[\min\big(\rho_t \hat A_t,\; \text{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\,\hat A_t\big)\Big], \qquad \rho_t = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_{\text{old}}}(a_t \mid s_t)}$$</p>
-<p>ε 常取 0.2：如果新旧策略的概率比已经朝<strong>有利方向</strong>超出 [0.8, 1.2]（优势为正时比值 &gt; 1.2，优势为负时比值 &lt; 0.8），这个 token 就不再贡献梯度，防止一步走太远；朝不利方向偏离则照常修正。（PPO 论文把这个比值记作 $r_t(\theta)$，这里改记 $\rho_t$，免得和奖励 r 混淆。）</p>
+<p>其中 $\pi_{\theta_{\text{old}}}$ 是采样这批回答时的旧策略快照：同一批采样数据通常要做多个 mini-batch 梯度步更新，第一步时 $\rho_t = 1$，随后 $\pi_\theta$ 逐渐偏离 $\pi_{\theta_{\text{old}}}$，截断才开始起作用。ε 常取 0.2：如果新旧策略的概率比已经朝<strong>有利方向</strong>超出 [0.8, 1.2]（优势为正时比值 &gt; 1.2，优势为负时比值 &lt; 0.8），目标曲线变平、不再贡献梯度，防止一步走太远；朝不利方向偏离则不截断、照常修正。（PPO 论文把这个比值记作 $r_t(\theta)$，这里改记 $\rho_t$，免得和奖励 r 混淆。）</p>
+<figure><img src="ppo-clip.png" alt="PPO 截断目标 L^CLIP 函数曲线（ε = 0.2）。左：Â_t &gt; 0（好动作）时 ρ_t &gt; 1.2 被拉平不再推高，ρ_t &lt; 0.8 照常拉回；橙色点划线示出 DAPO 的 Clip-Higher（放宽上限到 1.28）。右：Â_t &lt; 0（坏动作）时 ρ_t &lt; 0.8 被拉平防止一步压崩，ρ_t &gt; 1.2 照常惩罚"><figcaption>PPO 截断目标 L^CLIP 函数曲线（ε = 0.2）。左：Â_t &gt; 0（好动作）时 ρ_t &gt; 1.2 被拉平不再推高，ρ_t &lt; 0.8 照常拉回；橙色点划线示出 DAPO 的 Clip-Higher（放宽上限到 1.28）。右：Â_t &lt; 0（坏动作）时 ρ_t &lt; 0.8 被拉平防止一步压崩，ρ_t &gt; 1.2 照常惩罚</figcaption></figure>
 <table>
 <thead>
 <tr>
@@ -7306,10 +7711,12 @@ The cat is sleeping.&lt;end_of_turn&gt;
 </tr>
 <tr>
 <td>KL 怎么估</td>
-<td>用一个无偏且恒为正的估计量：$\frac{\pi_{\text{ref}}}{\pi_\theta} - \log\frac{\pi_{\text{ref}}}{\pi_\theta} - 1$（逐 token 算）</td>
+<td>用 Schulman $k_3$ 估计量：$\frac{\pi_{\text{ref}}}{\pi_\theta} - \log\frac{\pi_{\text{ref}}}{\pi_\theta} - 1$（逐 token 算），无偏且恒 $\ge 0$</td>
 </tr>
 </tbody>
 </table>
+<p><strong>为什么这个 KL 估计量既恒非负又无偏</strong>（记 $u = \pi_{\text{ref}}/\pi_\theta$）：由基本不等式 $\log u \le u - 1$（$u &gt; 0$），$u - \log u - 1 \ge 0$ 对每个 token 恒成立（对比朴素估计量 $-\log u$ 在单样本上可能为负、方差更大）；而在采样分布 $y \sim \pi_\theta$ 下，$\mathbb{E}[u] = \sum_y \pi_\theta(y)\frac{\pi_{\text{ref}}(y)}{\pi_\theta(y)} = \sum_y \pi_{\text{ref}}(y) = 1$，刚好与末尾的 $-1$ 抵消，期望严格等于 $\mathbb{E}[-\log u] = D_{KL}(\pi_\theta \,\|\, \pi_{\text{ref}})$。</p>
+<p>公式里的 $\frac{1}{|o_i|}$ 和 $\text{std}(\mathbf r)$ 也正是下面 Dr. GRPO 批评的两个偏差来源：当一条回答答错（$\hat A_i &lt; 0$）时，写得越长（$|o_i|$ 越大），每个 token 分摊到的负权重 $\frac{\hat A_i}{|o_i|}$ 越小，反而诱导错误回答越写越长；而极难或极易的题目组内 $\text{std}(\mathbf r)$ 极小，除法会把极少数翻盘样本的梯度放大几十倍。</p>
 <p>DeepSeekMath 的超参数：学习率 1e-6，KL 系数 0.04，<strong>每题采样 64 个回答</strong>，最大长度 1024，batch 1024；每轮探索之后策略只更新一次。（论文也给了"过程监督"版本：用过程奖励模型给每一步打分，优势按步累加。）</p>
 <p><strong>奖励怎么定</strong>：DeepSeek-R1-Zero 只用两种规则奖励——<strong>准确性</strong>（答案对不对）和<strong>格式</strong>（推理过程是否放在 <code>&lt;think&gt;</code> 和 <code>&lt;/think&gt;</code> 之间），刻意不用神经网络奖励模型，因为它会被 reward hacking。</p>
 <p><strong>GRPO 的已知偏差和修补</strong></p>
@@ -7441,12 +7848,8 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 </tbody>
 </table>
-<p><strong>B 初始化为 0</strong> 是关键：训练开始时 $BA = 0$，模型和原模型完全一样，微调从原点出发。</p>
-<pre><code>         ┌──── W_0 (冻结, d×k) ────┐
-x (k) ───┤                          ├─(+)──→ h (d)
-         └── A (r×k) ──→ B (d×r) ──┘
-              ↑ 只训练这两个
-</code></pre>
+<p><strong>B 初始化为 0、A 高斯随机初始化</strong>是关键：训练开始时 $BA = 0$，模型和原模型完全一样，微调从原点出发。注意不能把 A 和 B <strong>同时</strong>初始化为 0——反向传播时 $\frac{\partial L}{\partial A} \propto B^\top$、$\frac{\partial L}{\partial B} \propto A^\top$，两者皆零会导致梯度永久为零、永远学不动。</p>
+<figure><img src="lora-bypass.png" alt="LoRA 低秩旁路与推理部署。左：训练阶段冻结大矩阵 W_0（例 36864×4608，170M 参数），只训练低秩旁路 A（高斯初始化）和 B（全 0 初始化，起点 BA=0），r=16 时可训练参数仅 0.66M（0.39%）。右：推理时可把 α/r·BA 合并进 W_0 实现零额外延迟，也可单底座挂载多个 LoRA 适配器按请求切换"><figcaption>LoRA 低秩旁路与推理部署。左：训练阶段冻结大矩阵 W_0（例 36864×4608，170M 参数），只训练低秩旁路 A（高斯初始化）和 B（全 0 初始化，起点 BA=0），r=16 时可训练参数仅 0.66M（0.39%）。右：推理时可把 α/r·BA 合并进 W_0 实现零额外延迟，也可单底座挂载多个 LoRA 适配器按请求切换</figcaption></figure>
 <p><strong>参数和显存账（Gemma 2 27B）</strong></p>
 <p>每个 $d \times k$ 矩阵加 LoRA 后多出 $r(d + k)$ 个参数。按 <a href="#02-参数拆解">0.2</a> 的单层矩阵形状算：</p>
 <table>
@@ -7588,7 +7991,7 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tbody>
 <tr>
 <td>rsLoRA（Kalajdzievski 2023）</td>
-<td>缩放因子从 $\alpha/r$ 改成 $\alpha/\sqrt r$；论文指出用 $\alpha/r$ 时秩一大梯度就会塌缩，大秩反而学不好</td>
+<td>缩放因子从 $\alpha/r$ 改成 $\alpha/\sqrt r$；论文指出用 $\alpha/r$ 时秩一大梯度就会塌缩，大秩反而学不好。直觉：$BAx = \sum_{i=1}^r b_i(a_i^\top x)$ 是 $r$ 个独立秩-1 项之和，标准差按 $\sqrt r$ 而非 $r$ 增长（与 Attention 除以 $\sqrt{d_k}$ 同理），除以 $r$ 会在大秩时把信号和梯度压成 $1/\sqrt r$</td>
 </tr>
 <tr>
 <td>DoRA（Liu et al. 2024）</td>
@@ -9340,6 +9743,74 @@ x (k) ───┤                          ├─(+)──→ h (d)
 <tr>
 <td>等总参数、等算力的 MoE vs 稠密</td>
 <td>Li et al. 2025, <em>Can Mixture-of-Experts Surpass Dense LLMs Under Strictly Equal Resources?</em>（arXiv 2506.12119）</td>
+</tr>
+<tr>
+<td>Universal Transformer（深度方向循环 + 动态停止）</td>
+<td>Dehghani et al. 2018, <em>Universal Transformers</em>（ICLR 2019，arXiv 1807.03819）</td>
+</tr>
+<tr>
+<td>循环模型学迭代算法</td>
+<td>Yang et al. 2023, <em>Looped Transformers are Better at Learning Learning Algorithms</em>（ICLR 2024，arXiv 2311.12424）</td>
+</tr>
+<tr>
+<td>循环模型的长度泛化</td>
+<td>Fan et al. 2024, <em>Looped Transformers for Length Generalization</em>（ICLR 2025，arXiv 2409.15647）</td>
+</tr>
+<tr>
+<td>推理要深度不要参数（$k \otimes L$ 实验）</td>
+<td>Saunshi et al. 2025, <em>Reasoning with Latent Thoughts: On the Power of Looped Transformers</em>（ICLR 2025，arXiv 2502.17416）</td>
+</tr>
+<tr>
+<td>前段-循环块-后段、测试时多转</td>
+<td>Geiping et al. 2025, <em>Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach</em>（arXiv 2502.05171）</td>
+</tr>
+<tr>
+<td>Ouro 循环语言模型</td>
+<td>Zhu et al. 2025, <em>Scaling Latent Reasoning via Looped Language Models</em>（arXiv 2510.25741）</td>
+</tr>
+<tr>
+<td>现成模型改造成循环模型</td>
+<td>Bae et al. 2024, <em>Relaxed Recursive Transformers: Effective Parameter Sharing with Layer-wise LoRA</em>（ICLR 2025，arXiv 2410.20672）</td>
+</tr>
+<tr>
+<td>每个 token 不同的循环次数</td>
+<td>Bae et al. 2025, <em>Mixture-of-Recursions: Learning Dynamic Recursive Depths for Adaptive Token-Level Computation</em>（arXiv 2507.10524）</td>
+</tr>
+<tr>
+<td>训练时循环遍数的抽法</td>
+<td>Kolokolov 2026, <em>Loop-Count Schedules in Looped Transformers: An Empirical Study</em>（arXiv 2611.29704，只核对了摘要）</td>
+</tr>
+<tr>
+<td>预训练模型改造成循环的新方法</td>
+<td>Zhao et al. 2026, <em>Unlocking the Power of Loops in Pretrained LLMs with Loop Residuals</em>（arXiv 2611.31094，只核对了摘要）</td>
+</tr>
+<tr>
+<td>循环 + MoE</td>
+<td>Bai et al. 2026, <em>Scaling Looped MoE Language Models under Matched Budgets: Information Flow and Parameter Allocation</em>（arXiv 2611.34276，只核对了摘要）</td>
+</tr>
+<tr>
+<td>困惑度作为行业共用标尺、OpenAI 历代 base 模型 log-perplexity</td>
+<td>Pachocki 2026, <em>Perplexity and Intelligence</em>（OpenAI，2026-11-22，openai.com/index/perplexity-and-intelligence；图表数值读自页面，2026-11-29 读取）</td>
+</tr>
+<tr>
+<td>压缩能力与 benchmark 线性相关</td>
+<td>Huang et al. 2024, <em>Compression Represents Intelligence Linearly</em>（COLM 2024，arXiv 2404.09937）</td>
+</tr>
+<tr>
+<td>同 loss 同能力、loss 阈值与涌现</td>
+<td>Du et al. 2024, <em>Understanding Emergent Abilities of Language Models from the Loss Perspective</em>（NeurIPS 2024，arXiv 2403.15796）</td>
+</tr>
+<tr>
+<td>"涌现"与评测指标</td>
+<td>Schaeffer et al. 2023, <em>Are Emergent Abilities of Large Language Models a Mirage?</em>（NeurIPS 2023，arXiv 2304.15004）</td>
+</tr>
+<tr>
+<td>Chinchilla scaling law 与不可约项 $E$</td>
+<td>Hoffmann et al. 2022, <em>Training Compute-Optimal Large Language Models</em>（arXiv 2203.15556）</td>
+</tr>
+<tr>
+<td>每字节位数（BPB）</td>
+<td>Gao et al. 2020, <em>The Pile: An 800GB Dataset of Diverse Text for Language Modeling</em>（arXiv 2101.00027）</td>
 </tr>
 <tr>
 <td>离群特征 / LLM.int8()</td>
