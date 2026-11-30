@@ -5627,8 +5627,31 @@ $$</p>
 <h1 class="part">第三部分：损失函数与信息论</h1>
 <h2 id="6-交叉熵" class="anchored" data-num="6"><span class="clause">6</span><span class="htext">交叉熵</span><button class="cite" type="button" data-ref="6" aria-label="复制章节引用">§</button></h2>
 <h3 id="61-公式与直觉" class="anchored" data-num="6.1"><span class="clause">6.1</span><span class="htext">公式与直觉</span><button class="cite" type="button" data-ref="6.1" aria-label="复制章节引用">§</button></h3>
+<p><strong>先说要解决什么问题。</strong> 模型在每个位置读完上文，经过 softmax 输出一个 256128 维的概率分布 <code>p</code>：词表（<a href="#12-词表256128-的含义">1.2</a>）里每个词一个概率，加起来是 1。训练时我们知道下一个词其实是什么，需要一个数来衡量"这个分布离正确答案有多远"，再顺着这个数的梯度去改参数。交叉熵就是这个数：</p>
 <p>$$L = -\sum_{k=1}^{256128} y_k \log p_k$$</p>
-<p>（softmax、似然、one-hot 的基础见 <a href="#113-概率论">11.3</a>。）</p>
+<table>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$p_k$</td>
+<td>模型给词表里第 $k$ 个词的概率</td>
+</tr>
+<tr>
+<td>$y_k$</td>
+<td>正确答案写成概率分布后，第 $k$ 个词上的值（<a href="#62-y-是什么">6.2</a> 细讲）。普通训练时正确的词是 1，其余都是 0，叫 one-hot</td>
+</tr>
+<tr>
+<td>$\sum$</td>
+<td>对词表里全部 256128 个词求和</td>
+</tr>
+</tbody>
+</table>
+<p>这是<strong>一个位置</strong>的 loss，整段文本的 loss 是所有位置取平均。它从哪来有两种讲法：从统计看，它就是极大似然（<a href="#64-为什么是这个公式">6.4</a>）；从信息论看，它是"用模型的分布去编码真实数据要花多少位"，名字里的"熵"就来自这里（<a href="#72-交叉熵用错概率去编码">7.2</a>）。本章先讲它怎么算，第 7 章讲它量的是什么。（softmax、似然、one-hot 的基础见 <a href="#113-概率论">11.3</a>。）</p>
 <p><code>y</code> 是 one-hot 时（正确项 1，其余 25.6 万项 0），整个求和<strong>塌缩成一项</strong>：</p>
 <p>$$\boxed{L = -\log p_{\text{正确答案}}}$$</p>
 <p><strong>只看模型给正确 token 的概率，取对数，加负号。</strong></p>
@@ -5710,30 +5733,156 @@ y = [0, 0, ..., 1, ..., 0]
     one-hot → 求和塌缩成一项
 </code></pre>
 <p><code>0 × log p = 0</code> 让其余项自动消失，这是<strong>数学结论，不是设计意图</strong>。但红利巨大：</p>
-<pre><code class="language-python">loss = -sum(y[k]*log(p[k]) for k in range(256128))  # 25.6 万次运算
+<pre><code class="language-python">loss = -sum(y[k]*log(p[k]) for k in range(256128))  # 25.6 万次乘法再求和
 loss = -log_probs[correct_id]                        # 1 次索引
 </code></pre>
-<p>而且<strong>不需要把 one-hot 向量物化出来</strong>——所以 <code>F.cross_entropy</code> 第二个参数收的是整数 ID，不是 one-hot 矩阵。跟 embedding "查表而非矩阵乘"是同一个把戏：<strong>one-hot 遇上求和，必然退化成索引。</strong></p>
+<p><strong>这两行为什么相等。</strong> 第一行把 <code>y</code> 和 <code>log p</code> 逐项相乘再加起来。<code>y</code> 只有正确答案那一位是 1，其余 256127 项乘出来都是 0，加了等于没加；剩下的只有 <code>1 × log p[正确答案]</code>。所以直接按正确答案的 ID 取出那一项就行，这就是第二行。<code>log_probs</code> 是对模型输出做 <code>log_softmax</code> 得到的 256128 个对数概率，<code>correct_id</code> 是正确 token 的整数 ID。</p>
+<p><strong>省掉了什么。</strong> 两件事：</p>
+<ol>
+<li><strong>不用逐项相乘</strong>：25.6 万次乘法和加法变成一次取下标。</li>
+<li><strong>不用造出 one-hot 向量</strong>：标签只要存一个整数，不用存一个 25.6 万维、几乎全是 0 的向量。一个 batch 有几千上万个位置，每个位置都要一个这样的向量，省下的内存很可观。</li>
+</ol>
+<p>所以 PyTorch 的 <code>F.cross_entropy(logits, target)</code> 里，<code>target</code> 通常直接传整数 ID。它也接受概率分布（蒸馏、标签平滑时用，见 <a href="#62-y-是什么">6.2</a>），那时求和不塌缩，要老老实实乘一遍。</p>
+<p class="warn">⚠️ 别误会成"整个 loss 只花一次运算"。<code>log_probs</code> 本身要先算出来：<code>log_softmax</code> 的分母 $\sum_j e^{z_j}$ 要把 256128 个 logit 都过一遍。所以 loss 实际是</p>
+<p>$$L = -\log p_{c} = -z_c + \log \sum_{j=1}^{256128} e^{z_j}$$</p>
+<p>其中 $z$ 是 softmax 之前的 logit，$c$ 是正确答案。塌缩省的是"乘 <code>y</code> 再求和"那一步，softmax 的归一化省不掉。</p>
+<p><strong>这个式子怎么来的，分三步：</strong></p>
+<ol>
+<li><strong>logit 和概率。</strong> 模型最后一层输出的是 256128 个任意实数 $z_1, \dots, z_{256128}$，叫 logit，可正可负，加起来也不是 1。softmax 把它们变成概率：先取指数 $e^{z_j}$（全变成正数），再除以总和（加起来变成 1）。正确答案 $c$ 的概率就是
+$$p_c = \frac{e^{z_c}}{\sum_{j=1}^{256128} e^{z_j}}$$</li>
+<li><strong>取对数，除法变减法。</strong> $\log \frac{a}{b} = \log a - \log b$，而 $\log e^{z_c} = z_c$，所以
+$$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
+<li><strong>加负号</strong>就是 loss：$L = -\log p_c = -z_c + \log \sum_j e^{z_j}$。</li>
+</ol>
+<p><strong>每一项的含义：</strong></p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>含义</th>
+<th style="text-align: right;">涉及几个 logit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$-z_c$</td>
+<td>正确答案的分数，越高 loss 越小</td>
+<td style="text-align: right;">1 个</td>
+</tr>
+<tr>
+<td>$\log \sum_j e^{z_j}$</td>
+<td>所有词的分数"汇总"成一个数，即 softmax 分母取对数，常写作 logsumexp</td>
+<td style="text-align: right;">全部 256128 个</td>
+</tr>
+</tbody>
+</table>
+<p><strong>算一遍。</strong> 4 个词，logit $z$ = [0, 1.79, 0.69, 0]（即 [0, ln 6, ln 2, 0]），正确答案是第 1 个：</p>
+<ul>
+<li>$e^{z}$ = [1, 6, 2, 1]，总和 10；</li>
+<li>按概率算：$p_c = 1/10$，$L = -\ln 0.1 = 2.30$；</li>
+<li>按新式子算：$-z_c + \ln 10 = -0 + 2.30 = 2.30$，一样。</li>
+</ul>
+<p>这组 logit 正好得到下文梯度例子里的 $p$ = [0.1, 0.6, 0.2, 0.1]。</p>
+<p><strong>直觉：logsumexp ≈ 最大的那个 logit。</strong> 指数会把差距放大，总和主要由最大的一项决定，所以 $\log \sum_j e^{z_j}$ 略大于 $\max_j z_j$。于是</p>
+<p>$$L \approx \max_j z_j - z_c$$</p>
+<p>也就是"<strong>最高分比正确答案高出多少</strong>"：</p>
+<table>
+<thead>
+<tr>
+<th>logit</th>
+<th>正确答案</th>
+<th style="text-align: right;">logsumexp</th>
+<th style="text-align: right;">最高分 − 正确分</th>
+<th style="text-align: right;">真实 loss</th>
+<th>读法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>[0, 1.79, 0.69, 0]</td>
+<td>第 1 个（0）</td>
+<td style="text-align: right;">2.30</td>
+<td style="text-align: right;">1.79</td>
+<td style="text-align: right;">2.30</td>
+<td>别的词分更高，罚得重</td>
+</tr>
+<tr>
+<td>同上</td>
+<td>第 2 个（1.79）</td>
+<td style="text-align: right;">2.30</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.51</td>
+<td>自己是最高分，但领先不多</td>
+</tr>
+<tr>
+<td>[5, 1, 0, 0]</td>
+<td>第 1 个（5）</td>
+<td style="text-align: right;">5.03</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0.03</td>
+<td>遥遥领先，几乎没罚</td>
+</tr>
+</tbody>
+</table>
+<p>正确答案是最高分且领先很多时，loss 接近 0；有别的词分数比它高时，loss 随差距变大。近似有误差：几个词分数接近时，logsumexp 会比最高分多出一截（N 个词分数完全相同时多出 $\ln N$），上表前两行多出的 0.51 就是这么来的，所以真实 loss 总是<strong>大于等于</strong>"最高分 − 正确分"。</p>
+<p><strong>为什么代码里写成这种形式，而不是先算 $p_c$ 再取 log。</strong> 一是数值稳定：logit 很大时（比如 1000），$e^{1000}$ 直接溢出成无穷大，而 logsumexp 可以先减去最大值再算，$\log \sum_j e^{z_j} = m + \log \sum_j e^{z_j - m}$（$m = \max_j z_j$），指数里最大也就是 0，不会溢出。这就是 <a href="#64-为什么是这个公式">6.4</a> 末尾说要用 <code>log_softmax</code> / <code>F.cross_entropy</code> 的原因。二是求导方便：对 $z_k$ 求导，$-z_c$ 那项只给正确答案贡献 $-1$，logsumexp 那项给每个词贡献 $p_k$，合起来就是下文的 $p_k - y_k$。</p>
+<p><strong>和 embedding 查表是同一回事。</strong> <a href="#13-embedding查表不是矩阵乘">1.3</a> 里，输入端拿 one-hot 向量乘 embedding 矩阵，结果就是取出矩阵的某一行，所以实现成查表。这里是 one-hot 向量和 <code>log p</code> 做点积，结果就是取出某一项，所以实现成取下标。<strong>one-hot 和任何东西做乘加，结果都只是"把那一位挑出来"。</strong></p>
 <p class="warn"><strong>⚠️ 但塌缩只在前向</strong>：</p>
 <table>
 <thead>
 <tr>
 <th></th>
-<th style="text-align: right;">参与项数</th>
+<th style="text-align: right;">用到多少项</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>前向算 loss</td>
-<td style="text-align: right;">1 项</td>
+<td style="text-align: right;">看上去 1 项（$\log p_c$），但 $p_c$ 的分母里含全部 logit</td>
 </tr>
 <tr>
 <td><strong>反向算梯度</strong></td>
-<td style="text-align: right;"><strong>全部 256128 项</strong></td>
+<td style="text-align: right;"><strong>全部 256128 项都有梯度</strong></td>
 </tr>
 </tbody>
 </table>
-<p>因为梯度是 <code>p_k − y_k</code>，其余每项都是 <code>p_k ≠ 0</code>。<strong>loss 只看一项，梯度动全部。</strong></p>
+<p><strong>为什么只看一项，梯度却动全部。</strong> 关键就在上面那个分母。$p_c = e^{z_c} / \sum_j e^{z_j}$：要让 $p_c$ 变大，既可以把 $z_c$ 抬高，也可以把其他词的 $z_j$ 压低，因为它们都在分母里。求导的结果（推导见 <a href="#64-为什么是这个公式">6.4</a> ③）是</p>
+<p>$$\frac{\partial L}{\partial z_k} = p_k - y_k$$</p>
+<table>
+<thead>
+<tr>
+<th>词</th>
+<th style="text-align: right;">$y_k$</th>
+<th>梯度 $p_k - y_k$</th>
+<th>梯度下降后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正确答案</td>
+<td style="text-align: right;">1</td>
+<td>$p_c - 1$，负数</td>
+<td>logit 被抬高</td>
+</tr>
+<tr>
+<td>其他每个词</td>
+<td style="text-align: right;">0</td>
+<td>$p_k$，正数</td>
+<td>logit 被压低，模型给它的概率越大，压得越狠</td>
+</tr>
+</tbody>
+</table>
+<p>举个 4 个词的小例子：模型输出 $p$ = [0.1, 0.6, 0.2, 0.1]，正确答案是第 1 个词。</p>
+<ul>
+<li>loss = $-\ln 0.1$ = 2.30，表面上只用到了 0.1 这一个数；</li>
+<li>梯度 = [0.1 − 1, 0.6, 0.2, 0.1] = [−0.9, 0.6, 0.2, 0.1]，四项全不为 0。错得最离谱的第 2 个词（0.6）被压得最狠；</li>
+<li>梯度加起来正好是 0：抬高正确答案的量，等于压低所有错误答案的总量。</li>
+</ul>
+<p>（这组数用 PyTorch 跑过，<code>F.cross_entropy</code> 算出的 loss 和梯度与上面一致。）</p>
+<p><strong>梯度再往回传，影响的参数也是全部。</strong> 输出层要把隐藏向量投影成 256128 个 logit，每个 logit 对应输出矩阵的一行。上面每个 logit 都有梯度，所以输出矩阵的 256128 行<strong>全部</strong>被更新。输入端的 embedding 正好相反：前向只查了出现过的那几行，反向也只有这几行有梯度（同样在 PyTorch 里验证过）。</p>
+<blockquote>
+<p><strong>loss 只看一项，梯度动全部。</strong> 每一步训练，模型都在"抬高正确答案"的同时，按概率大小把所有错误答案往下压。</p>
+</blockquote>
 <h3 id="64-为什么是这个公式" class="anchored" data-num="6.4"><span class="clause">6.4</span><span class="htext">为什么是这个公式</span><button class="cite" type="button" data-ref="6.4" aria-label="复制章节引用">§</button></h3>
 <p><strong>① 极大似然</strong>：</p>
 <p>$$\max \prod_t P(w_t \mid w_{&lt;t}) \;\xrightarrow{\text{取 log 变加法，取负变最小化}}\; \min \sum_t \big(-\log P(w_t)\big)$$</p>
@@ -5881,7 +6030,30 @@ loss = -log_probs[correct_id]                        # 1 次索引
 <p>如果你以为四种天气各占 1/4，用了等长的 2 bit 编码，但真实分布是 1/2, 1/4, 1/8, 1/8：</p>
 <p>平均长度 = <code>½(2) + ¼(2) + ⅛(2) + ⅛(2) = 2.0 bit</code>，比最优的 1.75 多 0.25。</p>
 <p>$$H(p, q) = -\sum_k \underbrace{p_k}_{\text{真实概率，决定权重}} \log \underbrace{q_k}_{\text{你以为的概率，决定码长}}$$</p>
-<p><strong>唯一区别就是 log 里面是 p 还是 q。</strong></p>
+<p class="warn"><strong>⚠️ 记号和第 6 章不一样。</strong> 信息论习惯把真实分布叫 <code>p</code>、模型叫 <code>q</code>；第 6 章按机器学习的习惯，答案叫 <code>y</code>、模型叫 <code>p</code>。对应关系：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>真实答案</th>
+<th>模型输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 6 章</td>
+<td><code>y</code></td>
+<td><code>p</code></td>
+</tr>
+<tr>
+<td>第 7 章</td>
+<td><code>p</code></td>
+<td><code>q</code></td>
+</tr>
+</tbody>
+</table>
+<p>所以 6.1 的 $L = -\sum y_k \log p_k$ 和这里的 $H(p,q)$ 是同一个式子，只是换了字母。下文的 <code>H(p)</code> 是<strong>真实答案那个分布</strong>的熵，对应第 6 章的 <code>H(y)</code>。</p>
+<p><strong>熵和交叉熵唯一的区别就是 log 里面是 p 还是 q。</strong></p>
 <p>$$H(p) = -\sum p_k \log p_k \qquad\qquad H(p,q) = -\sum p_k \log q_k$$</p>
 <p>所以 <code>H(p) = H(p,p)</code>——<strong>熵就是"自己对自己"的交叉熵</strong>，猜得完全正确时的下限。</p>
 <p><strong>三个性质</strong>（这就是 CE 能当 loss 用的全部理由）：</p>
@@ -5892,7 +6064,40 @@ loss = -log_probs[correct_id]                        # 1 次索引
 </ol>
 <p>$$\underbrace{H(p,q)}_{\text{实际花费}} = \underbrace{H(p)}_{\text{理论下限}} + \underbrace{D_{KL}(p\|q)}_{\text{猜错的罚款}}$$</p>
 <p>天气例子：<code>2.0 = 1.75 + 0.25</code>。</p>
-<p><strong>为什么最小化 CE ≡ 最小化 KL</strong>：<code>H(p)</code> 只跟数据有关，模型改不了。one-hot 下 <code>H(p) = 0</code>，此时 CE 和 KL 数值上完全相等；蒸馏时目标分布是软的、<code>H(p) ≠ 0</code>，就必须分清。</p>
+<p><strong>为什么最小化 CE 就是最小化 KL</strong>：<code>H(p)</code> 只由数据决定，模型改不了，对模型参数求导时是常数。所以两者的梯度完全一样，优化哪个结果都相同。区别只在<strong>读数</strong>：CE 的下限是 <code>H(p)</code>，KL 的下限是 0。</p>
+<p><code>H(p)</code> 是不是 0，要看 <code>p</code> 指的是哪个分布：</p>
+<table>
+<thead>
+<tr>
+<th><code>p</code> 指什么</th>
+<th><code>H(p)</code></th>
+<th>CE 和 KL 的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单个位置的训练标签（one-hot，<a href="#61-公式与直觉">6.1</a>）</td>
+<td>0。只有一项是 1，$1 \cdot \log 1 = 0$；其余是 $0 \log 0 = 0$（<a href="#71-熵从编码讲起">7.1</a> 的约定）</td>
+<td>数值完全相等，所以普通训练不必区分</td>
+</tr>
+<tr>
+<td>蒸馏时老师的软分布（<a href="#62-y-是什么">6.2</a>）</td>
+<td>大于 0</td>
+<td>CE 永远比 KL 多一个常数</td>
+</tr>
+<tr>
+<td>语言本身的真实分布（<a href="#75-压缩即智能">7.5</a>）</td>
+<td>大于 0，就是 loss 降不下去的那部分</td>
+<td>CE = H + KL</td>
+</tr>
+</tbody>
+</table>
+<p><strong>蒸馏的例子</strong>：老师给三个词的概率是 0.6 / 0.3 / 0.1，<code>H = 0.90</code> nat。学生输出 0.5 / 0.3 / 0.2 时，CE = 0.94，KL = 0.04；学生完全学成老师时，KL = 0，CE 却还是 0.90。只看 CE 分不清 0.90 是"已经学完"还是"还差很多"，看 KL 一眼就知道。这就是"必须分清"的意思：要分清的是读数，梯度本来就一样。</p>
+<p><strong>第一行和第三行看起来矛盾</strong>：每个位置的标签都是 one-hot，熵为 0，为什么 <a href="#75-压缩即智能">7.5</a> 又说 loss 有一部分降不掉？因为同一个上文在语料里会接不同的词。"今天"后面，这一处是"的"，那一处是"天气"。每一处的标签都是 one-hot，但模型对同一个上文只能给出一个分布，要同时应付所有这些接法。把这些标签合起来，才是语言真实的条件分布，它不是 one-hot。所以：</p>
+<ul>
+<li>单看一个位置，CE 等于"到这个 one-hot 标签的 KL"，但这个 KL 降不到 0，因为模型不可能同时给"的"和"天气"都打 100%；</li>
+<li>把所有位置合起来，loss 的期望 = 真实分布的熵 + 到真实分布的 KL。前一项是 <a href="#75-压缩即智能">7.5</a> 的"语言固有的不确定性"，也是 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 说的下限。</li>
+</ul>
 <h3 id="73-单位与困惑度" class="anchored" data-num="7.3"><span class="clause">7.3</span><span class="htext">单位与困惑度</span><button class="cite" type="button" data-ref="7.3" aria-label="复制章节引用">§</button></h3>
 <p>信息论用 <code>log₂</code>（bit），机器学习用 <code>ln</code>（<strong>nat</strong>，因为求导干净）：</p>
 <p>$$1 \text{ nat} = 1.443 \text{ bit}$$</p>
