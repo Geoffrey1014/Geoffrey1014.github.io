@@ -178,7 +178,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 122 节</p>
+    <p class="rail-meta">Gemma 2 27B · 123 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -237,6 +237,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#57-训练显存账"><span class="nav-num">5.7</span><span class="nav-txt">训练显存账</span></a>
 <div class="nav-part">第三部分：损失函数与信息论</div>
 <a class="nav-ch" href="#6-交叉熵"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-sec" href="#60-导读两个例子串起第-678-章"><span class="nav-num">6.0</span><span class="nav-txt">导读：两个例子串起第 6、7、8 章</span></a>
 <a class="nav-sec" href="#61-公式与直觉"><span class="nav-num">6.1</span><span class="nav-txt">公式与直觉</span></a>
 <a class="nav-sec" href="#62-y-是什么"><span class="nav-num">6.2</span><span class="nav-txt">y 是什么</span></a>
 <a class="nav-sec" href="#63-塌缩是不是故意设计的"><span class="nav-num">6.3</span><span class="nav-txt">塌缩是不是故意设计的</span></a>
@@ -5626,6 +5627,49 @@ $$</p>
 <hr />
 <h1 class="part">第三部分：损失函数与信息论</h1>
 <h2 id="6-交叉熵" class="anchored" data-num="6"><span class="clause">6</span><span class="htext">交叉熵</span><button class="cite" type="button" data-ref="6" aria-label="复制章节引用">§</button></h2>
+<h3 id="60-导读两个例子串起第-678-章" class="anchored" data-num="6.0"><span class="clause">6.0</span><span class="htext">导读：两个例子串起第 6、7、8 章</span><button class="cite" type="button" data-ref="6.0" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：第 6 章讲训练在优化什么（交叉熵怎么算、梯度往哪推）；第 7 章讲这个数在量什么（编码长度 = 熵 + KL，训练只能降 KL）；第 8 章讲降下来的那部分去了哪（存进 FFN 的参数，容量有限，存不下就成了幻觉）。下面用两个上文把这条线走一遍。</strong></p>
+<table>
+<thead>
+<tr>
+<th>章</th>
+<th>回答的问题</th>
+<th>一句话答案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6 交叉熵</td>
+<td>训练时优化什么，怎么算</td>
+<td>loss = −log（模型给正确答案的概率），梯度 = 预测 − 目标</td>
+</tr>
+<tr>
+<td>7 信息论</td>
+<td>这个 loss 在量什么</td>
+<td>用模型去编码文本的平均码长 = 熵（降不掉）+ KL（可降）</td>
+</tr>
+<tr>
+<td>8 知识存储在哪</td>
+<td>降下来的那部分存在哪，存不下会怎样</td>
+<td>存在 FFN 里，约 2 bit / 参数；存不下的地方表现为幻觉</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="part3-loss-decomposition.png" alt="两个上文的 loss 拆成熵和 KL：上文 A「埃菲尔铁塔位于」熵只有 0.54，训练早期 loss 5.30，没存下事实时 2.47，存下后 0.56；上文 B「我今天吃了」熵 4.15，训练早期 5.30，训练后 4.16，KL 只剩 0.01"><figcaption>两个上文的 loss 拆成熵和 KL：上文 A「埃菲尔铁塔位于」熵只有 0.54，训练早期 loss 5.30，没存下事实时 2.47，存下后 0.56；上文 B「我今天吃了」熵 4.15，训练早期 5.30，训练后 4.16，KL 只剩 0.01</figcaption></figure>
+<p>图和下文的数字都是<strong>示意</strong>的：每个上文只考虑 200 个候选词，分布是手工设定的，由 <code>fig_part3.py</code> 算出并检查。真实分布的熵没人测得出来（<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④），所以这种分解只能示意。</p>
+<p><strong>上文 A：「埃菲尔铁塔位于」，下一个词是「巴黎」</strong></p>
+<ul>
+<li><strong>第 6 章，loss 和梯度。</strong> 这个位置的 loss 是 $-\ln q(\text{巴黎})$。模型还没记住这个事实时，假设它给"罗马"0.50、"巴黎"0.10，loss = $-\ln 0.10$ = 2.30。梯度 $q_k - y_k$：巴黎 0.10 − 1 = −0.90，被抬高；罗马 +0.50，被压得最狠；其他词按各自的概率被压低（<a href="#63-塌缩是不是故意设计的">6.3</a>）。记住之后 $q(\text{巴黎})$ = 0.85，loss 降到 0.16。</li>
+<li><strong>第 7 章，这个数的含义。</strong> 换成 bit，2.30 nat ≈ 3.3 bit，0.16 nat ≈ 0.23 bit，就是用模型去编码"巴黎"这个词要花的位数（<a href="#73-单位与困惑度">7.3</a>）。但同一个上文在语料里不总是接"巴黎"，有时接"法国"之类，假设真实分布是巴黎 90%、法国 7%、其他 3%。把这些接法平均起来，loss 的期望 = 熵 + KL（<a href="#72-交叉熵用错概率去编码">7.2</a>）。这里熵只有 0.54，所以 loss 从 2.47 降到 0.56，降掉的几乎全是 KL（1.93 → 0.02）。</li>
+<li><strong>第 8 章，KL 靠什么降。</strong> 要让 $q(\text{巴黎})$ 从 0.10 升到 0.85，模型必须把"埃菲尔铁塔 → 巴黎"这条事实存进参数里，ROME 正是用这个例子把它定位到某一层 FFN（<a href="#81-为什么是-ffn">8.1</a>）。存事实要占容量：每参数约 2 bit，而且这条知识要在训练中出现约 1000 次（<a href="#82-容量2-bit--参数">8.2</a>）。如果它太罕见、没存下，模型就停在图中"没存下这个事实"那根柱：知道后面该接一个城市，语法也对，却自信地说"罗马"。这就是幻觉（<a href="#84-幻觉是解压伪影">8.4</a>）。</li>
+</ul>
+<p><strong>上文 B：「我今天吃了」，下一个词本来就说不准</strong></p>
+<ul>
+<li><strong>第 6 章。</strong> 公式一样，但不管真实接的是"饭"还是"火锅"，模型都得把概率摊给很多候选，平均下来 loss 不可能小。</li>
+<li><strong>第 7 章。</strong> 熵是 4.15，这是下限。训练后 loss 4.16 = 4.15 + 0.01，模型已经几乎完美。它比 A 的 0.56 大得多，却离下限更近。所以 loss 的绝对值要和下限比，不同上文、不同数据集的 loss 不能直接比（<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a>）。</li>
+<li><strong>第 8 章。</strong> 这里没有什么事实可存，加多少参数也降不下这 4.15。容量应该花在 A 这类 KL 还能降的地方：事实、规律、语法。</li>
+</ul>
+<p><strong>合起来</strong>：整段语料的 loss 是成千上万个 A 类、B 类位置的平均。训练能降的只有 KL；KL 靠把事实和规律存进参数来降（第 8 章）；参数有限，存不下的地方就会出现幻觉；剩下降不掉的是语言本身的熵，所以 loss 曲线最后会变平（<a href="#75-压缩即智能">7.5</a>）。</p>
 <h3 id="61-公式与直觉" class="anchored" data-num="6.1"><span class="clause">6.1</span><span class="htext">公式与直觉</span><button class="cite" type="button" data-ref="6.1" aria-label="复制章节引用">§</button></h3>
 <p><strong>先说要解决什么问题。</strong> 模型在每个位置读完上文，经过 softmax 输出一个 256128 维的概率分布 <code>p</code>：词表（<a href="#12-词表256128-的含义">1.2</a>）里每个词一个概率，加起来是 1。训练时我们知道下一个词其实是什么，需要一个数来衡量"这个分布离正确答案有多远"，再顺着这个数的梯度去改参数。交叉熵就是这个数：</p>
 <p>$$L = -\sum_{k=1}^{256128} y_k \log p_k$$</p>
@@ -5651,7 +5695,7 @@ $$</p>
 </tr>
 </tbody>
 </table>
-<p>这是<strong>一个位置</strong>的 loss，整段文本的 loss 是所有位置取平均。它从哪来有两种讲法：从统计看，它就是极大似然（<a href="#64-为什么是这个公式">6.4</a>）；从信息论看，它是"用模型的分布去编码真实数据要花多少位"，名字里的"熵"就来自这里（<a href="#72-交叉熵用错概率去编码">7.2</a>）。本章先讲它怎么算，第 7 章讲它量的是什么。（softmax、似然、one-hot 的基础见 <a href="#113-概率论">11.3</a>。）</p>
+<p>这是<strong>一个位置</strong>的 loss，整段文本的 loss 是所有位置取平均。它从哪来有两种讲法：从统计看，它就是极大似然（<a href="#64-为什么是这个公式">6.4</a>）；从信息论看，它是"用模型的分布去编码真实数据要花多少位"，名字里的"熵"就来自这里（<a href="#72-交叉熵用错概率去编码">7.2</a>）。本章先讲它怎么算，第 7 章讲它量的是什么。用一个具体例子把第 6、7、8 章串起来，见 <a href="#60-导读两个例子串起第-678-章">6.0</a>。（softmax、似然、one-hot 的基础见 <a href="#113-概率论">11.3</a>。）</p>
 <p><code>y</code> 是 one-hot 时（正确项 1，其余 25.6 万项 0），整个求和<strong>塌缩成一项</strong>：</p>
 <p>$$\boxed{L = -\log p_{\text{正确答案}}}$$</p>
 <p><strong>只看模型给正确 token 的概率，取对数，加负号。</strong></p>
@@ -5887,40 +5931,107 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p><strong>① 极大似然</strong>：</p>
 <p>$$\max \prod_t P(w_t \mid w_{&lt;t}) \;\xrightarrow{\text{取 log 变加法，取负变最小化}}\; \min \sum_t \big(-\log P(w_t)\big)$$</p>
 <p>CE 不是被"发明"的 loss，是极大似然在离散分布上的必然形式。</p>
-<p><strong>② 替代品都不行</strong>：</p>
-<ul>
-<li><strong>准确率</strong> — 不可导。概率从 30% 提到 45% 是实打实的进步，但只要没超过第一名，梯度全是 0</li>
-<li><strong>平方误差</strong> — 配 softmax 会梯度消失。模型极度自信地答错时，softmax 导数 <code>p(1−p) ≈ 0</code>，梯度被乘没了，<strong>错得越离谱学得越慢</strong></li>
-</ul>
+<p><strong>② 两个看起来更自然的替代品，为什么不行</strong></p>
+<p>训练靠梯度下降，所以一个 loss 光是"答得越好、数越小"还不够，它的<strong>梯度还得告诉模型往哪改、改多少</strong>。拿这个标准看两个候选：</p>
+<p><strong>候选一：准确率</strong>（最高概率的词是正确答案记 1，否则记 0）。</p>
+<p>它只看"谁排第一"。假设正确答案的概率是 30%，另一个词是 60%；训练一步后变成 45% 对 50%。正确答案明显更有希望了，但它还是第二名，准确率两次都是 0。把 logit 稍微挪一点，排名几乎总是不变，准确率也就不变，所以它对 logit 的导数几乎处处是 0，只有在排名交换的那一点会突然跳变，那里又没有导数。梯度下降拿到的信号全是 0，不知道该往哪改。所以准确率只能用来<strong>评测</strong>，不能用来<strong>训练</strong>。</p>
+<p><strong>候选二：平方误差</strong>，$L = \sum_k (p_k - y_k)^2$。</p>
+<p>它看起来很合理：$p$ 等于 $y$ 时为 0，差得越远越大，也处处可导。问题出在梯度要穿过 softmax。为了看清楚，先看只有两个词的情况：此时 softmax 就是 sigmoid，正确答案的概率 $p = \sigma(z)$，$z$ 是它的 logit。按链式法则：</p>
+<p>$$\frac{\partial L}{\partial z} = \underbrace{\frac{\partial L}{\partial p}}_{\text{loss 对概率}} \times \underbrace{\frac{\partial p}{\partial z}}_{\text{softmax 对 logit}} = 2(p - 1) \times p(1-p)$$</p>
+<p>第二个因子 $p(1-p)$ 是 softmax（这里是 sigmoid）自己的导数。$p$ 接近 0 或接近 1 时，它都趋近于 0，这叫<strong>饱和</strong>：logit 再怎么挪，概率几乎不动。第一个因子 $2(p-1)$ 最大也就是 2，补不回来。所以在"错得离谱"（$p \to 0$）的地方，梯度被 $p(1-p)$ 乘没了。</p>
+<p>下表是两个词时的实际数值（PyTorch 算过；梯度是对 logit $z$ 的，负数表示要把 $z$ 往上推）：</p>
 <table>
 <thead>
 <tr>
-<th style="text-align: right;">正确答案概率</th>
-<th>平方误差梯度</th>
-<th>CE 梯度</th>
+<th style="text-align: right;">正确答案的概率 $p$</th>
+<th style="text-align: right;">平方误差 loss</th>
+<th style="text-align: right;">平方误差梯度</th>
+<th style="text-align: right;">CE loss</th>
+<th style="text-align: right;">CE 梯度</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td style="text-align: right;">0.001（错得离谱）</td>
-<td>≈ 0 ❌</td>
-<td><strong>接近 −1</strong> ✓</td>
+<td style="text-align: right;">0.998</td>
+<td style="text-align: right;"><strong>−0.002</strong></td>
+<td style="text-align: right;">6.91</td>
+<td style="text-align: right;"><strong>−0.999</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">0.980</td>
+<td style="text-align: right;">−0.020</td>
+<td style="text-align: right;">4.61</td>
+<td style="text-align: right;">−0.99</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.1</td>
+<td style="text-align: right;">0.81</td>
+<td style="text-align: right;">−0.162</td>
+<td style="text-align: right;">2.30</td>
+<td style="text-align: right;">−0.9</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.5</td>
-<td>中等</td>
-<td>中等</td>
+<td style="text-align: right;">0.25</td>
+<td style="text-align: right;">−0.25</td>
+<td style="text-align: right;">0.69</td>
+<td style="text-align: right;">−0.5</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.9</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">−0.018</td>
+<td style="text-align: right;">0.105</td>
+<td style="text-align: right;">−0.1</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.999（答对了）</td>
-<td>≈ 0</td>
-<td>≈ 0 ✓</td>
+<td style="text-align: right;">0.000001</td>
+<td style="text-align: right;">−0.000002</td>
+<td style="text-align: right;">0.001</td>
+<td style="text-align: right;">−0.001</td>
 </tr>
 </tbody>
 </table>
-<p><strong>③ 求导干净</strong>：</p>
-<p>$$\frac{\partial L}{\partial \text{logit}_k} = p_k - y_k$$</p>
-<p>log 的导数 <code>1/p</code> 恰好抵消 softmax 的导数 <code>p(1−p)</code>。<strong>这不是巧合</strong>——softmax 和 CE 属于同一个数学家族（指数族 + 自然联结函数），配对设计的。</p>
+<p>看第一行：平方误差的 loss 已经接近它的最大值 1，梯度却只有 −0.002，是 CE 的五百分之一。也就是<strong>错得越离谱，学得越慢</strong>，正好反了。CE 的梯度则是 $p$ 越小越大，最大接近 −1，答对后才降到 0。</p>
+<p>这在大词表上更要命。随机初始化时，模型对 256128 个词差不多一视同仁，正确答案的概率只有约 $1/256128 \approx 0.000004$，整个模型从一开始就处在"错得离谱"的区域。实测：所有 logit 相等时，平方误差给正确答案 logit 的梯度约为 $-7.8 \times 10^{-6}$，CE 约为 $-1$，差了十几万倍，用平方误差几乎训练不起来。（多个词时的公式比上面复杂，但结论相同：4 个词、正确答案概率 0.001 时，平方误差梯度 −0.0036，CE 梯度 −0.999。）</p>
+<p><strong>③ CE 为什么不饱和：求导时恰好抵消</strong></p>
+<p>还是两个词的情况，把平方误差换成 CE，$L = -\log p$：</p>
+<p>$$\frac{\partial L}{\partial z} = \underbrace{-\frac{1}{p}}_{\text{loss 对概率}} \times \underbrace{p(1-p)}_{\text{softmax 对 logit}} = -(1-p) = p - 1$$</p>
+<p>关键是第一个因子：$-\log p$ 的导数是 $-1/p$，$p$ 越小它越大，$p \to 0$ 时趋于无穷。它正好把 $p(1-p)$ 里那个会趋于 0 的 $p$ 约掉了，剩下的 $(1-p)$ 就是"离正确还差多少"：错得越多，梯度越大。平方误差的第一个因子 $2(p-1)$ 是有界的，做不到这一点。</p>
+<p>推广到 256128 个词，结果形式一样。用 <a href="#63-塌缩是不是故意设计的">6.3</a> 的 $L = -z_c + \log \sum_j e^{z_j}$ 对 $z_k$ 求导：第一项只对正确答案 $c$ 给出 $-1$，即 $-y_k$；第二项对每个词给出 $e^{z_k} / \sum_j e^{z_j} = p_k$。合起来：</p>
+<p>$$\frac{\partial L}{\partial z_k} = p_k - y_k \quad\text{（模型给的概率 − 目标概率）}$$</p>
+<p>梯度就是"预测减目标"，误差多大，梯度就多大，中间没有任何会饱和的因子。</p>
+<p><strong>这不是巧合。</strong> 同样干净的"预测 − 目标"在别的地方也出现过：</p>
+<table>
+<thead>
+<tr>
+<th>输出层</th>
+<th>配套的 loss</th>
+<th>对输出层输入的梯度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直接输出一个实数（回归）</td>
+<td>平方误差 $\frac{1}{2}(\hat y - y)^2$</td>
+<td>$\hat y - y$</td>
+</tr>
+<tr>
+<td>sigmoid（二分类）</td>
+<td>二分类交叉熵</td>
+<td>$p - y$</td>
+</tr>
+<tr>
+<td>softmax（多分类，语言模型就是这种）</td>
+<td>交叉熵</td>
+<td>$p_k - y_k$</td>
+</tr>
+</tbody>
+</table>
+<p>每一行都是一对"输出函数 + loss"。统计学里这叫广义线性模型的<strong>规范联结</strong>（canonical link）：输出函数选定了，有一个 loss 和它配套，配上之后梯度就是"预测 − 目标"。从极大似然（上面 ①）推出来的 loss 自动就是配套的那个。所以平方误差本身没有错，它和"直接输出实数"是一对；错的是把它和 softmax 拼在一起。</p>
 <p><strong>工程细节</strong>：代码里几乎不会先算 softmax 再取 log（exp 容易上溢/下溢），都用融合的 <code>log_softmax</code> 或 <code>F.cross_entropy</code>。<strong>那个函数自带 softmax</strong>——手动 softmax 一次再喂进去是新手最常见的 bug。</p>
 <h2 id="7-信息论" class="anchored" data-num="7"><span class="clause">7</span><span class="htext">信息论</span><button class="cite" type="button" data-ref="7" aria-label="复制章节引用">§</button></h2>
 <h3 id="71-熵从编码讲起" class="anchored" data-num="7.1"><span class="clause">7.1</span><span class="htext">熵：从编码讲起</span><button class="cite" type="button" data-ref="7.1" aria-label="复制章节引用">§</button></h3>
@@ -6101,6 +6212,12 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <h3 id="73-单位与困惑度" class="anchored" data-num="7.3"><span class="clause">7.3</span><span class="htext">单位与困惑度</span><button class="cite" type="button" data-ref="7.3" aria-label="复制章节引用">§</button></h3>
 <p>信息论用 <code>log₂</code>（bit），机器学习用 <code>ln</code>（<strong>nat</strong>，因为求导干净）：</p>
 <p>$$1 \text{ nat} = 1.443 \text{ bit}$$</p>
+<p><strong>为什么说 ln "求导干净"。</strong> 两点：</p>
+<ol>
+<li><strong>ln 的导数没有多余的常数。</strong> $(\ln x)' = 1/x$，而 $(\log_2 x)' = \dfrac{1}{x \ln 2}$，多出一个 $1/\ln 2 \approx 1.443$。</li>
+<li><strong>ln 和 softmax 里的指数正好抵消。</strong> softmax 用的是 $e^{z}$，而 $\ln e^{z} = z$，所以 <a href="#63-塌缩是不是故意设计的">6.3</a> 的 loss 能化简成 $-z_c + \ln \sum_j e^{z_j}$，梯度是干净的 $p_k - y_k$（<a href="#64-为什么是这个公式">6.4</a> ③）。用 $\log_2$ 的话，$\log_2 e^{z} = z / \ln 2$，每一步都拖着这个常数，梯度变成 $(p_k - y_k)/\ln 2$。</li>
+</ol>
+<p>所以选 ln 只是图方便，<strong>不影响训练结果</strong>。$\log_2 x = \ln x / \ln 2$，换底只是把 loss 整体乘以 1.443，最优解完全一样，梯度方向也一样，只是大小差一个固定倍数。对普通 SGD 来说，这等于把学习率调大了 1.443 倍；对 Adam 来说几乎没影响，因为它的更新量是 $\hat m / \sqrt{\hat v}$（<a href="#56-优化器">5.6</a>），梯度整体乘一个常数，分子分母同时放大，相互抵消（只有很小的 $\epsilon$ 项例外）。bit 的好处是好理解（"要几个二进制位"），所以讲压缩、讲信息量时常换算成 bit，比如 <a href="#74-289-bittoken-的含义">7.4</a>。</p>
 <p><strong>困惑度</strong>：</p>
 <p>$$\text{PPL} = e^{L}$$</p>
 <p>含义是"<strong>模型的迷茫程度相当于在多少个选项里瞎猜</strong>"。</p>
@@ -6241,6 +6358,7 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p><strong>loss 曲线为什么会平</strong>：</p>
 <p>$$\underbrace{\text{模型的 loss}}_{H(p,q)} = \underbrace{\text{语言固有的不确定性}}_{H(p)} + \underbrace{\text{模型还没学会的部分}}_{D_{KL}}$$</p>
 <p>训练能消掉的只有第二项。<strong>loss 趋于平坦不是学不动了，而是在逼近语言本身的熵。</strong></p>
+<p>回到 <a href="#60-导读两个例子串起第-678-章">6.0</a> 的两个例子：「埃菲尔铁塔位于」的 loss 从 2.47 降到 0.56，降掉的全是第二项；「我今天吃了」训练后停在 4.16，几乎全是第一项。整段语料的 loss 曲线变平，就是 B 类位置都已贴着下限、A 类位置也越来越难再降。</p>
 <h3 id="76-困惑度怎么读能比什么不能比什么" class="anchored" data-num="7.6"><span class="clause">7.6</span><span class="htext">困惑度怎么读：能比什么、不能比什么</span><button class="cite" type="button" data-ref="7.6" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：困惑度只在"同一份测试数据、同一个分词器"下才能直接比；在这个前提下，它和模型能力的关系出奇地紧，OpenAI 2026 年甚至提议拿它当行业共用的安全标尺。但它看不到推理时的算力、后训练和架构带来的能力差异，也有一个谁都不知道在哪的下限。</strong></p>
 <p><strong>① 换了分词器、换了数据，就不能直接比</strong></p>
@@ -6438,6 +6556,7 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <li><strong>RAG 有用</strong> — 把有损的参数化记忆换成无损的外部检索</li>
 <li><strong>模型能"合理地编"</strong> — 它存的从来不是原文，而是统计规律</li>
 </ul>
+<p><a href="#60-导读两个例子串起第-678-章">6.0</a> 的例子就是这种情况：「埃菲尔铁塔位于」后面，没存下事实的模型知道该接一个城市，却自信地给"罗马"0.50。这个答案符合统计规律，只是事实不对。</p>
 <blockquote>
 <p><strong>被迫的有损压缩，就是泛化的来源。</strong> 如果容量无限，模型只会背下全部语料，什么也学不会。正是"存不下"逼着它提炼可复用的结构——那些结构，我们管它叫理解。</p>
 </blockquote>
