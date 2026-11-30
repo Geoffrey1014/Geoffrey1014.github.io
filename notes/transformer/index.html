@@ -178,7 +178,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 123 节</p>
+    <p class="rail-meta">Gemma 2 27B · 126 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -294,7 +294,10 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#131-怎么解读一个神经元"><span class="nav-num">13.1</span><span class="nav-txt">怎么&quot;解读&quot;一个神经元</span></a>
 <a class="nav-sec" href="#132-sae-与-transcoder另训一张更宽的表"><span class="nav-num">13.2</span><span class="nav-txt">SAE 与 transcoder：另训一张更宽的表</span></a>
 <a class="nav-sec" href="#133-20252026-年的反转神经元本身没那么糟"><span class="nav-num">13.3</span><span class="nav-txt">2025–2026 年的反转：神经元本身没那么糟</span></a>
-<a class="nav-sec" href="#134-现在该怎么说"><span class="nav-num">13.4</span><span class="nav-txt">现在该怎么说</span></a>
+<a class="nav-sec" href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么"><span class="nav-num">13.4</span><span class="nav-txt">从 logit lens 到 Jacobian lens：中间层准备说出口的是什么</span></a>
+<a class="nav-sec" href="#135-回到神经元看它写什么不看它什么时候亮"><span class="nav-num">13.5</span><span class="nav-txt">回到神经元：看它写什么，不看它什么时候亮</span></a>
+<a class="nav-sec" href="#136-sae-之外的几条路线"><span class="nav-num">13.6</span><span class="nav-txt">SAE 之外的几条路线</span></a>
+<a class="nav-sec" href="#137-现在该怎么说"><span class="nav-num">13.7</span><span class="nav-txt">现在该怎么说</span></a>
 <a class="nav-ch" href="#附录-a勘误与易踩的坑"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
 <a class="nav-sec" href="#a1-原图gemma-2-幻灯片的两处错误"><span class="nav-num"></span><span class="nav-txt">A.1 原图（Gemma 2 幻灯片）的两处错误</span></a>
 <a class="nav-sec" href="#a2-论文与-config-的口径不一致"><span class="nav-num"></span><span class="nav-txt">A.2 论文与 config 的口径不一致</span></a>
@@ -9103,6 +9106,17 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <blockquote>
 <p><a href="#32-ffn-是一张-key-value-查找表">3.2</a> 说每个 FFN 神经元是一个 (key, value) 对，可以单独解读；<a href="#83-叠加superposition">8.3</a> 又说神经元是多义的，要用 SAE 拆开。这两句话放在一起像是矛盾的。这一章把它们对上，并整理 2025–2026 年的新证据：<strong>神经元整体上比几年前认为的更适合当解释单位，但"每个神经元只管一件事"仍然不成立。</strong></p>
 </blockquote>
+<p>本章的结构：</p>
+<ul>
+<li>13.1–13.3 是"神经元 vs SAE"这条主线；</li>
+<li>13.4 讲怎么读中间层：从 logit lens 到 2026 年的 Jacobian lens；</li>
+<li>13.5 用 Jacobian lens 从<strong>输出端</strong>重新读神经元，结论和输入端很不一样；</li>
+<li>13.6 是 SAE 之外的几条路线：找方向、让模型自己翻译激活、从训练入手、直接拆权重，以及审计上的现实检验；</li>
+<li>13.7 汇总。</li>
+</ul>
+<p>下图把这些方法放在模型上，标出各自在哪里下手：</p>
+<figure><img src="interp-methods-map.png" alt="可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U 输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）"><figcaption>可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U 输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）</figcaption></figure>
+<p class="warn">⚠️ 13.4–13.6 引用的 2025–2026 年论文和博客，2026-12-01 核对过论文页面（arXiv 摘要或 HTML、Transformer Circuits、Anthropic 博客、LessWrong），确认论文存在、作者和主要数字。但部分细节来自对长页面的摘要式读取，没有逐字读全文；没核对到的地方会单独标出。这批材料最初来自一份 AI 生成的调研，核对时发现其中有编造的数字和说错的细节，正文已全部按原文更正。</p>
 <h3 id="131-怎么解读一个神经元" class="anchored" data-num="13.1"><span class="clause">13.1</span><span class="htext">怎么"解读"一个神经元</span><button class="cite" type="button" data-ref="13.1" aria-label="复制章节引用">§</button></h3>
 <p>按 3.2 的公式，第 i 个神经元的行为完全由两个固定向量决定：$k_i$ 决定<strong>什么时候亮</strong>，$v_i$ 决定<strong>亮了写什么</strong>。解读也就从这两头入手：</p>
 <table>
@@ -9142,20 +9156,103 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tbody>
 </table>
 <p>前两种只是<strong>相关</strong>证据，第四种才是<strong>因果</strong>证据。</p>
+<p><strong>"投影到词表"的公式</strong>：设 unembedding 矩阵为 $W_U$（形状 词表大小 × $d$，每一行是一个词的输出向量），则</p>
+<p>$$\text{score}_i = W_U\, v_i, \qquad \text{score}_{i,t} = \langle u_t,\ v_i \rangle$$</p>
+<p>第 t 个分量是 $v_i$ 和词 t 的输出向量 $u_t$ 的内积。这个神经元一亮，就往残差流加上 $\text{act}\cdot v_i$，最后一层的 logit 就跟着加上 $\text{act}\cdot \text{score}_i$，所以分数最高的那些词就是它"想说"的词。</p>
+<p>这个算法藏着一个假设：$v_i$ 写进残差流之后，<strong>后面的层不再加工它</strong>，原样送到输出。对最后几层大致成立，对靠前的层不成立，因为中间还隔着几十层 attention 和 MLP。<a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 讲怎么修正这个假设，<a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a> 用修正后的办法重新读神经元，结论变化很大。</p>
 <p><strong>为什么只盯 FFN 中间层，不去解读残差流的某一维</strong>：FFN 中间层有逐元素激活，act 对每个坐标单独起作用，坐标轴本身因此有意义，这叫<strong>特权基</strong>（privileged basis，Elhage et al. 2022 的用语）。残差流上只有加法和线性投影，信息可以存在任意方向上，单看某个坐标轴通常读不出东西。</p>
-<p><strong>最强激活样本的局限</strong>：它只看激活最强的那一端。一个神经元可能在最强端很干净，在中等强度时却对很多无关输入都有响应。Bills et al. 2023 用 GPT-4 去解释 GPT-2 XL 的约 30 万个神经元，打分达到 0.8 的只有一千多个。这是"单个神经元经常多义"最常被引用的证据之一。</p>
+<p><strong>最强激活样本的局限</strong>：它只看激活最强的那一端。一个神经元可能在最强端很干净，在中等强度时却对很多无关输入都有响应。Bills et al. 2023 用 GPT-4 去解释 GPT-2 XL 的约 30 万个神经元，打分达到 0.8 的只有一千多个。这是"单个神经元经常多义"最常被引用的证据之一。注意这条证据<strong>全部来自输入端</strong>。</p>
 <h3 id="132-sae-与-transcoder另训一张更宽的表" class="anchored" data-num="13.2"><span class="clause">13.2</span><span class="htext">SAE 与 transcoder：另训一张更宽的表</span><button class="cite" type="button" data-ref="13.2" aria-label="复制章节引用">§</button></h3>
 <p>8.3 的叠加论证给了一条思路：既然特征数远多于神经元数，就<strong>另训练一个更宽、更稀疏的模型</strong>，把叠在一起的特征拆开。</p>
 <p><strong>稀疏自编码器（SAE）</strong>：拿某一层的激活 $x$，编码到一个比原来宽几十倍的稀疏向量 $f$，再解码回来：</p>
 <p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat{x} = \sum_j f_j\, d_j + b_{\text{dec}}$$</p>
 <p>$$\mathcal{L} = \|x - \hat{x}\|^2 + \lambda \|f\|_1$$</p>
-<p>第一项要求还原得准，第二项要求每次只有很少的 $f_j$ 非零。训练完后，每个 $f_j$（连同它的解码方向 $d_j$）就是一个候选"特征"。</p>
+<p>第一项要求还原得准，第二项要求每次只有很少的 $f_j$ 非零。训练完后，每个 $f_j$（连同它的解码方向 $d_j$）就是一个候选"特征"。逐个符号看：</p>
+<table>
+<thead>
+<tr>
+<th>符号</th>
+<th>形状</th>
+<th>含义</th>
+<th>对应 FFN 里的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$x$</td>
+<td>$d$</td>
+<td>要拆的激活，比如某层残差流</td>
+<td>FFN 的输入</td>
+</tr>
+<tr>
+<td>$W_{\text{enc}}$ 的第 j 行</td>
+<td>$d$</td>
+<td>特征 j 的"探测器"，和 $x$ 做内积决定它亮不亮</td>
+<td>$k_i$</td>
+</tr>
+<tr>
+<td>$f$</td>
+<td>$m$（$m \gg d$，常见几万到上百万）</td>
+<td>特征激活，大多数是 0</td>
+<td>中间层激活</td>
+</tr>
+<tr>
+<td>$d_j$（$W_{\text{dec}}$ 的第 j 列）</td>
+<td>$d$</td>
+<td>特征 j 亮了往回写的方向</td>
+<td>$v_i$</td>
+</tr>
+<tr>
+<td>$\lambda$</td>
+<td>标量</td>
+<td>稀疏和还原之间的权衡：越大越稀疏，还原越差</td>
+<td>无</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么 L1 不理想，以及三个主流变体</strong>：真正想要的是"非零的个数少"，也就是 L0 范数，但 L0 不可导，所以最早用 L1 代替。L1 有个副作用：它惩罚的是数值大小，会把亮着的特征也往小了压（shrinkage），还原时就系统性偏小。后来的变体都在绕开这一点：</p>
+<table>
+<thead>
+<tr>
+<th>变体</th>
+<th>公式</th>
+<th>怎么控制稀疏</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>TopK</strong></td>
+<td>$z = \text{TopK}(W_{\text{enc}}(x - b_{\text{pre}}))$，$\hat x = W_{\text{dec}}z + b_{\text{pre}}$</td>
+<td>每个样本只留最大的 k 个，其余置 0。k 直接就是 L0，不需要 $\lambda$，也不压缩留下的值</td>
+<td>Gao et al. 2024（OpenAI），在 GPT-4 残差流上训到 1600 万个特征</td>
+</tr>
+<tr>
+<td><strong>JumpReLU</strong></td>
+<td>$\text{JumpReLU}_\theta(z) = z\,H(z-\theta)$，$\mathcal{L} = \lVert x-\hat x\rVert^2 + \lambda\lVert f\rVert_0$</td>
+<td>$H$ 是阶跃函数：低于阈值 $\theta$ 归零，高于阈值<strong>原样保留</strong>。损失直接用 L0；阶跃不可导，用直通估计器（straight-through estimator）近似梯度</td>
+<td>Rajamanoharan et al. 2024（Google DeepMind），Gemma Scope 用的就是它</td>
+</tr>
+<tr>
+<td><strong>Matryoshka</strong></td>
+<td>$\mathcal{L} = \sum_{m\in\mathcal{M}} \lVert x - (f_{0:m}W^{\text{dec}}_{0:m} + b^{\text{dec}})\rVert^2 + \alpha\mathcal{L}_{\text{aux}}$</td>
+<td>要求<strong>只用前 m 个特征</strong>也能把 $x$ 还原好，而且对一串嵌套的 m 都这么要求。于是靠前的特征被迫学成通用的"大类"，靠后的学细节。稀疏靠 BatchTopK</td>
+<td>Bussmann et al. 2025（ICML 2025）；Nabeshima 2024 独立提出过类似做法</td>
+</tr>
+</tbody>
+</table>
+<p>Matryoshka 是俄罗斯套娃，指字典一层套一层。它要解决的是下面这个问题。</p>
+<p><strong>特征吸收（feature absorption）</strong>：Chanin et al.（NeurIPS 2025 oral）在 Gemma Scope 第 3 层的一个 16k 宽 SAE 里找到一个"以字母 S 开头"的特征（6510 号，F1 = 0.81）。它在 " short" 这个 token 上<strong>不亮</strong>，亮的是一个专门对应 "short" 的特征（1085 号）。后者和"S 开头"探针方向的余弦只有 0.12，激活却强约 5 倍，消融实验证明是它在起作用。</p>
+<p>为什么会这样：稀疏惩罚按"亮了几个特征"计费。对 "short" 这种常见 token，与其同时亮"S 开头"和"short"两个特征，不如只亮一个"short"、顺便把"S 开头"的信息塞进它的解码方向，更省。后果是"S 开头"这个特征看起来是个干净的检测器，却会<strong>悄悄漏掉</strong>一部分情况，拿它做安全监控就会在边缘样本上失灵。SAEBench 的横评里，Matryoshka SAE 在代理指标上略差，但在衡量"特征是否被拆干净"的指标上明显领先。</p>
 <ul>
 <li>Bricken et al. 2023（Anthropic，<em>Towards Monosemanticity</em>）在单层小模型上做到了，拆出的特征比原神经元好解释得多</li>
 <li>Templeton et al. 2024（<em>Scaling Monosemanticity</em>）扩展到 Claude 3 Sonnet，最大的 SAE 有 3400 万个特征</li>
 <li><strong>Gemma Scope</strong>（Lieberum et al. 2024，Google DeepMind）为 Gemma 2 2B 和 9B 的所有层、所有子层都训练了 SAE（JumpReLU 变体），<strong>27B 只覆盖了部分层</strong>。本文的主角也有现成的 SAE 可以用</li>
+<li><strong>Gemma Scope 2</strong>（Google DeepMind，2025-12-19）覆盖 Gemma 3 全部尺寸（270M–27B）及其对话版：每一层都有 SAE 和 transcoder，另有 skip-transcoder 和跨层 transcoder。官方说用 Matryoshka 训练修掉了第一版的一些缺陷</li>
 </ul>
-<p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。Anthropic 2025 年的电路追踪（Ameisen et al. 2025；Lindsey et al. 2025）用的是它的跨层版本（cross-layer transcoder）。</p>
+<p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层：</p>
+<p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat y = W_{\text{dec}} f + b_{\text{dec}},\qquad \mathcal{L} = \|\text{MLP}(x) - \hat y\|^2 + \lambda\|f\|_1$$</p>
+<p>和 SAE 的公式只差一处：SAE 的目标是还原<strong>输入</strong> $x$，transcoder 的目标是还原 MLP 的<strong>输出</strong>。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。Anthropic 2025 年的电路追踪（Ameisen et al. 2025；Lindsey et al. 2025）用的是它的跨层版本（cross-layer transcoder）：一个特征从某一层读入，可以同时写到后面所有层的 MLP 输出上。</p>
 <p><strong>和 3.2 的联系</strong>：SAE 的解码 $\sum_j f_j d_j$，与 FFN 的 $\sum_i \text{act}(x\cdot k_i)\,v_i$ 是同一个形状。Transcoder 更直接，它<strong>本身就是一个 FFN</strong>，只是更宽、更稀疏。所以"神经元 vs SAE 特征"之争，本质上是下面两张 key-value 表谁更好读：</p>
 <table>
 <thead>
@@ -9194,6 +9291,8 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <ul>
 <li><strong>换个随机种子，特征就不一样了</strong>（Paulo &amp; Belrose 2025）：同一个模型、同一批数据，只改 SAE 的初始化种子。在 Llama 3 8B 一个 FFN 上训练的 13.1 万特征 SAE，<strong>只有约 30% 的特征在不同种子之间是共享的</strong>。作者的结论是：SAE 特征是激活空间的一种"实用的分解"，不是模型"真正在用"的那份特征清单</li>
 <li><strong>下游任务上没有稳定优势</strong>（Kantamneni et al. 2025，Google DeepMind 等）：在数据少、类别不平衡、标签噪声、分布偏移四种情形下用 SAE 特征做探针，SAE 偶尔在个别数据集上更好，但<strong>加进 SAE 并不能稳定地胜过只用普通基线</strong></li>
+<li><strong>Google DeepMind 降低 SAE 的优先级</strong>（Smith et al.，2025-03-26，LessWrong / Alignment Forum 上的团队进展报告）：任务是检测用户的有害意图，并在训练时没见过的越狱类型上测试（分布外）。在残差流上训一个普通的稠密线性探针，训练集、验证集、分布外的 AUROC 分别是 1.0、1.0、0.999。换成 SAE 特征，只用 1 个特征的探针连训练集都拟合不了；用约 20 个特征的稀疏探针在分布内没问题，分布外明显变差；把 SAE 在对话数据上微调后，差距缩小约一半。SAE 唯一明显有用的地方是排查数据集，它找出了一个虚假的格式相关性。团队因此宣布"暂时降低 SAE 基础研究的优先级"，同时说明 SAE 不是没用，只是"短期内不太可能改变局面"</li>
+<li><strong>两个基准的横评</strong>：AxBench（Wu et al. 2025，ICML 2025，在 Gemma-2-2B 和 9B 上测）发现，<strong>控制模型行为</strong>（steering）上直接写 prompt 最好，微调其次；<strong>检测概念</strong>上差均值（difference-in-means，见 13.6 ①）这类基于表示的简单方法最好；两项任务上 SAE 都没有竞争力。SAEBench（Karvonen et al. 2025，ICML 2025）横评 8 种架构、200 多个 SAE、8 项指标，结论是"代理指标上的进步不能可靠地转化为实际任务上的进步"。所谓代理指标，是重建误差、稀疏度这类训练时就能算的数</li>
 </ul>
 <p><strong>神经元那一侧：直接用神经元也能做得很好</strong></p>
 <ul>
@@ -9203,7 +9302,292 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </ul>
 <p><strong>MoE 的专家更干净</strong>（Herbst et al. 2026，ICML 2026）：用稀疏探针比较，MoE 模型里专家的神经元<strong>一致地比稠密 FFN 的神经元更少多义</strong>，而且路由越稀疏，差距越大。作者把原因归于稀疏性把神经元和专家推向单义。专家本身更像"细粒度的任务专家"，例如专管 LaTeX 里的闭合括号，而不是按学科划分的领域专家。这和 Mixtral 论文（Jiang et al. 2024）的路由分析一致：那里也没看到专家按学科分工。路由和细粒度专家见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>。</p>
 <p class="warn">⚠️ 保留：以上 2026 年的结论只核对了论文摘要。Shabalin &amp; Piotrowski 是 workshop 论文。另有一篇标题很像的 <em>Revenge of Monosemanticity</em>（Abedsoltan et al. 2026）是理论工作，研究的是聚类数据上的回归 MLP，<strong>不涉及语言模型</strong>，不要拿来当本章结论的证据。</p>
-<h3 id="134-现在该怎么说" class="anchored" data-num="13.4"><span class="clause">13.4</span><span class="htext">现在该怎么说</span><button class="cite" type="button" data-ref="13.4" aria-label="复制章节引用">§</button></h3>
+<h3 id="134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么" class="anchored" data-num="13.4"><span class="clause">13.4</span><span class="htext">从 logit lens 到 Jacobian lens：中间层准备说出口的是什么</span><button class="cite" type="button" data-ref="13.4" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：想读中间层的残差流 $h_\ell$，就得把它翻译成词。logit lens 假设后面的层什么都不做，直接乘 $W_U$；Jacobian lens 先乘上"后面所有层的平均雅可比"，把后面的加工也算进去。Anthropic 2026 年用它在中间层找到一个容量很小、能被说出口的子空间，叫 J-space。</strong></p>
+<p><strong>① 三种"镜头"</strong></p>
+<table>
+<thead>
+<tr>
+<th>镜头</th>
+<th>公式</th>
+<th>假设</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>logit lens（nostalgebraist 2020）</td>
+<td>$W_U\,\text{LN}(h_\ell)$</td>
+<td>后面的层只往残差流上<strong>加</strong>东西，不改 $h_\ell$ 里已有的内容，所以 $h_\ell$ 可以原样送去输出</td>
+</tr>
+<tr>
+<td>tuned lens（Belrose et al. 2023）</td>
+<td>$W_U\,\text{LN}(A_\ell h_\ell + b_\ell)$</td>
+<td>每层训练一个仿射"翻译器" $(A_\ell, b_\ell)$，从单位阵起步，用 KL 散度去逼近最终层的输出分布</td>
+</tr>
+<tr>
+<td>Jacobian lens（Gurnee et al. 2026）</td>
+<td>$\text{softmax}\big(W_U\,\text{norm}(J_\ell h_\ell)\big)$</td>
+<td>后面各层对 $h_\ell$ 的作用可以用一个<strong>平均雅可比矩阵</strong> $J_\ell$ 线性近似。$J_\ell$ 不用训练，直接从模型算出来</td>
+</tr>
+</tbody>
+</table>
+<p>logit lens 的公式按 Belrose et al. 2023 的写法，2020 年原帖里 LayerNorm 的具体位置没核对。</p>
+<p><strong>② $J_\ell$ 是什么</strong></p>
+<p>$$J_\ell = \mathbb{E}\left[\frac{\partial h_{\text{final},\,t'}}{\partial h_{\ell,\,t}}\right], \qquad t' \ge t$$</p>
+<ul>
+<li><strong>逐个元素看</strong>：$J_\ell$ 是 $d \times d$ 矩阵，第 $(a, b)$ 个元素的意思是"第 ℓ 层位置 t 的第 b 维加一点点，最终层位置 t' 的第 a 维平均跟着变多少"。雅可比的定义见 <a href="#44-雅可比与-0-次齐次">4.4</a>，链式法则见 <a href="#52-链式法则斜率相乘">5.2</a>。</li>
+<li><strong>期望对什么取</strong>：三样东西。一是源位置 t；二是 t 及其之后的所有位置 t'；三是约 1000 条类似预训练数据的 prompt。</li>
+<li><strong>为什么要算之后的位置</strong>：中间层写下的内容不一定是为了预测<strong>下一个</strong>词，也可能是在为后面几个词做准备，比如写诗时提前想好的韵脚。把未来位置都算进去，读出来的就是"迟早要说出口的东西"。论文也试了只看当前位置的版本，定性结论不变。</li>
+<li><strong>和 logit lens 的关系</strong>：logit lens 相当于 $J_\ell = I$，而且只看当前位置。越靠后的层，后面剩的层越少，$J_\ell$ 越接近 $I$，两者差别越小。</li>
+</ul>
+<p>下面这个玩具实验演示这一点。12 层随机残差网络，在第 ℓ 层往残差流写入一个方向 $v$，比较两种预测和"最终 logit 实际变化"的余弦相似度：logit lens 预测为 $W_U v$，J-lens 预测为 $W_U J_\ell v$。</p>
+<figure><img src="interp-lens-toy.png" alt="玩具实验：12 层随机残差网络中，logit lens 与 Jacobian lens 预测最终 logit 变化的准确度。横轴是写入方向的层号 0 到 11，纵轴是预测与真实变化的余弦相似度。J-lens 从第 0 层的 0.61 升到最后一层的 0.96，logit lens 从 0.26 升到 0.93；每一层都是 J-lens 更高，越靠前的层差距越大"><figcaption>玩具实验：12 层随机残差网络中，logit lens 与 Jacobian lens 预测最终 logit 变化的准确度。横轴是写入方向的层号 0 到 11，纵轴是预测与真实变化的余弦相似度。J-lens 从第 0 层的 0.61 升到最后一层的 0.96，logit lens 从 0.26 升到 0.93；每一层都是 J-lens 更高，越靠前的层差距越大</figcaption></figure>
+<ul>
+<li><strong>第 0 层</strong>：logit lens 只有 0.26，J-lens 有 0.61。后面还要经过 11 层加工，"原样读出"偏得很远。</li>
+<li><strong>最后一层</strong>：两者是 0.93 和 0.96，差别不大。</li>
+<li><strong>J-lens 也到不了 1</strong>：一是网络是非线性的，二是 $J_\ell$ 是对很多输入取的平均，单个输入上的真实雅可比和平均值有出入。</li>
+</ul>
+<p>这只是机制演示，数字不代表真实模型；脚本 <code>fig_interp.py</code> 里有 assert 检查。</p>
+<p><strong>③ J-space：中间层的"全局工作空间"</strong></p>
+<p>Gurnee et al. 2026（<em>Verbalizable Representations Form a Global Workspace in Language Models</em>，Anthropic，arXiv 2607.15495）主要研究 Claude Sonnet 4.5，并在 Haiku 4.5 和 Opus 4.5 上复核。核心定义：</p>
+<ul>
+<li><strong>J-lens 向量</strong>：把 $W_U J_\ell$ 的每一行（对应一个词）当成一个方向。</li>
+<li><strong>J-space</strong>：这些方向的<strong>稀疏非负组合</strong>，一次通常不超过 25 个。几何上，它是很多个 k 维锥体的并集。</li>
+</ul>
+<p>主要发现：</p>
+<table>
+<thead>
+<tr>
+<th>发现</th>
+<th>具体内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>容量很小</td>
+<td>同一时刻大约只装得下<strong>几十个概念</strong>；它只占激活方差的不到 10%（用 k = 16 拼概念向量时，中位数是 6–7%）</td>
+</tr>
+<tr>
+<td>只在中间一段出现</td>
+<td>按 0–100 的相对深度算，从约三分之一（约 38）到快到输出之前（约 92）才有连贯内容</td>
+</tr>
+<tr>
+<td>能说出口、能被操控</td>
+<td>论文设计了五项检验：口头报告、定向调制、内部推理、灵活泛化、选择性</td>
+</tr>
+<tr>
+<td>承载不说出来的推理</td>
+<td>写诗时提前想好的韵脚 "fight" 能在 J-space 里读到，把它换成 "light"，模型写出的那一行会跟着变；心算多步算术时，中间结果依次在越来越深的层出现</td>
+</tr>
+<tr>
+<td>广播</td>
+<td>J-lens 向量和下游各组件的输入权重"组合得广泛得多"，即这里的内容会被后面很多部件读取</td>
+</tr>
+</tbody>
+</table>
+<p>作者把它类比为认知科学里的<strong>全局工作空间理论</strong>（Global Workspace Theory）：大脑里有一个容量有限的"舞台"，上面的内容能被报告、并广播给各个模块。论文对这个类比加了很多保留，<strong>不是在主张模型有意识</strong>。</p>
+<p><strong>④ 工具与后续工作</strong></p>
+<ul>
+<li><strong>代码与现成的镜头</strong>：参考实现在 GitHub <code>anthropics/jacobian-lens</code>，README 说明不再维护。第三方的 Neuronpedia 在 Hugging Face 上放了 64 个预先算好的镜头，覆盖约 30 个开源模型，包括 Gemma 2/3/4、Qwen 2.5–3.6、Llama 3.1-8B 和 3.3-70B、OLMo-3、gpt-oss-20b、DeepSeek-V4-Flash，<strong>本文的主角 Gemma 2 也在里面</strong>。除了标准的 <code>jlens</code>，还有两个变体：<code>jpp</code>（J++ lens，Ayonrinde &amp; Lindsey 2026，在靠前的层更连贯）和 <code>rlens</code>（Blank, Bhatia &amp; Nanda 2026，改了反向传播的拟合方式）。</li>
+<li><strong>理论</strong>：Ostrow et al. 2026（arXiv 2610.31955，Fiete 组）证明 J-lens 偏向捕捉"主导的、空间上连贯的有限时间 Lyapunov 模态"，验证用的是贝叶斯滤波器和一个在 HMM 数据上训练的玩具 Transformer。通俗地说，Lyapunov 模态就是那些经过很多层传递后被放大得最多、而且一路保持方向的扰动。作者明确<strong>不</strong>主张它和全局工作空间有关。</li>
+<li><strong>循环模型</strong>（接 <a href="#39-循环-transformer反过来少参数多计算">3.9</a>）：Wang &amp; Reid 2026（arXiv 2609.01924）用 J-lens 看了两个循环模型，两者走了不同的路。Ouro-2.6B（循环 4 遍）<strong>每一遍都重建</strong>工作空间里的内容，线性传递跨不过两遍之间的边界。Huginn-0125（4 层核心循环 16 遍）的内容能一直带过全部 16 遍，但读、写和消融的作用只在大约 2 遍的滑动窗口里。</li>
+</ul>
+<h3 id="135-回到神经元看它写什么不看它什么时候亮" class="anchored" data-num="13.5"><span class="clause">13.5</span><span class="htext">回到神经元：看它写什么，不看它什么时候亮</span><button class="cite" type="button" data-ref="13.5" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：13.1 说神经元多义，证据全部来自输入端（什么让它亮）。Shone &amp; Dunlap 2026 用 J-lens 改看输出端（它往残差流写了什么），发现同时写两个无关概念的神经元只有约 1% 或更少。</strong></p>
+<p>出处是 Anthropic 对齐博客上的两篇连载，2026-11-23 发布：Part 1 <em>Answering Three Objections</em>（alignment.anthropic.com/2026/neuron-basis-theory）和 Part 2 <em>Using Neurons For Safety Applications</em>。Part 1 用的模型是 Llama-3.1-8B-Instruct、Qwen3-8B、Qwen3-14B、OLMo-3-32B。这是博客，没有经过同行评审。</p>
+<p><strong>① 三个指标怎么算</strong></p>
+<p>设 $w$ 是某个神经元的输出向量（即 $v_i$，$W_{\text{down}}$ 的第 i 行，归一化成单位向量）：</p>
+<p>$$u_t = \text{normalize}\big((W_U J_\ell)_{t,:}\big) \qquad \text{词 } t \text{ 的 J-lens 方向（}W_U\text{ 里已并入最终 norm 的缩放）}$$</p>
+<p>$$\text{Readout} = \text{和 } w \text{ 余弦最大的那些词 } t$$</p>
+<p>$$v = \sum_{j \in S} c_j u_j,\quad c_j \ge 0,\ |S| \le 25 \qquad \text{（可说出的部分，Verbalizable part）}$$</p>
+<p>$$\text{J-share} = 1 - \|w - v\|^2$$</p>
+<p>逐条解释：</p>
+<ul>
+<li><strong>$u_t$</strong>：和 13.1 的 $W_U v_i$ 相比，多乘了一个 $J_\ell$。意思是"在第 ℓ 层沿这个方向写，经过后面所有层之后，最能推高词 t"。</li>
+<li><strong>Readout</strong>：就是 13.1 的"投影到词表"，换成了修正后的词方向。</li>
+<li><strong>$v$</strong>：用最多 25 个词方向的<strong>非负</strong>组合去逼近 $w$，算法是一步步挑方向的非负追踪（nonnegative pursuit）。只允许非负，对应的读法是"这个神经元往这几个词的方向推"；允许负系数的话，凑出来的组合就不好解释成"它在说这几个词"了（这是笔者的理解）。</li>
+<li><strong>J-share</strong>：因为 $w$ 是单位向量，$\|w\|^2 = 1$，所以 J-share 就是 $w$ 的长度平方里有多少比例能被 $v$ 解释。原文的说法是"$v$ 解释的 $\|w\|^2$ 的比例"，不是方差比例。</li>
+<li><strong>基线</strong>：每层取 2048 个随机单位方向算同样的 J-share。高于随机的第 99 百分位算"高"，低于第 1 百分位算"低"。</li>
+</ul>
+<p>为什么非要和随机方向比？因为 25 个方向随便凑，也能解释掉一部分。下面的玩具实验在 1024 维里放 8000 个随机词方向：</p>
+<figure><img src="interp-jshare-toy.png" alt="J-share 的玩具演示。左图：一个由 0.7 倍词 A、0.4 倍词 B 加噪声合成的神经元，非负追踪先挑出词 A 和词 B，系数 0.79 和 0.47，其余词的系数都在 0.06 以下，J-share 为 0.87。右图：400 个随机单位方向的 J-share 集中在 0.2 附近，平均 0.22，第 99 百分位 0.24；400 个由 2 到 4 个词方向加噪声合成的概念神经元分布在 0.25 到 1 之间，99% 高于基线的第 99 百分位"><figcaption>J-share 的玩具演示。左图：一个由 0.7 倍词 A、0.4 倍词 B 加噪声合成的神经元，非负追踪先挑出词 A 和词 B，系数 0.79 和 0.47，其余词的系数都在 0.06 以下，J-share 为 0.87。右图：400 个随机单位方向的 J-share 集中在 0.2 附近，平均 0.22，第 99 百分位 0.24；400 个由 2 到 4 个词方向加噪声合成的概念神经元分布在 0.25 到 1 之间，99% 高于基线的第 99 百分位</figcaption></figure>
+<ul>
+<li><strong>随机方向平均也有 0.22</strong>：如果不和基线比，0.3 看着很低，其实已经明显高于随机。</li>
+<li><strong>合成的"概念神经元"</strong>：99% 高过基线的第 99 百分位。</li>
+<li><strong>示例神经元</strong>：真实成分是 0.7·词A + 0.4·词B，非负追踪先挑出的正好是 A 和 B，这就是 Readout。</li>
+</ul>
+<p>这只演示算法和基线的作用；真实模型里的词方向不是随机的，彼此有相关性。</p>
+<p><strong>② 回应抛弃神经元的三条理由（Part 1）</strong></p>
+<table>
+<thead>
+<tr>
+<th>反对意见</th>
+<th>他们的发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>神经元多义</td>
+<td>从输出端看，同时写两个无关概念的神经元"约 1% 或更少"，按召回率校正后是 0.4–1.1%</td>
+</tr>
+<tr>
+<td>同一个概念在不同层用不同的方向表示（表示漂移），神经元没法跨层比</td>
+<td>神经元写入的方向在各层之间"大致是一套固定的基"：在 90–98% 的"概念 × 层"组合上，比随机方向更好</td>
+</tr>
+<tr>
+<td>事实是分布式存的，单个神经元读不出来</td>
+<td>在 Llama-3.1-8B-Instruct 上看了 18 条事实：其中 15 条，要删掉一条事实通常得动 44–273 个神经元，确实是分布式的。但只删其中<strong>可解释</strong>的那些神经元，答案也会变，说明参与的神经元本身是可读的。接 <a href="#81-为什么是-ffn">8.1</a> 的知识存储</td>
+</tr>
+</tbody>
+</table>
+<p><strong>输入端多义和输出端单义可以同时成立</strong>：很多看起来无关的上下文，可能都需要往残差流里写同一个概念，于是输入端看着杂乱，输出端却很干净。这是笔者对两者为何不矛盾的理解，原文的完整论证没有读全。这也把 3.2 和 8.3 对上了：叠加说的是残差流里的方向比维数多，并不要求每个神经元写的东西都杂。</p>
+<p><strong>③ 不训练 SAE 能做什么（Part 2）</strong></p>
+<table>
+<thead>
+<tr>
+<th>任务</th>
+<th>做法</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>零标注检测有害内容</td>
+<td>不用标签挑出相关神经元，看它们亮不亮</td>
+<td>16 个安全数据集中 11 个优于文本检索；在 AxBench 上 AUROC 0.903，嵌入检索 0.875，最好的 SAE 0.888（6 个模型平均）</td>
+</tr>
+<tr>
+<td>控制行为（steering）</td>
+<td>直接把单个神经元的输出向量加到残差流</td>
+<td>Llama-3.1-8B-Instruct 上 16 种行为，诱发率 20.8%，专门训练的 steering 向量是 21.4%，不干预是 1.8%</td>
+</tr>
+<tr>
+<td>审计隐藏行为</td>
+<td>让 Claude 当审计员，查 68 个 LoRA 适配器（58 个藏了行为，10 个是对照）</td>
+<td>只看文本 40%，加 steering 工具 61%，加神经元 readout 75%</td>
+</tr>
+<tr>
+<td>识破"假遗忘"</td>
+<td>检查 23 个做过网络安全知识遗忘（WMDP-cyber）的模型，其中 20 个公开、3 个作者自训</td>
+<td>14 个仍把正确答案排在第一；碰到网络安全内容时，相关神经元的平均激活仍会大涨：RMU、RMU-LAT、ELM、circuit breakers、K-FADE 涨 22–100 倍，梯度上升、NPO、SimNPO、LAT 涨约 3–50 倍，TAR 涨几百倍</td>
+</tr>
+</tbody>
+</table>
+<p>最后一行的意思是：这些方法让模型<strong>不说</strong>答案，但知识还在里面。"排第一"和"大涨几倍"各自的比较口径没有核对全文。</p>
+<h3 id="136-sae-之外的几条路线" class="anchored" data-num="13.6"><span class="clause">13.6</span><span class="htext">SAE 之外的几条路线</span><button class="cite" type="button" data-ref="13.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：2025–2026 年，各家不再把 SAE 当必经之路。</strong> 主要有四条路线：</p>
+<ul>
+<li>找方向：差均值；</li>
+<li>让模型自己翻译激活；</li>
+<li>从训练入手；</li>
+<li>直接拆权重。</li>
+</ul>
+<p>同时，审计基准开始检验这些白盒工具在真实任务里到底有没有用。</p>
+<p><strong>① 找方向：差均值往往就够</strong></p>
+<p>最简单的办法：收集两组激活，一组有某种性质、一组没有，取均值相减：</p>
+<p>$$v = \bar h^{+} - \bar h^{-}, \qquad \text{检测：} \langle h, v\rangle, \qquad \text{控制：} h_\ell \leftarrow h_\ell + \alpha\, v_\ell$$</p>
+<p>内积大说明当前激活带有这种性质；加上 $\alpha v$ 就往这个方向推（$\alpha&lt;0$ 则是抑制）。AxBench 里概念检测最好的就是这种方法。几个代表工作：</p>
+<table>
+<thead>
+<tr>
+<th>工作</th>
+<th>方向怎么来</th>
+<th>做了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Persona vectors（Chen et al. 2025，Anthropic，arXiv 2507.21509）</td>
+<td>同一问题分别在"诱发"和"抑制"某种性格的系统提示下各生成 10 个回答，由评分模型打 0–100 分，只保留诱发组 &gt;50、抑制组 &lt;50 的回答；在<strong>回答部分的 token</strong> 上对残差流取平均，两组相减；每层一个候选，挑 steering 效果最好的那层</td>
+<td>在 Qwen2.5-7B-Instruct 和 Llama-3.1-8B-Instruct 上做了邪恶、谄媚、幻觉等性格。除了监控和控制，还能<strong>筛训练数据</strong>：训练回答在这个方向上的投影比模型自己的回答高多少（ΔP），可以预测微调后性格会不会漂移，在 LMSYS-Chat-1M 上测过</td>
+</tr>
+<tr>
+<td>Assistant Axis（Lu et al. 2026，Anthropic，arXiv 2601.10387）</td>
+<td>默认助手状态的平均激活，减去完全进入各种角色扮演时的平均激活。它和角色空间的第一主成分很像（中间层余弦 &gt; 0.71），但作者没有直接用主成分来定义</td>
+<td>在 Gemma-2-27B、Qwen3-32B、Llama-3.3-70B 上发现，追问模型自身或面对情绪脆弱的用户时，激活会沿这条轴漂离助手角色（persona drift）</td>
+</tr>
+<tr>
+<td>Persona features（Wang et al. 2025，OpenAI，arXiv 2506.19823）</td>
+<td>在 GPT-4o 上，用 SAE 对比微调前后的激活（model diffing）</td>
+<td>解释"只用不安全代码微调，模型却在无关话题上全面变坏"（涌现不对齐）：找到一个"有毒人格"特征，操控它就能诱发或抑制这种不对齐。再用 120 条安全代码样本微调就能拉回来，200 条完全压住</td>
+</tr>
+<tr>
+<td>情绪概念（Sofroniew et al. 2026，Anthropic，arXiv 2604.07729）</td>
+<td>用 171 个情绪词在 Claude Sonnet 4.5 里找对应的表示</td>
+<td>往"绝望"方向推，勒索（基线 22%）和 reward hacking 变多；往"平静"推则变少。勒索实验用的是早期快照</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Activation capping</strong>（Assistant Axis 论文的防御办法）：设 $v$ 是助手轴的单位方向，</p>
+<p>$$h \leftarrow h - v \cdot \min\big(\langle h, v\rangle - \tau,\ 0\big)$$</p>
+<ul>
+<li><strong>投影已经 ≥ τ</strong>：min 取 0，激活不变。</li>
+<li><strong>投影 &lt; τ</strong>：减去一个负数，等于沿 $v$ 补上 $\tau - \langle h, v\rangle$，把投影抬回 τ。所以这是<strong>单边的下限</strong>：只防止激活漂离助手角色太远，不限制它更像助手。</li>
+<li><strong>τ 怎么定</strong>：取校准对话里投影的第 25 百分位。</li>
+<li><strong>作用在哪</strong>：MLP 之后的残差流，一次作用多层。Qwen3-32B 是 64 层中的第 46–53 层，Llama-3.3-70B 是 80 层中的第 56–71 层。</li>
+<li><strong>效果</strong>：针对角色扮演类越狱，有害回答减少约 60%；IFEval、MMLU-Pro、GSM8k、EQ-Bench 上没有下降。</li>
+</ul>
+<p><strong>② 让模型自己"翻译"激活</strong></p>
+<p>与其训练一本字典，不如让一个 LLM 直接把激活翻译成人话。</p>
+<p><em>Activation Oracle</em>（Karvonen et al. 2025，arXiv 2512.15674）：</p>
+<ul>
+<li><strong>怎么读</strong>：从目标模型 25%、50%、75% 深度处取激活（评测时用 50%）。在解释者模型第 2 层之后，把激活按范数对齐，<strong>加到</strong>若干占位 token 的残差流上，再用自然语言问它问题。作者没有用替换，因为替换在训练中会让激活范数爆掉。</li>
+<li><strong>任务</strong>：找出模型被微调进去的秘密词、模型对用户性别的推断、隐藏的附加约束，以及涌现不对齐。</li>
+<li><strong>模型</strong>：Llama-3.3-70B、Gemma-2-9B-IT、Qwen3-8B 和 Claude Haiku 3.5。</li>
+</ul>
+<p><em>Natural Language Autoencoder（NLA）</em>（Fraser-Taliente et al. 2026-05，Transformer Circuits）可以理解成把 SAE 的稀疏瓶颈换成<strong>一段自然语言</strong>：</p>
+<p>$$\text{SAE：} x \to f\ (\text{稀疏向量}) \to \hat x \qquad\qquad \text{NLA：} x \to \text{一段文字} \to \hat x$$</p>
+<ul>
+<li><strong>AV</strong>（activation verbalizer）：把激活当成一个 token 的 embedding 塞进固定的 prompt，生成一段解释。</li>
+<li><strong>AR</strong>（activation reconstructor）：一个截短的语言模型，在最后一个 token 上接一个 $d \times d$ 的线性头，从这段解释还原出激活。</li>
+<li><strong>奖励</strong>：先把真实激活 $a$ 和还原结果 $\hat a$ 都归一化成单位向量，奖励是两者距离平方的相反数（公式见下）。单位向量的距离平方等于 $2 - 2\cos$，所以奖励只看方向对不对。</li>
+<li><strong>训练</strong>：先热启动，AR 用 MSE、AV 用 API 生成的解释做下一词预测。然后 AV 用 GRPO（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）按奖励训练，AR 继续监督训练，再加一个 KL 惩罚让解释保持通顺。还原时解释的方差比例约 0.6–0.8。</li>
+</ul>
+<p>$$r = -\left\| \frac{\hat a}{\|\hat a\|} - \frac{a}{\|a\|} \right\|^2 = -2\big(1 - \cos(a, \hat a)\big)$$</p>
+<p>NLA 用在了 Claude Opus 4.6 和 Claude Mythos Preview 的部署前审计里，用来发现<strong>没说出口的"我在被测试"意识</strong>：</p>
+<ul>
+<li>在一个破坏性代码测试中占 16%；</li>
+<li>在 SWE-bench Verified 的题目中占 26%；</li>
+<li>在用户同意分享的真实 claude.ai 流量中不到 1%。</li>
+</ul>
+<p>在一个审计游戏里（找出被故意训歪的 Haiku 3.5 变体），用 NLA 的胜率是 12–15%，不用不到 3%。</p>
+<p>对这条路线有两条批评：</p>
+<ul>
+<li><strong>识别不等于解释</strong>：Šekrst &amp; Geld 2026（arXiv 2610.32691，哲学论文，没有实验）指出，能从解释还原出激活，只说明这段解释<strong>识别</strong>了这个激活，不等于它忠实<strong>解释</strong>了模型在算什么。这和思维链"说的不一定是真想的"是同一类问题。</li>
+<li><strong>三种失败</strong>：Bauer et al. 2026（Google DeepMind，<em>Building Better Activation Oracles</em>，arXiv 2606.02609）总结了编造、含糊到无法证伪、文本反演三种失败。文本反演是指解释者只是从激活里猜出了输入文本，而不是读出了内部计算。他们提出训练问题必须"可解"（solvability，能从前缀的激活里答出来），并发布了包含 11 项评测的 AObench。改进后能力提升"很小"，但可用性好了很多。</li>
+</ul>
+<p><strong>③ 从训练入手：让模型生来就稀疏</strong></p>
+<p>Gao et al. 2025（OpenAI，<em>Weight-sparse transformers have interpretable circuits</em>，arXiv 2511.13653）不再事后拆解，而是<strong>训练时就把绝大多数权重固定为 0</strong>。</p>
+<ul>
+<li><strong>稀疏到什么程度</strong>：最稀疏的模型约 1/1000 的权重非零，约 1/4 的激活非零。</li>
+<li><strong>电路更小</strong>：在预训练 loss 相同时，完成同一任务的电路比稠密模型小约 16 倍。例如判断 Python 字符串该用单引号还是双引号闭合，只用 2 个神经元加 1 个注意力头；类似的还有括号计数、判断该用 <code>.add</code> 还是 <code>+=</code>。</li>
+<li><strong>代价</strong>：越稀疏能力越差；模型做大能改善这个权衡，但非零参数很难超过几千万，训练算力要多 100–1000 倍。</li>
+<li><strong>桥接</strong>：他们还试了用逐层的线性映射把稀疏模型和稠密模型"桥接"起来，把稀疏模型上的编辑搬到稠密模型上，在两个任务上部分成功。</li>
+</ul>
+<p>这和 13.3 里 MoE 专家更干净是同一个方向：<strong>稀疏本身会把表示推向单义</strong>。</p>
+<p><strong>④ 直接拆权重：APD 与 SPD</strong></p>
+<p>SAE 和 transcoder 拆的是激活，相当于程序运行时的变量；这条路线拆的是权重，相当于源代码。</p>
+<p><strong>APD</strong>（Braun et al. 2025，Apollo Research，arXiv 2501.14926）把参数拆成若干组件 $P_c$，要求三件事：</p>
+<ul>
+<li><strong>忠实</strong>：$\sum_c P_c$ 等于原权重；</li>
+<li><strong>最小</strong>：按梯度归因挑出的少数几个组件就能还原输出；</li>
+<li><strong>简单</strong>：每个组件是低秩的，用 Schatten-p 范数惩罚。</li>
+</ul>
+<p><strong>SPD</strong>（Bushnaq, Braun &amp; Sharkey 2025，arXiv 2506.20790）把每个权重矩阵拆成很多<strong>秩一</strong>的子组件：</p>
+<p>$$W^l \approx \sum_{c=1}^{C} U^l_{:,c}\, V^l_{c,:}, \qquad m_c = g_c(x) + \big(1 - g_c(x)\big)\, r_c,\quad r_c \sim U(0, 1)$$</p>
+<ul>
+<li><strong>$g_c(x)$</strong>：学出来的"因果重要性"，取值在 0 到 1 之间。</li>
+<li><strong>随机掩码 $m_c$</strong>：$g_c = 1$ 的子组件总是完整保留（$m_c = 1$）；$g_c = 0$ 的子组件被乘上一个随机数，强度随机缩放。</li>
+<li><strong>思路</strong>：如果随机缩放某些子组件后输出不变，它们就确实不重要。训练同时要求重要的子组件尽量少。</li>
+<li><strong>规模</strong>：这条路线目前能扩展到多大的模型，本文没有核对。</li>
+</ul>
+<p><strong>⑤ 方向转变和现实检验</strong></p>
+<ul>
+<li><strong>Google DeepMind 的"务实"转向</strong>（Nanda et al.，<em>A Pragmatic Vision for Interpretability</em>，2025-12-01）：不再追求把整个模型彻底逆向工程，改为围绕安全上的具体问题，用代理任务衡量进展。提倡"方法极简主义"：先试写 prompt、steering、探针、读思维链这些简单办法，能用就行。</li>
+<li><strong>AuditBench</strong>（Sheshadri et al. 2026，Anthropic 等，arXiv 2602.22755）：56 个被植入 14 种隐藏行为的模型，而且经过对抗训练，被问时不承认。表现最好的是黑盒工具，即调用辅助模型生成多样化的 prompt 去试探；白盒工具帮助较小。单独测时有效的工具，交给审计 agent 后效果打折，论文称之为"工具到 agent 的落差"（tool-to-agent gap）。注意 13.5 里神经元工具把审计成功率从 40% 提到 75%，用的是 Shone &amp; Dunlap 自己的 68 个适配器，<strong>不是 AuditBench</strong>，两者不能直接比。</li>
+<li><strong>思维链可监控性</strong>（Korbak et al. 2025，arXiv 2507.11473，多家实验室 41 位作者）：用自然语言写出的思维链是一个难得的安全监控窗口，但很脆弱，训练和架构上的决定可能让它关上，开发者应把可监控性当作要维护的东西。</li>
+</ul>
+<h3 id="137-现在该怎么说" class="anchored" data-num="13.7"><span class="clause">13.7</span><span class="htext">现在该怎么说</span><button class="cite" type="button" data-ref="13.7" aria-label="复制章节引用">§</button></h3>
 <table>
 <thead>
 <tr>
@@ -9218,15 +9602,27 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td><strong>每个</strong>神经元只对应一种模式</td>
-<td>❌ 不成立。多义神经元普遍存在，Shabalin &amp; Piotrowski 的摘要里仍写着神经元"普遍被认为是多义的"</td>
+<td>⚠️ 要看从哪端读。从输入端看，多义神经元普遍存在，Shabalin &amp; Piotrowski 的摘要里仍写着神经元"普遍被认为是多义的"；从输出端用 J-lens 读，同时写两个无关概念的只有约 1% 或更少（Shone &amp; Dunlap 2026，博客，未经同行评审）</td>
 </tr>
 <tr>
 <td>神经元太乱，<strong>不能</strong>当分析单位，必须先用 SAE 拆开</td>
-<td>❌ 被削弱。电路分析和可解释性基准上，神经元和 SAE 差不多</td>
+<td>❌ 被削弱。电路分析和可解释性基准上，神经元和 SAE 差不多；零标注检测、steering、审计上，直接用神经元也有不错的结果</td>
 </tr>
 <tr>
 <td>SAE 拆出的是模型<strong>真正使用</strong>的单义特征</td>
-<td>⚠️ 存疑。换种子只有约 30% 特征共享；transcoder 中最稳定的那部分恰恰就是神经元</td>
+<td>⚠️ 存疑。换种子只有约 30% 特征共享；transcoder 中最稳定的那部分恰恰就是神经元；还有特征吸收这种悄悄失效的情况</td>
+</tr>
+<tr>
+<td>SAE 在下游任务上更好用</td>
+<td>❌ 多数横评不支持。分布外探针、AxBench、SAEBench 上，线性探针、差均值、直接写 prompt 往往更好；Google DeepMind 已降低 SAE 研究优先级</td>
+</tr>
+<tr>
+<td>中间层可以直接乘 $W_U$ 读出来</td>
+<td>⚠️ 靠后的层大致可以，靠前的层要用 tuned lens 或 Jacobian lens 修正</td>
+</tr>
+<tr>
+<td>白盒工具在安全审计上一定比黑盒强</td>
+<td>❌ 不一定。AuditBench 上黑盒工具最好，白盒工具交给 agent 后效果打折；但个别设置（13.5 的 LoRA 审计、NLA 发现没说出口的评测意识）里白盒工具确实补上了黑盒看不到的东西</td>
 </tr>
 <tr>
 <td>叠加存在，特征数多于神经元数</td>
@@ -9234,9 +9630,9 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 </tbody>
 </table>
-<p>用 3.2 的语言来说：<strong>模型自己训练出来的那张 36864 槽的 key-value 表，本身已经相当好读</strong>。另训一张几十万槽的表去模仿它，换来的可读性提升比预期小，而新表里最可靠的那些槽，很多就是原表里的槽。</p>
+<p>用 3.2 的语言来说：<strong>模型自己训练出来的那张 36864 槽的 key-value 表，本身已经相当好读，尤其是从 value 那一端读</strong>。另训一张几十万槽的表去模仿它，换来的可读性提升比预期小，而新表里最可靠的那些槽，很多就是原表里的槽。</p>
 <blockquote>
-<p><strong>多义是真的，但它是"一部分神经元兼职几份工作"，不是"神经元一团乱麻"。</strong> 想知道模型在做什么，先直接看神经元往往就够；SAE 和 transcoder 是补充工具，不是必经的第一步。</p>
+<p><strong>多义是真的，但它是"一部分神经元兼职几份工作"，不是"神经元一团乱麻"；从输出端看，兼职的比例更小。</strong> 想知道模型在做什么，先试最简单的：直接看神经元、差均值方向、线性探针、Jacobian lens。SAE、transcoder 和自动翻译激活的模型是补充工具，不是必经的第一步。无论用哪种，都要和简单基线做配对比较（第 <a href="#12-评测统计一个分数有多可信">12</a> 章），并用干预去验证因果。</p>
 </blockquote>
 <hr />
 <h2 id="附录-a勘误与易踩的坑" class="anchored"><span class="htext">附录 A：勘误与易踩的坑</span><button class="cite" type="button" data-ref="附录 A：勘误与易踩的坑" aria-label="复制章节引用">§</button></h2>
@@ -9875,6 +10271,98 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>Abedsoltan et al. 2026, <em>Revenge of Monosemanticity: Neuron Specialization as a New Form of Feature Learning in MLPs</em>（arXiv 2608.24007）</td>
 </tr>
 <tr>
+<td>TopK SAE</td>
+<td>Gao et al. 2024, <em>Scaling and evaluating sparse autoencoders</em>（OpenAI，arXiv 2406.04093）</td>
+</tr>
+<tr>
+<td>JumpReLU SAE</td>
+<td>Rajamanoharan et al. 2024, <em>Jumping Ahead: Improving Reconstruction Fidelity with JumpReLU Sparse Autoencoders</em>（arXiv 2407.14435）</td>
+</tr>
+<tr>
+<td>Matryoshka SAE</td>
+<td>Bussmann, Nabeshima, Karvonen &amp; Nanda 2025, <em>Learning Multi-Level Features with Matryoshka Sparse Autoencoders</em>（arXiv 2503.17547，ICML 2025）；Nabeshima 2024, <em>Matryoshka Sparse Autoencoders</em>（LessWrong）</td>
+</tr>
+<tr>
+<td>特征吸收</td>
+<td>Chanin et al. 2024, <em>A is for Absorption: Studying Feature Splitting and Absorption in Sparse Autoencoders</em>（arXiv 2409.14507，NeurIPS 2025）</td>
+</tr>
+<tr>
+<td>Gemma 3 的 SAE / transcoder</td>
+<td>Google DeepMind 2025-12-19, <em>Gemma Scope 2</em>（deepmind.google 博客）</td>
+</tr>
+<tr>
+<td>SAE 负结果</td>
+<td>Smith et al. 2025, <em>Negative Results for SAEs On Downstream Tasks and Deprioritising SAE Research</em>（GDM Mech Interp Team Progress Update #2，LessWrong，2025-03-26）</td>
+</tr>
+<tr>
+<td>SAE 基准</td>
+<td>Wu et al. 2025, <em>AxBench: Steering LLMs? Even Simple Baselines Outperform Sparse Autoencoders</em>（arXiv 2501.17148，ICML 2025）；Karvonen et al. 2025, <em>SAEBench</em>（arXiv 2503.09532，ICML 2025）</td>
+</tr>
+<tr>
+<td>Tuned lens / logit lens</td>
+<td>Belrose et al. 2023, <em>Eliciting Latent Predictions from Transformers with the Tuned Lens</em>（arXiv 2303.08112）；nostalgebraist 2020, <em>interpreting GPT: the logit lens</em>（LessWrong）</td>
+</tr>
+<tr>
+<td>Jacobian lens / J-space</td>
+<td>Gurnee et al. 2026, <em>Verbalizable Representations Form a Global Workspace in Language Models</em>（Anthropic，arXiv 2607.15495；代码 github.com/anthropics/jacobian-lens）</td>
+</tr>
+<tr>
+<td>J-lens 的理论</td>
+<td>Ostrow, Qian, Liu &amp; Fiete 2026, <em>A Mathematical Theory of the Jacobian Lens</em>（arXiv 2610.31955）</td>
+</tr>
+<tr>
+<td>循环模型上的 J-lens</td>
+<td>Wang &amp; Reid 2026, <em>Looped Transformers under the Jacobian Lens: Does the Global Workspace Survive Recurrence?</em>（arXiv 2609.01924）</td>
+</tr>
+<tr>
+<td>从输出端读神经元</td>
+<td>Shone &amp; Dunlap 2026, <em>Returning to the Neuron Basis for Interpretability</em>, Part 1: <em>Answering Three Objections</em>；Part 2: <em>Using Neurons For Safety Applications</em>（alignment.anthropic.com，2026-11-23，博客）</td>
+</tr>
+<tr>
+<td>Persona vectors</td>
+<td>Chen et al. 2025, <em>Persona Vectors: Monitoring and Controlling Character Traits in Language Models</em>（Anthropic，arXiv 2507.21509）</td>
+</tr>
+<tr>
+<td>助手轴</td>
+<td>Lu et al. 2026, <em>The Assistant Axis: Situating and Stabilizing the Default Persona of Language Models</em>（arXiv 2601.10387）</td>
+</tr>
+<tr>
+<td>涌现不对齐的人格特征</td>
+<td>Wang et al. 2025, <em>Persona Features Control Emergent Misalignment</em>（OpenAI，arXiv 2506.19823）</td>
+</tr>
+<tr>
+<td>情绪概念</td>
+<td>Sofroniew et al. 2026, <em>Emotion Concepts and their Function in a Large Language Model</em>（Anthropic，arXiv 2604.07729）</td>
+</tr>
+<tr>
+<td>Activation Oracles</td>
+<td>Karvonen et al. 2025, <em>Activation Oracles: Training and Evaluating LLMs as General-Purpose Activation Explainers</em>（arXiv 2512.15674）；Bauer et al. 2026, <em>Building Better Activation Oracles</em>（arXiv 2606.02609）</td>
+</tr>
+<tr>
+<td>NLA</td>
+<td>Fraser-Taliente et al. 2026, <em>Natural Language Autoencoders Produce Unsupervised Explanations of LLM Activations</em>（Anthropic，Transformer Circuits，2026-05-07）；批评：Šekrst &amp; Geld 2026, <em>Natural Language Autoencoders Identify Without Explaining</em>（arXiv 2610.32691）</td>
+</tr>
+<tr>
+<td>权重稀疏 Transformer</td>
+<td>Gao et al. 2025, <em>Weight-sparse transformers have interpretable circuits</em>（OpenAI，arXiv 2511.13653）</td>
+</tr>
+<tr>
+<td>参数分解</td>
+<td>Braun et al. 2025, <em>Interpretability in Parameter Space: Minimizing Mechanistic Description Length with Attribution-based Parameter Decomposition</em>（arXiv 2501.14926）；Bushnaq, Braun &amp; Sharkey 2025, <em>Stochastic Parameter Decomposition</em>（arXiv 2506.20790）</td>
+</tr>
+<tr>
+<td>务实的可解释性</td>
+<td>Nanda et al. 2025, <em>A Pragmatic Vision for Interpretability</em>（LessWrong，2025-12-01）</td>
+</tr>
+<tr>
+<td>审计基准</td>
+<td>Sheshadri et al. 2026, <em>AuditBench: Evaluating Alignment Auditing Techniques on Models with Hidden Behaviors</em>（arXiv 2602.22755）</td>
+</tr>
+<tr>
+<td>思维链可监控性</td>
+<td>Korbak et al. 2025, <em>Chain of Thought Monitorability: A New and Fragile Opportunity for AI Safety</em>（arXiv 2507.11473）</td>
+</tr>
+<tr>
 <td>知识容量</td>
 <td>Allen-Zhu &amp; Li 2024, <em>Physics of Language Models 3.3: Knowledge Capacity Scaling Laws</em></td>
 </tr>
@@ -10405,7 +10893,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li>✅ <strong>SFT / RLHF / DPO / GRPO 的训练流水线</strong>（2026-10-20 补入）→ <a href="#108-训练流水线每一步吃什么产出什么">10.8</a></li>
 <li>✅ <strong>LoRA / QLoRA 微调</strong> → <a href="#109-lora只训练一个低秩的增量">10.9</a></li>
 <li>✅ <strong>评测统计</strong>：置信区间、多次采样方差、配对比较 → 第 <a href="#12-评测统计一个分数有多可信">12</a> 章；所需的方差与中心极限定理补在 <a href="#113-概率论">11.3</a></li>
-<li>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章</li>
+<li>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章；2026-12-01 又补入 SAE 变体与特征吸收、Jacobian lens（13.4）、从输出端读神经元（13.5）、SAE 之外的路线与审计（13.6）</li>
 </ul>
 <p><strong>还没聊到</strong>：</p>
 <ul>
