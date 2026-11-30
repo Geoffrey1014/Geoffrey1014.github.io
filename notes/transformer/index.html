@@ -4126,7 +4126,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <ul>
 <li><strong>参数分配（Parameter Allocation）</strong>：单遍核心深度取总展开深度的约 <strong>25%–35%</strong>，把循环复用省下来的参数预算投入<strong>加容量但不增每 token 算力</strong>的地方——即在每层扩充更多路由专家（routed experts）以及配置更大的嵌入层。</li>
 <li><strong>信息流（Information Flow）</strong>：引入<strong>门控内循环状态更新（gated inner-loop state updates）</strong>和<strong>跨阶段残差连接（cross-stage residual connection）</strong>，缓解 MoE 层反复复用时的隐状态同质化与跨轮信息丢失，同时不增加 Top-k 路由开销。</li>
-<li><strong>跨架构结果</strong>：在 1T token 预训练下，<strong>69B MLA</strong>（多头潜在注意力，见 <a href="#211-mla把-kv-压缩进低维潜在空间">2.11</a>）和 <strong>51B KDA</strong>（线性注意力变体）两个 Looped MoE 模型，在 4 个基准上的平均分比同参数、同算力的常规 MoE 基线分别高 <strong>1.16</strong> 和 <strong>2.29</strong> 个百分点。</li>
+<li><strong>跨架构结果</strong>：在 1T token 预训练下，<strong>69B MLA</strong>（多头潜在注意力，见 <a href="#211-mla把-kv-cache-再压一个数量级">2.11</a>）和 <strong>51B KDA</strong>（线性注意力变体）两个 Looped MoE 模型，在 4 个基准上的平均分比同参数、同算力的常规 MoE 基线分别高 <strong>1.16</strong> 和 <strong>2.29</strong> 个百分点。</li>
 </ul>
 <blockquote>
 <p><strong>MoE 和循环是两个方向相反的旋钮。</strong> MoE 加参数不加计算，换来知识；循环加计算不加参数，换来推理。知识按参数存（<a href="#82-容量2-bit--参数">8.2</a>），推理按深度算。两者合用时，循环省下的层数参数正好可以拿去扩充 MoE 专家容量。</p>
