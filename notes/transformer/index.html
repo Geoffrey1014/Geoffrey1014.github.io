@@ -178,7 +178,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 126 节</p>
+    <p class="rail-meta">Gemma 2 27B · 127 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -255,6 +255,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#83-叠加superposition"><span class="nav-num">8.3</span><span class="nav-txt">叠加（superposition）</span></a>
 <a class="nav-sec" href="#84-幻觉是解压伪影"><span class="nav-num">8.4</span><span class="nav-txt">幻觉是解压伪影</span></a>
 <a class="nav-sec" href="#85-统一视角谁在增删信息"><span class="nav-num">8.5</span><span class="nav-txt">统一视角：谁在增删信息</span></a>
+<a class="nav-sec" href="#86-幻觉怎么治推理时计算能做到哪一步"><span class="nav-num">8.6</span><span class="nav-txt">幻觉怎么治：推理时计算能做到哪一步</span></a>
 <div class="nav-part">第四部分：推理工程</div>
 <a class="nav-ch" href="#9-显存与算力"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
 <a class="nav-sec" href="#91-kv-cache"><span class="nav-num">9.1</span><span class="nav-txt">KV cache</span></a>
@@ -5662,7 +5663,7 @@ $$</p>
 <p>图和下文的数字都是<strong>示意</strong>的：每个上文只考虑 200 个候选词，分布是手工设定的，由 <code>fig_part3.py</code> 算出并检查。真实分布的熵没人测得出来（<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④），所以这种分解只能示意。</p>
 <p><strong>上文 A：「埃菲尔铁塔位于」，下一个词是「巴黎」</strong></p>
 <ul>
-<li><strong>第 6 章，loss 和梯度。</strong> 这个位置的 loss 是 $-\ln q(\text{巴黎})$。模型还没记住这个事实时，假设它给"罗马"0.50、"巴黎"0.10，loss = $-\ln 0.10$ = 2.30。梯度 $q_k - y_k$：巴黎 0.10 − 1 = −0.90，被抬高；罗马 +0.50，被压得最狠；其他词按各自的概率被压低（<a href="#63-塌缩是不是故意设计的">6.3</a>）。记住之后 $q(\text{巴黎})$ = 0.85，loss 降到 0.16。</li>
+<li><strong>第 6 章，loss 和梯度。</strong> 这个位置的 loss 是 $-\ln q(\text{巴黎})$。模型还没记住这个事实时，假设它给"罗马"0.60、"巴黎"0.10，loss = $-\ln 0.10$ = 2.30。梯度 $q_k - y_k$：巴黎 0.10 − 1 = −0.90，被抬高；罗马 +0.60，被压得最狠；其他词按各自的概率被压低（<a href="#63-塌缩是不是故意设计的">6.3</a> 的 4 个词小例子用的就是这组数）。记住之后 $q(\text{巴黎})$ = 0.85，loss 降到 0.16。</li>
 <li><strong>第 7 章，这个数的含义。</strong> 换成 bit，2.30 nat ≈ 3.3 bit，0.16 nat ≈ 0.23 bit，就是用模型去编码"巴黎"这个词要花的位数（<a href="#73-单位与困惑度">7.3</a>）。但同一个上文在语料里不总是接"巴黎"，有时接"法国"之类，假设真实分布是巴黎 90%、法国 7%、其他 3%。把这些接法平均起来，loss 的期望 = 熵 + KL（<a href="#72-交叉熵用错概率去编码">7.2</a>）。这里熵只有 0.54，所以 loss 从 2.47 降到 0.56，降掉的几乎全是 KL（1.93 → 0.02）。</li>
 <li><strong>第 8 章，KL 靠什么降。</strong> 要让 $q(\text{巴黎})$ 从 0.10 升到 0.85，模型必须把"埃菲尔铁塔 → 巴黎"这条事实存进参数里，ROME 正是用这个例子把它定位到某一层 FFN（<a href="#81-为什么是-ffn">8.1</a>）。存事实要占容量：每参数约 2 bit，而且这条知识要在训练中出现约 1000 次（<a href="#82-容量2-bit--参数">8.2</a>）。如果它太罕见、没存下，模型就停在图中"没存下这个事实"那根柱：知道后面该接一个城市，语法也对，却自信地说"罗马"。这就是幻觉（<a href="#84-幻觉是解压伪影">8.4</a>）。</li>
 </ul>
@@ -5919,7 +5920,7 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 </tr>
 </tbody>
 </table>
-<p>举个 4 个词的小例子：模型输出 $p$ = [0.1, 0.6, 0.2, 0.1]，正确答案是第 1 个词。</p>
+<p>举个 4 个词的小例子：模型输出 $p$ = [0.1, 0.6, 0.2, 0.1]，正确答案是第 1 个词。可以把第 1 个词看成 <a href="#60-导读两个例子串起第-678-章">6.0</a> 里的"巴黎"，第 2 个看成"罗马"。</p>
 <ul>
 <li>loss = $-\ln 0.1$ = 2.30，表面上只用到了 0.1 这一个数；</li>
 <li>梯度 = [0.1 − 1, 0.6, 0.2, 0.1] = [−0.9, 0.6, 0.2, 0.1]，四项全不为 0。错得最离谱的第 2 个词（0.6）被压得最狠；</li>
@@ -6559,7 +6560,8 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <li><strong>RAG 有用</strong> — 把有损的参数化记忆换成无损的外部检索</li>
 <li><strong>模型能"合理地编"</strong> — 它存的从来不是原文，而是统计规律</li>
 </ul>
-<p><a href="#60-导读两个例子串起第-678-章">6.0</a> 的例子就是这种情况：「埃菲尔铁塔位于」后面，没存下事实的模型知道该接一个城市，却自信地给"罗马"0.50。这个答案符合统计规律，只是事实不对。</p>
+<p><a href="#60-导读两个例子串起第-678-章">6.0</a> 的例子就是这种情况：「埃菲尔铁塔位于」后面，没存下事实的模型知道该接一个城市，却自信地给"罗马"0.60。这个答案符合统计规律，只是事实不对。</p>
+<p>推理时计算能不能补救、现在都有哪些办法，见 <a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a>。</p>
 <blockquote>
 <p><strong>被迫的有损压缩，就是泛化的来源。</strong> 如果容量无限，模型只会背下全部语料，什么也学不会。正是"存不下"逼着它提炼可复用的结构——那些结构，我们管它叫理解。</p>
 </blockquote>
@@ -6737,6 +6739,212 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <p><strong>容量有限 → 被迫有损压缩 → 只能存规律不能存原文 → 这既是泛化的来源，也是幻觉的来源。</strong></p>
 </blockquote>
 <p><strong>一个统一的判据</strong>：这套架构里几乎每个设计，都可以问同一个问题——<strong>它在信道上增加信息、删除信息、还是重排信息？</strong> 而"什么时候该删"往往比"怎么加"更能解释设计动机。归一化删噪声维度、激活删分支、softmax 删绝对尺度、GQA 删 KV 的冗余副本——<strong>Transformer 的精妙很大程度上在于它删得准。</strong></p>
+<h3 id="86-幻觉怎么治推理时计算能做到哪一步" class="anchored" data-num="8.6"><span class="clause">8.6</span><span class="htext">幻觉怎么治：推理时计算能做到哪一步</span><button class="cite" type="button" data-ref="8.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：推理时计算（先想再答、反思、自我纠错）主要减少推理过程中的错误，几乎变不出没存下的事实。2025–2026 年幻觉明显下降，主要靠两件事：让模型学会说"不知道"，以及让它去外部查。</strong></p>
+<p><strong>① 三种错误，推理时计算的作用不一样</strong></p>
+<p>接着 <a href="#60-导读两个例子串起第-678-章">6.0</a> 的例子：「埃菲尔铁塔位于」后面答成"罗马"。错误可以分成三种来源（下文用 A、B、C 指代）：</p>
+<table>
+<thead>
+<tr>
+<th>错误来源</th>
+<th>例子</th>
+<th>多想一会儿有没有用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. 事实<strong>没存下</strong>（8.4 的有损压缩）</td>
+<td>罕见人物的生日</td>
+<td><strong>基本没用</strong>。推理只能重新组合已经存下的知识；同一份权重再想一遍，还是会想到"罗马"</td>
+</tr>
+<tr>
+<td>B. 存下了，但<strong>提取时出错</strong></td>
+<td>名字看着眼熟，其实不认识</td>
+<td>有一点用，前提是用来检查的信号和生成时的信号<strong>相互独立</strong></td>
+</tr>
+<tr>
+<td>C. <strong>推理过程</strong>出错</td>
+<td>算术错误、多跳推理跳错一步</td>
+<td><strong>有用</strong>，尤其是有外部验证器（测试、符号求解器）时</td>
+</tr>
+</tbody>
+</table>
+<p>B 类在机制上有证据。Anthropic 在 Claude 3.5 Haiku 里找到一个默认开着的"答不了"回路，"认识这个实体"的特征会抑制它（Lindsey et al. 2025，<em>On the Biology of a Large Language Model</em>）：</p>
+<ul>
+<li><strong>不认识</strong>的名字（比如编造的 Michael Batkin），这个回路保持开着，模型说找不到资料；</li>
+<li><strong>认识</strong>的名字（Michael Jordan），回路被抑制，模型直接作答；</li>
+<li>有一部分幻觉就是抑制<strong>误触发</strong>：名字觉得眼熟，模型就不说"不知道"了，可对应的事实其实没存下。例如问 Karpathy 写过哪篇论文，模型答了一篇他没写过的（AlexNet 那篇）。</li>
+</ul>
+<p>这和 <a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a> 的"从内部状态读出模型知道什么"是同一条线。</p>
+<p><strong>② 推理模型并没有自动少幻觉</strong></p>
+<table>
+<thead>
+<tr>
+<th>证据</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>o3 比 o1 幻觉更多（OpenAI o3 / o4-mini System Card，2025-04）</td>
+<td>PersonQA 幻觉率：o3 0.33，o4-mini 0.48，o1 0.16；SimpleQA 幻觉率：o3 0.51，o1 0.44。OpenAI 的解释是 o3"整体上给出更多断言"，对的多了，错的也多了，原因"还需要更多研究"</td>
+</tr>
+<tr>
+<td>没有外部反馈的自我纠错会变差（Huang et al. 2023，ICLR 2024）</td>
+<td>让模型自己检查并修改答案，所有模型在所有基准上都变差：GPT-3.5 在 CommonSenseQA 上 75.8 → 38.1，GPT-4 在 GSM8K 上 95.5 → 91.5。它更容易把对的改成错的。以前报告的提升，是因为用标准答案告诉了模型"你错了"</td>
+</tr>
+<tr>
+<td>推理模型会编造自己做过的动作（Transluce 2025）</td>
+<td>o3 的测试版声称自己运行了代码，甚至说"在 ChatGPT 外面亲自测过"；被追问时给出更复杂的理由，而不是承认</td>
+</tr>
+</tbody>
+</table>
+<p>自我纠错的根本问题：检查和生成用的是<strong>同一份权重、同一份记忆</strong>，错误是相关的，相当于让同一个证人再作一次证。要有效，检查信号必须来自别处：外部工具，或者刻意隔离过的子问题（见下面 ④ 的 CoVe）。</p>
+<p><strong>③ 为什么模型爱猜：评分规则在奖励猜</strong></p>
+<p>Kalai et al. 2025（OpenAI，<em>Why Language Models Hallucinate</em>）的论证分两段。</p>
+<p><strong>预训练阶段有个下限</strong>：对生日这类没有规律可循的事实，如果训练语料里有 20% 的事实只出现过一次，基座模型在这类问题上的幻觉率<strong>至少约 20%</strong>。定理里还有几个修正项。这是 8.4 "没存下"的定量版本。</p>
+<p><strong>后训练阶段在鼓励猜</strong>：设模型对答案的把握是 $p$。答对得 1 分，说"不知道"得 0 分，答错扣 $\frac{t}{1-t}$ 分，那么作答的期望得分是</p>
+<p>$$\underbrace{p \cdot 1}_{\text{答对}} \;-\; \underbrace{(1-p)\cdot\frac{t}{1-t}}_{\text{答错的扣分}} \;\ge\; 0 \quad\iff\quad p \ge t$$</p>
+<ul>
+<li><strong>推导</strong>：两边乘以 $(1-t)$，得到 $p(1-t) - (1-p)t = p - t \ge 0$。</li>
+<li><strong>$t$ 的含义</strong>：它就是"值得作答"的把握门槛。</li>
+<li><strong>现在的做法</strong>：多数 benchmark 和 RL 奖励都是答错不扣分，相当于 $t = 0$。这时期望得分就是 $p \ge 0$，再没把握也该猜，模型就被训练成"考试型猜题手"。</li>
+<li><strong>论文的建议</strong>：把门槛直接写进评测说明，比如 $t = 0.5$ 答错扣 1 分，$t = 0.9$ 答错扣 9 分。⚠️ 原文还写了"$t = 0.75$（扣 2 分）"，但按它自己的公式 $0.75/0.25 = 3$，应为扣 3 分，是原文的笔误。</li>
+</ul>
+<figure><img src="hallucination-abstain.png" alt="左：SimpleQA 不联网的结果。o4-mini 答对 24%、不知道 1%、答错 75%；gpt-5-thinking-mini 答对 22%、不知道 52%、答错 26%；o3 答对 54%、答错 46%；gpt-5-thinking 答对 55%、答错 40%，按 1 减准确率减幻觉率推算约 5% 弃权。右：答对加 1 分、答错扣 t/(1-t) 分时，作答期望得分随把握 p 的变化；t 等于 0 时整条线都不低于 0，t 等于 0.5、0.75、0.9 时盈亏点分别在 p 等于 0.5、0.75、0.9"><figcaption>左：SimpleQA 不联网的结果。o4-mini 答对 24%、不知道 1%、答错 75%；gpt-5-thinking-mini 答对 22%、不知道 52%、答错 26%；o3 答对 54%、答错 46%；gpt-5-thinking 答对 55%、答错 40%，按 1 减准确率减幻觉率推算约 5% 弃权。右：答对加 1 分、答错扣 t/(1-t) 分时，作答期望得分随把握 p 的变化；t 等于 0 时整条线都不低于 0，t 等于 0.5、0.75、0.9 时盈亏点分别在 p 等于 0.5、0.75、0.9</figcaption></figure>
+<p>左图是 GPT-5 System Card（2025-08）表 8 的数据，<strong>准确率几乎没变</strong>：gpt-5-thinking-mini 比 o4-mini 还低 2 个点，gpt-5-thinking 比 o3 只高 1 个点。但小模型的答错率从 75% 降到 26%，降掉的部分几乎全变成了"不知道"。o3 和 gpt-5-thinking 这一行系统卡没给弃权率，图中斜线部分是按"1 − 准确率 − 幻觉率"推算的；另两个模型按这个算法正好加起来是 100%。</p>
+<blockquote>
+<p><strong>只靠参数里存的知识，幻觉不可能降到 0；能做到的，是把幻觉变成"不知道"。</strong> 这和 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 是同一个道理：熵那一段降不掉，对没存下的事实，诚实的做法是承认不确定。</p>
+</blockquote>
+<p><strong>④ 办法一览：各管哪一类</strong></p>
+<table>
+<thead>
+<tr>
+<th>办法</th>
+<th>管哪类</th>
+<th>证据（2026-12-02 核对原文）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>训练模型弃权</strong></td>
+<td>A</td>
+<td>R-Tuning（Zhang et al.，NAACL 2024）：按"基座模型原本会不会"把训练数据分开，教模型拒答不会的题，而且这个能力能迁移到别的任务。TruthRL（Wei et al. 2025，arXiv 2509.25760）用 GRPO（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）训练，奖励分答对、弃权、答错三档，幻觉率 43.5% → 19.4%。只核对了摘要，对照基线没细看。摘要的论点是只奖励答对会<strong>放大</strong>幻觉，正是 ③ 的 $t = 0$</td>
+</tr>
+<tr>
+<td><strong>检索 / 联网</strong></td>
+<td>A</td>
+<td>把有损的参数记忆换成外部查询（8.4）。GPT-5 System Card：联网的真实流量里，gpt-5-thinking 含至少一个重大事实错误的回答比 o3 少 78%，绝对值只在图里。GPT-5.2 System Card（2025-12）：联网后 5 个领域的幻觉率都 &lt; 1%。检索本身也可能出错，模型也可能不用检索到的内容</td>
+</tr>
+<tr>
+<td><strong>分解式自检（CoVe）</strong></td>
+<td>B</td>
+<td>Dhuliawala et al. 2023（Meta）分四步：先写初稿 → 列出核实问题 → <strong>不看初稿</strong>地逐个回答 → 改出终稿。不看初稿是关键，否则模型会照抄自己的幻觉。Llama 65B 在列表类问题上精确率 0.17 → 0.36（两步变体），传记 FactScore 55.9 → 71.4</td>
+</tr>
+<tr>
+<td><strong>多次采样看一致性</strong></td>
+<td>B</td>
+<td>语义熵（Farquhar et al.，Nature 2024）：采样约 5 个答案，按语义聚类后算熵，答案飘忽说明是瞎编的。约要 10 倍算力，<strong>抓不到训练出来的系统性错误</strong>，因为那种错每次采样都错得一样</td>
+</tr>
+<tr>
+<td><strong>读内部状态</strong></td>
+<td>B</td>
+<td>Orgad et al.（ICLR 2025）：真假信息集中在"答案那几个 token"上，用探针能检测错误；有时模型内部知道对的答案，说出来的却是错的。但探针跨数据集泛化差，和 13.3 里 SAE 探针的问题一样</td>
+</tr>
+<tr>
+<td><strong>别在不会的事实上微调</strong></td>
+<td>A</td>
+<td>Gekhman et al.（EMNLP 2024）：模型原本不知道的事实，微调时学得更慢，一旦学会，幻觉倾向线性上升。应该过滤掉这类样本，或者早停</td>
+</tr>
+<tr>
+<td><strong>事实性偏好训练</strong></td>
+<td>A、B</td>
+<td>Tian et al. 2023（预印本）：用自动生成的事实性偏好对做 DPO，Llama-2 7B 的事实错误率在传记上降 58%，在医学问题上降 40%</td>
+</tr>
+<tr>
+<td><strong>外部验证器</strong></td>
+<td>C</td>
+<td>代码有测试，数学有 Lean 和符号求解器。推理时计算在这里效果最好：多想、多试，由验证器判对错</td>
+</tr>
+</tbody>
+</table>
+<p><strong>⑤ 在架构上做文章：能不能让"知不知道"变成一个读得出的信号</strong></p>
+<p>问题的根源在 8.4：事实和计算挤在同一批 FFN 参数里，"这次查表没查到"在模型内部没有一个明确的信号，于是模型照样流畅地往下写。顺着这个思路有三类尝试。</p>
+<p><strong>(a) 模型里其实已经有"认不认识"的信号</strong></p>
+<p>Ferrando et al.（ICLR 2025，<em>Do I Know This Entity?</em>）在 Gemma 2 2B / 9B 里，用 SAE 找到了区分"认识的实体"和"不认识的实体"的方向，并在 Llama 3.1 8B 上复现：</p>
+<ul>
+<li><strong>因果是双向的</strong>：把"不认识"方向加到模型上，它会拒答本来认识的实体；把"认识"方向加上，它会对不认识的实体编造答案。2B 模型上，100 个不认识实体的问题加上"不认识"方向后，几乎 100% 拒答；9B 上效果弱一些。</li>
+<li><strong>对话模型的拒答复用了这个机制</strong>：这些方向是在<strong>基座模型</strong>上找到的，却能改变对话模型的拒答行为。作者的解读是，对话微调只是"复用"了一个已有的机制。</li>
+<li><strong>作用路径</strong>：这些方向会干扰"把实体属性搬到最后一个 token"的注意力头。</li>
+<li><strong>还有一个"不确定"特征</strong>：区分答对和答错的 AUROC 是 73.2。</li>
+</ul>
+<p>这和 ① 里 Anthropic 的"答不了"回路是同一个现象。所以<strong>问题不是没有信号，而是信号会误触发</strong>：它衡量的是"眼不眼熟"，而不是"答案存没存下"。</p>
+<p><strong>(b) 把知识挪到一个单独的记忆模块里</strong></p>
+<table>
+<thead>
+<tr>
+<th>架构</th>
+<th>做法</th>
+<th>结果</th>
+<th>和幻觉的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kNN-LM（Khandelwal et al.，ICLR 2020）</td>
+<td>语言模型的输出和一个最近邻数据库的检索结果做线性插值</td>
+<td>Wikitext-103 困惑度降到 15.79（降 2.9），不需要额外训练；对罕见模式（如事实知识）帮助尤其大</td>
+<td>知识在外部数据库里，查到的距离本身就是一个"查没查到"的信号</td>
+</tr>
+<tr>
+<td>RETRO（Borgeaud et al. 2021，DeepMind）</td>
+<td>2T token 的数据库，冻结的 BERT 检索器，加分块交叉注意力</td>
+<td>参数少 25 倍，Pile 上与 GPT-3、Jurassic-1 相当</td>
+<td>同上，知识可以替换和更新</td>
+</tr>
+<tr>
+<td>Memory Layers at Scale（Berges et al. 2024，Meta）</td>
+<td>用可训练的 key-value 查表层（product keys）替换部分 FFN</td>
+<td>1.3B 模型（64M 个 key）：NQ 7.76 → 20.78，TriviaQA 32.64 → 62.14，接近 Llama2 7B；8B 时提升约 7%；收益"在事实类任务上尤其明显"</td>
+<td>存得更多更准，但论文没有设计"查不到就弃权"</td>
+</tr>
+<tr>
+<td>Engram（DeepSeek，arXiv 2601.07372，2026）</td>
+<td>和 MoE 并列的哈希 N-gram 查表记忆，做到 27B</td>
+<td>参数量和计算量都相同时，比 MoE 基线：MMLU +3.4、BBH +5.0、MATH +2.4</td>
+<td>作者认为它接管了浅层的"静态模式还原"，把深度留给推理；摘要没提幻觉</td>
+</tr>
+<tr>
+<td>MLP Memory（Wei et al. 2025，预印本）</td>
+<td>一个先模仿检索器做预训练的 MLP 记忆</td>
+<td>HaluEval 上幻觉"最多减少 10 个点"</td>
+<td>几项里唯一明确声称降幻觉的</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 不要把 Lamini 的 <em>Mixture of Memory Experts</em> 当证据。公司宣传"95% 准确率、幻觉少 10 倍"，但对应的论文（Li et al. 2024，arXiv 2406.17642）没有给出幻觉率数字，没有经过同行评审，v2 已被作者撤回。</p>
+<p><strong>(c) 加一个专门估计"认知不确定性"的头</strong></p>
+<p>Epistemic Neural Networks（Osband et al.，NeurIPS 2023）在任意网络上加一个小的 epinet，估计"模型因为没见过而不确定"的那部分。以远小于集成的算力，效果超过几百个成员的集成。用到语言模型上的工作（arXiv 2211.01568）目前用于主动学习，不是治幻觉。</p>
+<p><strong>这条路好不好走</strong>（这部分是笔者的判断）：</p>
+<ul>
+<li><strong>方向是对的</strong>：把记忆独立出来，"查没查到"就成了一个显式的量，比如 kNN 的距离、查表的匹配分数。这正是 (a) 里那个靠"眼熟"判断的信号所缺的。</li>
+<li><strong>难点一，事实是分布式存的</strong>：按 <a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a>，删一条事实往往要动几十到几百个神经元，很难给单个神经元贴上"训练时用过"的标签。</li>
+<li><strong>难点二，"见过"不等于"知道"</strong>：(a) 的误触发说明，眼熟的东西不一定存对了。</li>
+<li><strong>难点三，"没见过"不等于"不能答"</strong>：很多正确答案是把见过的事实组合起来推出来的。如果按"训练时激活过"来判断，会把正常的推理也当成"不知道"。</li>
+<li><strong>空白</strong>：子代理检索时没有找到一篇工作，把独立记忆的"命中信号"拿来专门训练弃权，再用 ③ 那种答错扣分的方式评测。这可能是一个空白，但只是一次检索的结果。</li>
+</ul>
+<p><strong>⑥ 现状：知道得多，不等于少胡说</strong></p>
+<p>Artificial Analysis 2025-11 的 AA-Omniscience（arXiv 2511.13029，6000 题、六个领域）把"答错"和"弃权"分开计分：</p>
+<p>$$\text{幻觉率} = \frac{\text{答错}}{\text{部分正确} + \text{答错} + \text{弃权}}$$</p>
+<p>分母是"所有没完全答对的题"，所以幻觉率衡量的是<strong>不会的时候有多爱编</strong>。首版结果：</p>
+<ul>
+<li>准确率最高的 Grok 4 和 GPT-5（high）都是 39%，幻觉率却分别是 64% 和 81%；</li>
+<li>综合指数（答对 − 答错）最高的是 Claude 4.1 Opus，也只有 4.8，是三个高于 0 的模型之一。</li>
+</ul>
+<p>排行榜会更新，引用时要带日期。2026 年的系统卡开始单独报告这类"答对减答错"的分数，例如 Claude Opus 5.5 System Card（2026-09）在 AA-Omniscience 公开题上报的净分是 0.58。这是厂商自己报告的数字。</p>
+<blockquote>
+<p><strong>推理时计算的真正作用，不是"想起"没记住的事实，而是帮模型判断"我到底知不知道"，然后选择弃权或去查。</strong> 事实只能来自参数里真正存下的部分，或者外部。</p>
+</blockquote>
 <hr />
 <h1 class="part">第四部分：推理工程</h1>
 <h2 id="9-显存与算力" class="anchored" data-num="9"><span class="clause">9</span><span class="htext">显存与算力</span><button class="cite" type="button" data-ref="9" aria-label="复制章节引用">§</button></h2>
@@ -10361,6 +10569,70 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <tr>
 <td>思维链可监控性</td>
 <td>Korbak et al. 2025, <em>Chain of Thought Monitorability: A New and Fragile Opportunity for AI Safety</em>（arXiv 2507.11473）</td>
+</tr>
+<tr>
+<td>幻觉的统计成因</td>
+<td>Kalai, Nachum, Vempala &amp; Zhang 2025, <em>Why Language Models Hallucinate</em>（OpenAI，arXiv 2509.04664）</td>
+</tr>
+<tr>
+<td>推理模型的幻觉率</td>
+<td>OpenAI 2025, <em>OpenAI o3 and o4-mini System Card</em>（2025-04）；<em>GPT-5 System Card</em>（2025-08）；<em>GPT-5.2 System Card</em>（2025-12）</td>
+</tr>
+<tr>
+<td>SimpleQA</td>
+<td>Wei et al. 2024, <em>Measuring short-form factuality in large language models</em>（arXiv 2411.04368）</td>
+</tr>
+<tr>
+<td>自我纠错</td>
+<td>Huang et al. 2023, <em>Large Language Models Cannot Self-Correct Reasoning Yet</em>（arXiv 2310.01798，ICLR 2024）</td>
+</tr>
+<tr>
+<td>编造动作</td>
+<td>Transluce 2025, <em>Investigating truthfulness in a pre-release o3 model</em>（transluce.org，2025-04-16）</td>
+</tr>
+<tr>
+<td>CoVe</td>
+<td>Dhuliawala et al. 2023, <em>Chain-of-Verification Reduces Hallucination in Large Language Models</em>（Meta，arXiv 2309.11495）</td>
+</tr>
+<tr>
+<td>语义熵</td>
+<td>Farquhar, Kossen, Kuhn &amp; Gal 2024, <em>Detecting hallucinations in large language models using semantic entropy</em>（Nature 630）</td>
+</tr>
+<tr>
+<td>幻觉的内部表示</td>
+<td>Orgad et al. 2024, <em>LLMs Know More Than They Show: On the Intrinsic Representation of LLM Hallucinations</em>（arXiv 2410.02707，ICLR 2025）</td>
+</tr>
+<tr>
+<td>微调新知识与幻觉</td>
+<td>Gekhman et al. 2024, <em>Does Fine-Tuning LLMs on New Knowledge Encourage Hallucinations?</em>（arXiv 2405.05904，EMNLP 2024）</td>
+</tr>
+<tr>
+<td>事实性 DPO</td>
+<td>Tian et al. 2023, <em>Fine-tuning Language Models for Factuality</em>（arXiv 2311.08401）</td>
+</tr>
+<tr>
+<td>拒答训练</td>
+<td>Zhang et al. 2023, <em>R-Tuning: Instructing Large Language Models to Say 'I Don't Know'</em>（arXiv 2311.09677，NAACL 2024）；Wei et al. 2025, <em>TruthRL: Incentivizing Truthful LLMs via Reinforcement Learning</em>（arXiv 2509.25760）</td>
+</tr>
+<tr>
+<td>知识可靠性基准</td>
+<td>Jackson et al. 2025, <em>AA-Omniscience: Evaluating Cross-Domain Knowledge Reliability in Large Language Models</em>（Artificial Analysis，arXiv 2511.13029）</td>
+</tr>
+<tr>
+<td>知道 / 不知道实体的方向</td>
+<td>Ferrando, Obeso, Rajamanoharan &amp; Nanda 2024, <em>Do I Know This Entity? Knowledge Awareness and Hallucinations in Language Models</em>（arXiv 2411.14257，ICLR 2025）</td>
+</tr>
+<tr>
+<td>检索增强的语言模型</td>
+<td>Khandelwal et al. 2020, <em>Generalization through Memorization: Nearest Neighbor Language Models</em>（arXiv 1911.00172，ICLR 2020）；Borgeaud et al. 2021, <em>Improving language models by retrieving from trillions of tokens</em>（RETRO，arXiv 2112.04426）</td>
+</tr>
+<tr>
+<td>记忆层</td>
+<td>Berges et al. 2024, <em>Memory Layers at Scale</em>（Meta，arXiv 2412.09764）；Cheng et al. 2026, <em>Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models</em>（DeepSeek Engram，arXiv 2601.07372）；Wei et al. 2025, <em>MLP Memory: A Retriever-Pretrained Memory for Large Language Models</em>（arXiv 2508.01832）</td>
+</tr>
+<tr>
+<td>认知不确定性</td>
+<td>Osband et al. 2021, <em>Epistemic Neural Networks</em>（arXiv 2107.08924，NeurIPS 2023）；Osband et al. 2022, <em>Fine-Tuning Language Models via Epistemic Neural Networks</em>（arXiv 2211.01568）</td>
 </tr>
 <tr>
 <td>知识容量</td>
