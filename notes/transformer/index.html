@@ -6013,6 +6013,11 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p>推广到 256128 个词，结果形式一样。用 <a href="#63-塌缩是不是故意设计的">6.3</a> 的 $L = -z_c + \log \sum_j e^{z_j}$ 对 $z_k$ 求导：第一项只对正确答案 $c$ 给出 $-1$，即 $-y_k$；第二项对每个词给出 $e^{z_k} / \sum_j e^{z_j} = p_k$。合起来：</p>
 <p>$$\frac{\partial L}{\partial z_k} = p_k - y_k \quad\text{（模型给的概率 − 目标概率）}$$</p>
 <p>梯度就是"预测减目标"，误差多大，梯度就多大，中间没有任何会饱和的因子。</p>
+<p>分两种词看：</p>
+<ul>
+<li><strong>正确答案</strong>（$y_c = 1$）：梯度是 $p_c - 1$。模型只给了 0.001 的概率时，梯度是 −0.999，误差越大，反向传播把 $z_c$ 往上推的力度就越大；模型已经给到 0.999 时，梯度是 −0.001，几乎不再更新。</li>
+<li><strong>错误答案</strong>（$y_k = 0$）：梯度是 $p_k - 0 = p_k$。模型错把 0.8 的概率给了某个干扰词时，梯度是 +0.8，反向传播就按 0.8 的力度把它的 $z_k$ 往下压；概率越高的错误答案，被压得越狠。</li>
+</ul>
 <p><strong>这不是巧合。</strong> 同样干净的"预测 − 目标"在别的地方也出现过：</p>
 <table>
 <thead>
@@ -6184,6 +6189,71 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 </ol>
 <p>$$\underbrace{H(p,q)}_{\text{实际花费}} = \underbrace{H(p)}_{\text{理论下限}} + \underbrace{D_{KL}(p\|q)}_{\text{猜错的罚款}}$$</p>
 <p>天气例子：<code>2.0 = 1.75 + 0.25</code>。</p>
+<p><strong>KL 本身怎么算。</strong> 把交叉熵减去熵：</p>
+<p>$$D_{KL}(p\|q) = H(p,q) - H(p) = \sum_k p_k \log\frac{p_k}{q_k}$$</p>
+<p>逐项读：结果 $k$ 发生时，按 $q$ 编码要花 $\log\frac{1}{q_k}$，按真实的 $p$ 只要花 $\log\frac{1}{p_k}$，多花了 $\log\frac{p_k}{q_k}$；再按它真实出现的频率 $p_k$ 加权平均。天气例子逐项算（单位 bit）：</p>
+<table>
+<thead>
+<tr>
+<th>天气</th>
+<th style="text-align: right;">真实概率</th>
+<th style="text-align: right;">最优码长</th>
+<th style="text-align: right;">你用的码长</th>
+<th style="text-align: right;">多花</th>
+<th style="text-align: right;">加权</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>晴</td>
+<td style="text-align: right;">1/2</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">+1</td>
+<td style="text-align: right;">+0.5</td>
+</tr>
+<tr>
+<td>阴</td>
+<td style="text-align: right;">1/4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>雨</td>
+<td style="text-align: right;">1/8</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">−1</td>
+<td style="text-align: right;">−0.125</td>
+</tr>
+<tr>
+<td>雪</td>
+<td style="text-align: right;">1/8</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">−1</td>
+<td style="text-align: right;">−0.125</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><strong>0.25</strong></td>
+</tr>
+</tbody>
+</table>
+<p>雨和雪你给的码比最优的还短，单项是负的；但最常出现的晴天多花得更多，总和仍是正的。</p>
+<p><strong>三个要记住的性质：</strong></p>
+<ol>
+<li><strong>≥ 0，只有 $q = p$ 时等于 0。</strong> 就是上面的性质 1、2 换个说法。</li>
+<li><strong>不对称，所以叫"散度"不叫"距离"。</strong> 用下文蒸馏例子的数：老师 [0.6, 0.3, 0.1]、学生 [0.5, 0.3, 0.2]，$D_{KL}(\text{老师}\|\text{学生}) = 0.040$，反过来是 0.047 nat。谁当"真实分布"，结果不一样。</li>
+<li><strong>$p_k &gt; 0$ 而 $q_k = 0$ 时是无穷大。</strong> 真实会发生的事你说绝不可能，罚款无穷大，和 <a href="#61-公式与直觉">6.1</a> "斩钉截铁地答错，惩罚是无穷大"是同一件事。</li>
+</ol>
+<p>在这份笔记里，KL 主要出现在两处：loss = 熵 + KL，训练只能降 KL 那一段（<a href="#60-导读两个例子串起第-678-章">6.0</a>、<a href="#75-压缩即智能">7.5</a>）；RLHF 里惩罚新策略到 SFT 模型的 KL，不让模型为了刷奖励跑得太远（<a href="#108-训练流水线每一步吃什么产出什么">10.8</a> 的 InstructGPT 设置，β = 0.02）。</p>
 <p><strong>为什么最小化 CE 就是最小化 KL</strong>：<code>H(p)</code> 只由数据决定，模型改不了，对模型参数求导时是常数。所以两者的梯度完全一样，优化哪个结果都相同。区别只在<strong>读数</strong>：CE 的下限是 <code>H(p)</code>，KL 的下限是 0。</p>
 <p><code>H(p)</code> 是不是 0，要看 <code>p</code> 指的是哪个分布：</p>
 <table>
