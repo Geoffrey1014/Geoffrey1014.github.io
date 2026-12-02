@@ -5940,9 +5940,14 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p><strong>候选一：准确率</strong>（最高概率的词是正确答案记 1，否则记 0）。</p>
 <p>它只看"谁排第一"。假设正确答案的概率是 30%，另一个词是 60%；训练一步后变成 45% 对 50%。正确答案明显更有希望了，但它还是第二名，准确率两次都是 0。把 logit 稍微挪一点，排名几乎总是不变，准确率也就不变，所以它对 logit 的导数几乎处处是 0，只有在排名交换的那一点会突然跳变，那里又没有导数。梯度下降拿到的信号全是 0，不知道该往哪改。所以准确率只能用来<strong>评测</strong>，不能用来<strong>训练</strong>。</p>
 <p><strong>候选二：平方误差</strong>，$L = \sum_k (p_k - y_k)^2$。</p>
-<p>它看起来很合理：$p$ 等于 $y$ 时为 0，差得越远越大，也处处可导。问题出在梯度要穿过 softmax。为了看清楚，先看只有两个词的情况：此时 softmax 就是 sigmoid，正确答案的概率 $p = \sigma(z)$，$z$ 是它的 logit。按链式法则：</p>
-<p>$$\frac{\partial L}{\partial z} = \underbrace{\frac{\partial L}{\partial p}}_{\text{loss 对概率}} \times \underbrace{\frac{\partial p}{\partial z}}_{\text{softmax 对 logit}} = 2(p - 1) \times p(1-p)$$</p>
-<p>第二个因子 $p(1-p)$ 是 softmax（这里是 sigmoid）自己的导数。$p$ 接近 0 或接近 1 时，它都趋近于 0，这叫<strong>饱和</strong>：logit 再怎么挪，概率几乎不动。第一个因子 $2(p-1)$ 最大也就是 2，补不回来。所以在"错得离谱"（$p \to 0$）的地方，梯度被 $p(1-p)$ 乘没了。</p>
+<p>它看起来很合理：模型给正确答案的概率是 1、给其余词都是 0 时，分布 $p$ 和目标 $y$ 完全一样，每一项都是 0；差得越远越大，也处处可导。问题出在梯度要穿过 softmax。</p>
+<p>为了看清楚，先看只有两个词的情况。设两个词的 logit 是 $z$ 和 0（softmax 平移不变，只有差值起作用，见 <a href="#113-概率论">11.3</a>）。下面的 $p$ 专指<strong>正确答案的概率</strong>，是一个数：</p>
+<p>$$p = \frac{e^{z}}{e^{z} + e^{0}} = \frac{1}{1 + e^{-z}} = \sigma(z)$$</p>
+<p>这就是 sigmoid：两个词的 softmax 就是 sigmoid（<a href="#111-微积分">11.1</a>）。目标是 $y = [1, 0]$，模型输出 $[p,\ 1-p]$，所以</p>
+<p>$$L = \underbrace{(p-1)^2}_{\text{正确答案}} + \underbrace{\big((1-p)-0\big)^2}_{\text{错误答案}} = 2(1-p)^2$$</p>
+<p>两项一样大：正确答案少了多少，错误答案就多了多少。对 $p$ 求导得 $\frac{\partial L}{\partial p} = -4(1-p) = 4(p-1)$，再按链式法则穿过 sigmoid：</p>
+<p>$$\frac{\partial L}{\partial z} = \underbrace{\frac{\partial L}{\partial p}}_{\text{loss 对概率}} \times \underbrace{\frac{\partial p}{\partial z}}_{\text{softmax 对 logit}} = 4(p - 1) \times p(1-p)$$</p>
+<p>第二个因子 $p(1-p)$ 是 softmax（这里是 sigmoid）自己的导数。$p$ 接近 0 或接近 1 时，它都趋近于 0，这叫<strong>饱和</strong>：logit 再怎么挪，概率几乎不动。第一个因子 $4(p-1)$ 的绝对值最大也就是 4，补不回来。所以在"错得离谱"（$p \to 0$）的地方，梯度被 $p(1-p)$ 乘没了。</p>
 <p>下表是两个词时的实际数值（PyTorch 算过；梯度是对 logit $z$ 的，负数表示要把 $z$ 往上推）：</p>
 <table>
 <thead>
@@ -5957,54 +5962,54 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <tbody>
 <tr>
 <td style="text-align: right;">0.001（错得离谱）</td>
-<td style="text-align: right;">0.998</td>
-<td style="text-align: right;"><strong>−0.002</strong></td>
+<td style="text-align: right;">1.996</td>
+<td style="text-align: right;"><strong>−0.004</strong></td>
 <td style="text-align: right;">6.91</td>
 <td style="text-align: right;"><strong>−0.999</strong></td>
 </tr>
 <tr>
 <td style="text-align: right;">0.01</td>
-<td style="text-align: right;">0.980</td>
-<td style="text-align: right;">−0.020</td>
+<td style="text-align: right;">1.960</td>
+<td style="text-align: right;">−0.039</td>
 <td style="text-align: right;">4.61</td>
 <td style="text-align: right;">−0.99</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.1</td>
-<td style="text-align: right;">0.81</td>
-<td style="text-align: right;">−0.162</td>
+<td style="text-align: right;">1.62</td>
+<td style="text-align: right;">−0.324</td>
 <td style="text-align: right;">2.30</td>
 <td style="text-align: right;">−0.9</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.5</td>
-<td style="text-align: right;">0.25</td>
-<td style="text-align: right;">−0.25</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">−0.5</td>
 <td style="text-align: right;">0.69</td>
 <td style="text-align: right;">−0.5</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.9</td>
-<td style="text-align: right;">0.01</td>
-<td style="text-align: right;">−0.018</td>
+<td style="text-align: right;">0.02</td>
+<td style="text-align: right;">−0.036</td>
 <td style="text-align: right;">0.105</td>
 <td style="text-align: right;">−0.1</td>
 </tr>
 <tr>
 <td style="text-align: right;">0.999（答对了）</td>
-<td style="text-align: right;">0.000001</td>
-<td style="text-align: right;">−0.000002</td>
+<td style="text-align: right;">0.000002</td>
+<td style="text-align: right;">−0.000004</td>
 <td style="text-align: right;">0.001</td>
 <td style="text-align: right;">−0.001</td>
 </tr>
 </tbody>
 </table>
-<p>看第一行：平方误差的 loss 已经接近它的最大值 1，梯度却只有 −0.002，是 CE 的五百分之一。也就是<strong>错得越离谱，学得越慢</strong>，正好反了。CE 的梯度则是 $p$ 越小越大，最大接近 −1，答对后才降到 0。</p>
-<p>这在大词表上更要命。随机初始化时，模型对 256128 个词差不多一视同仁，正确答案的概率只有约 $1/256128 \approx 0.000004$，整个模型从一开始就处在"错得离谱"的区域。实测：所有 logit 相等时，平方误差给正确答案 logit 的梯度约为 $-7.8 \times 10^{-6}$，CE 约为 $-1$，差了十几万倍，用平方误差几乎训练不起来。（多个词时的公式比上面复杂，但结论相同：4 个词、正确答案概率 0.001 时，平方误差梯度 −0.0036，CE 梯度 −0.999。）</p>
+<p>看第一行：平方误差的 loss 已经接近它的最大值 2，梯度却只有 −0.004，约是 CE 的二百五十分之一。也就是<strong>错得越离谱，学得越慢</strong>，正好反了。CE 的梯度则是 $p$ 越小越大，最大接近 −1，答对后才降到 0。</p>
+<p>这在大词表上更要命。随机初始化时，模型对 256128 个词差不多一视同仁，正确答案的概率只有约 $1/256128 \approx 0.000004$，整个模型从一开始就处在"错得离谱"的区域。实测：所有 logit 相等时，平方误差给正确答案 logit 的梯度约为 $-7.8 \times 10^{-6}$，CE 约为 $-1$，差了十几万倍，用平方误差几乎训练不起来。（多个词时的公式比上面复杂，但结论相同：4 个词、正确答案概率 0.001、其余 3 个词平分剩下的概率时，平方误差梯度 −0.0027，CE 梯度 −0.999。）</p>
 <p><strong>③ CE 为什么不饱和：求导时恰好抵消</strong></p>
 <p>还是两个词的情况，把平方误差换成 CE，$L = -\log p$：</p>
 <p>$$\frac{\partial L}{\partial z} = \underbrace{-\frac{1}{p}}_{\text{loss 对概率}} \times \underbrace{p(1-p)}_{\text{softmax 对 logit}} = -(1-p) = p - 1$$</p>
-<p>关键是第一个因子：$-\log p$ 的导数是 $-1/p$，$p$ 越小它越大，$p \to 0$ 时趋于无穷。它正好把 $p(1-p)$ 里那个会趋于 0 的 $p$ 约掉了，剩下的 $(1-p)$ 就是"离正确还差多少"：错得越多，梯度越大。平方误差的第一个因子 $2(p-1)$ 是有界的，做不到这一点。</p>
+<p>关键是第一个因子：$-\log p$ 的导数是 $-1/p$，$p$ 越小它越大，$p \to 0$ 时趋于无穷。它正好把 $p(1-p)$ 里那个会趋于 0 的 $p$ 约掉了，剩下的 $(1-p)$ 就是"离正确还差多少"：错得越多，梯度越大。平方误差的第一个因子 $4(p-1)$ 是有界的，做不到这一点。</p>
 <p>推广到 256128 个词，结果形式一样。用 <a href="#63-塌缩是不是故意设计的">6.3</a> 的 $L = -z_c + \log \sum_j e^{z_j}$ 对 $z_k$ 求导：第一项只对正确答案 $c$ 给出 $-1$，即 $-y_k$；第二项对每个词给出 $e^{z_k} / \sum_j e^{z_j} = p_k$。合起来：</p>
 <p>$$\frac{\partial L}{\partial z_k} = p_k - y_k \quad\text{（模型给的概率 − 目标概率）}$$</p>
 <p>梯度就是"预测减目标"，误差多大，梯度就多大，中间没有任何会饱和的因子。</p>
@@ -8721,6 +8726,9 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p><strong>两个组合结果特别干净</strong>：</p>
 <p>$$\frac{\partial}{\partial z_j}\text{softmax}(z)_i = p_i(\delta_{ij} - p_j) \qquad\Longrightarrow\qquad \boxed{\frac{\partial L_{CE}}{\partial z_k} = p_k - y_k}$$</p>
 <p>softmax 的 $p(1-p)$ 和 log 的 $1/p$ 恰好抵消。→ <a href="#64-为什么是这个公式">6.4</a></p>
+<p><strong>两个词的 softmax 就是 sigmoid。</strong> 两个 logit 为 $z_1, z_2$ 时，分子分母同除以 $e^{z_1}$：</p>
+<p>$$p_1 = \frac{e^{z_1}}{e^{z_1}+e^{z_2}} = \frac{1}{1+e^{-(z_1-z_2)}} = \sigma(z_1 - z_2), \qquad \sigma(x) = \frac{1}{1+e^{-x}}$$</p>
+<p>只有差值 $z_1 - z_2$ 起作用（softmax 平移不变，<a href="#113-概率论">11.3</a>），所以常把第二个 logit 设为 0，写成 $p = \sigma(z)$。sigmoid 的导数 $\sigma(1-\sigma)$ 也就是上式 softmax 导数在 $i = j$ 时的 $p(1-p)$。二分类、DPO 和 Bradley-Terry 里的 sigmoid 都是这么来的。→ <a href="#64-为什么是这个公式">6.4</a> ②</p>
 <p><strong>雅可比矩阵</strong></p>
 <p>多进多出时，"导数"变成矩阵：</p>
 <p>$$J_{ij} = \frac{\partial y_i}{\partial x_j} \qquad(\text{行=输出，列=输入})$$</p>
