@@ -6303,9 +6303,49 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p>展开写：$L = -\frac{1}{T}\sum_{t=1}^{T} \ln q(x_t \mid x_{&lt;t})$ 是 $T$ 个 token 交叉熵的平均，所以</p>
 <p>$$\text{PPL} = e^{L} = \Big(\prod_{t=1}^{T} \frac{1}{q(x_t \mid x_{&lt;t})}\Big)^{1/T}$$</p>
 <p>也就是每个 token 上"1 / 猜中概率"的<strong>几何平均</strong>；反过来，$e^{-L}$ 就是猜中概率的几何平均。</p>
-<p>算例：三个 token 猜中的概率分别是 1/2、1/4、1/8。$L = (\ln 2 + \ln 4 + \ln 8)/3 = 2\ln 2 \approx 1.386$ nat，PPL = 4，和"每次在 4 个等可能的选项里瞎猜"一样难。注意是几何平均：1/p 的算术平均是 (2 + 4 + 8)/3 ≈ 4.67，不是 4。</p>
+<p><strong>中间四步。</strong> 记 $q_t = q(x_t \mid x_{&lt;t})$，从 $e^{L} = \exp\big(-\frac{1}{T}\sum_t \ln q_t\big)$ 出发：</p>
+<ol>
+<li>负号放进 log：$-\ln q_t = \ln \frac{1}{q_t}$；</li>
+<li>log 的和等于积的 log：$\sum_t \ln \frac{1}{q_t} = \ln \prod_t \frac{1}{q_t}$；</li>
+<li>系数变指数：$\frac{1}{T} \ln X = \ln X^{1/T}$；</li>
+<li>$e$ 和 $\ln$ 抵消：$e^{\ln Y} = Y$。</li>
+</ol>
+<p><strong>为什么偏偏是几何平均。</strong> 模型给整段文本的概率本来就是逐个 token 连乘：$P(\text{文本}) = \prod_t q_t$（自回归就是这么分解的）。所以</p>
+<p>$$\text{PPL} = \Big(\frac{1}{P(\text{文本})}\Big)^{1/T}$$</p>
+<p>意思是把"整段文本有多难猜"平摊到每个 token 上。"相当于在几个选项里瞎猜"也是这么来的：如果每一步都在 $K$ 个等可能的选项里猜，$q_t = 1/K$，整段概率是 $(1/K)^T$，代进去 PPL 正好是 $K$。</p>
+<p>算例：三个 token 猜中的概率分别是 1/2、1/4、1/8。整段概率 = 1/64，PPL = $64^{1/3}$ = 4；按 $L$ 算也一样，$L = (\ln 2 + \ln 4 + \ln 8)/3 = 2\ln 2 \approx 1.386$ nat，$e^{1.386} = 4$。和"每次在 4 个等可能的选项里瞎猜"一样难：那样三步的整段概率也是 $(1/4)^3 = 1/64$。注意是几何平均：1/p 的算术平均是 (2 + 4 + 8)/3 ≈ 4.67，不是 4，它对不上"整段概率是连乘"。</p>
+<p>几何平均有个后果：<strong>一个被判成极小概率的 token 就能把 PPL 拉高很多。</strong> $q_t \to 0$ 时 $1/q_t \to \infty$，PPL 也跟着趋于无穷，和 <a href="#61-公式与直觉">6.1</a> "斩钉截铁地答错，惩罚是无穷大"是同一件事。</p>
 <p>底数不影响困惑度：用 bit 算就是 $2^{L_{\text{bit}}}$，因为 $2^{L/\ln 2} = e^{L}$，结果一样。</p>
-<p><strong>论文和实验室更常报 log-perplexity（也就是 loss 本身），而不是困惑度</strong>：差距小时看 loss 更直接。loss 降 0.01 nat，困惑度只降约 1%（$e^{-0.01} \approx 0.990$）。困惑度怎么比才公平、它和能力的关系、OpenAI 用它追踪进度的数据，见 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a>。</p>
+<p><strong>论文和实验室更常报 log-perplexity（也就是 loss 本身），而不是困惑度</strong>：差距小时看 loss 更直接。loss 降 0.01 nat，困惑度只降约 1%（$e^{-0.01} \approx 0.990$）。</p>
+<p>这是因为 <strong>loss 上的减法，就是困惑度上的乘法</strong>：</p>
+<p>$$e^{L-0.01} = e^{L} \times e^{-0.01} = \text{PPL} \times 0.990$$</p>
+<p>新困惑度是原来的 0.990 倍（$x$ 很小时 $e^{-x} \approx 1 - x$），不管原来在哪个水平都一样：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">loss</th>
+<th style="text-align: right;">困惑度</th>
+<th style="text-align: right;">loss 降 0.01 后</th>
+<th style="text-align: right;">困惑度少了</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">7.39</td>
+<td style="text-align: right;">7.32</td>
+<td style="text-align: right;">0.07（1%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">4.60</td>
+<td style="text-align: right;">99.5</td>
+<td style="text-align: right;">98.5</td>
+<td style="text-align: right;">1.0（1%）</td>
+</tr>
+</tbody>
+</table>
+<p>同样的进步，困惑度的绝对降幅差了十几倍，只有换算成百分比才能比；loss 的差值则直接可比，两个模型 loss 差 0.01，就是困惑度差约 1%。</p>
+<p>困惑度怎么比才公平、它和能力的关系、OpenAI 用它追踪进度的数据，见 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a>。</p>
 <table>
 <thead>
 <tr>
