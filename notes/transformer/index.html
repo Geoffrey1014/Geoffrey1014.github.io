@@ -5665,7 +5665,7 @@ $$</p>
 <ul>
 <li><strong>第 6 章，loss 和梯度。</strong> 这个位置的 loss 是 $-\ln q(\text{巴黎})$。模型还没记住这个事实时，假设它给"罗马"0.60、"巴黎"0.10，loss = $-\ln 0.10$ = 2.30。梯度 $q_k - y_k$：巴黎 0.10 − 1 = −0.90，被抬高；罗马 +0.60，被压得最狠；其他词按各自的概率被压低（<a href="#63-塌缩是不是故意设计的">6.3</a> 的 4 个词小例子用的就是这组数）。记住之后 $q(\text{巴黎})$ = 0.85，loss 降到 0.16。</li>
 <li><strong>第 7 章，这个数的含义。</strong> 换成 bit，2.30 nat ≈ 3.3 bit，0.16 nat ≈ 0.23 bit，就是用模型去编码"巴黎"这个词要花的位数（<a href="#73-单位与困惑度">7.3</a>）。但同一个上文在语料里不总是接"巴黎"，有时接"法国"之类，假设真实分布是巴黎 90%、法国 7%、其他 3%。把这些接法平均起来，loss 的期望 = 熵 + KL（<a href="#72-交叉熵用错概率去编码">7.2</a>）。这里熵只有 0.54，所以 loss 从 2.47 降到 0.56，降掉的几乎全是 KL（1.93 → 0.02）。</li>
-<li><strong>第 8 章，KL 靠什么降。</strong> 要让 $q(\text{巴黎})$ 从 0.10 升到 0.85，模型必须把"埃菲尔铁塔 → 巴黎"这条事实存进参数里，ROME 正是用这个例子把它定位到某一层 FFN（<a href="#81-为什么是-ffn">8.1</a>）。存事实要占容量：每参数约 2 bit，而且这条知识要在训练中出现约 1000 次（<a href="#82-容量2-bit--参数">8.2</a>）。如果它太罕见、没存下，模型就停在图中"没存下这个事实"那根柱：知道后面该接一个城市，语法也对，却自信地说"罗马"。这就是幻觉（<a href="#84-幻觉是解压伪影">8.4</a>）。</li>
+<li><strong>第 8 章，KL 靠什么降。</strong> 要让 $q(\text{巴黎})$ 从 0.10 升到 0.85，模型必须把"埃菲尔铁塔 → 巴黎"这条事实存进参数里。ROME 发现这类事实存在中间几层的 FFN 里，它的改写演示正是把这一条改成"罗马"（<a href="#81-为什么是-ffn">8.1</a>）。存事实要占容量：每参数约 2 bit，而且这条知识要在训练中出现约 1000 次（<a href="#82-容量2-bit--参数">8.2</a>）。如果它太罕见、没存下，模型就停在图中"没存下这个事实"那根柱：知道后面该接一个城市，语法也对，却自信地说"罗马"。这就是幻觉（<a href="#84-幻觉是解压伪影">8.4</a>）。</li>
 </ul>
 <p><strong>上文 B：「我今天吃了」，下一个词本来就说不准</strong></p>
 <ul>
@@ -6465,21 +6465,63 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 </table>
 <p><strong>模型的价值在于把绝大多数 token 压到接近 0 位</strong>——语言里大量内容是可预测的冗余。</p>
 <h3 id="75-压缩即智能" class="anchored" data-num="7.5"><span class="clause">7.5</span><span class="htext">压缩即智能</span><button class="cite" type="button" data-ref="7.5" aria-label="复制章节引用">§</button></h3>
-<p><strong>一句话：语言模型本身就是一台压缩器。用它压缩文本时，每个 token 要占 $-\log_2 q$ 位，正好是这个 token 的 loss（换成 bit）。所以训练 loss 就是"用这个模型压缩训练文本，平均每个 token 占多少位"。模型预测得越准，压出来的文件越小。"压缩即智能"说的就是这件事。</strong></p>
+<p><strong>一句话：语言模型本身就是一台压缩器。用它压缩文本时，每个 token 要占 $-\log_2 q$ 位，正好是这个 token 的 loss（换成 bit）。所以训练 loss 就是"用这个模型压缩训练文本，平均每个 token 占多少位"。模型预测得越准，压出来的文件越小。"压缩即智能"说的就是这件事，但它只是看智能的一个角度（⑥）。</strong></p>
 <p><strong>① 预测就是压缩</strong></p>
 <p><a href="#71-熵从编码讲起">7.1</a> 说过，概率为 $q$ 的符号，最优码长是 $-\log_2 q$ 位。<a href="#74-289-bittoken-的含义">7.4</a> 的表里，"中华人民共和"后面的"国"只要 0.001 位。可是现实中的编码至少要 1 位，0.001 位怎么发？靠<strong>算术编码</strong>：它不给每个 token 单独分配码字，而是把整段文本编成<strong>一个数</strong>，每个 token 只是让这个数的精度多几位。</p>
 <p><strong>② 算术编码：一步一步切区间</strong></p>
 <figure><img src="arithmetic-coding.png" alt="算术编码示意图。第 1 步，上文「埃菲尔铁塔位于」，模型把 0 到 1 的区间按概率切成三段：巴黎 0 到 0.75，罗马 0.75 到 0.875，其他 0.875 到 1，真实的词是巴黎。第 2 步，把巴黎那段 0 到 0.75 放大，按下一步分布再切：的 0 到 0.375，市 0.375 到 0.5625，第七区 0.5625 到 0.75，真实的词是市，区间宽 0.75 乘 0.25 等于 0.1875。发送：二进制小数 0.011 等于 0.375，它代表的小区间 0.375 到 0.5 整个落在市那段里，所以发 011 三个 bit；理想码长 2.42 bit"><figcaption>算术编码示意图。第 1 步，上文「埃菲尔铁塔位于」，模型把 0 到 1 的区间按概率切成三段：巴黎 0 到 0.75，罗马 0.75 到 0.875，其他 0.875 到 1，真实的词是巴黎。第 2 步，把巴黎那段 0 到 0.75 放大，按下一步分布再切：的 0 到 0.375，市 0.375 到 0.5625，第七区 0.5625 到 0.75，真实的词是市，区间宽 0.75 乘 0.25 等于 0.1875。发送：二进制小数 0.011 等于 0.375，它代表的小区间 0.375 到 0.5 整个落在市那段里，所以发 011 三个 bit；理想码长 2.42 bit</figcaption></figure>
 <p>图里的分布是示意值，取成 2 的幂次方便手算；整个过程由 <code>fig_arith.py</code> 计算并检查。</p>
+<p><strong>出处</strong>：例句借自 ROME 的改写演示（<a href="#81-为什么是-ffn">8.1</a>），图里的概率是编的。算术编码由 Rissanen（1976）和 Pasco（1976）各自独立提出，Witten、Neal、Cleary（1987）给出了实用算法。拿语言模型的条件概率一步步切 $[0, 1)$，Delétang et al. 2023 的 Figure 1 也是这样画的，例子是编码 "AIXI"。</p>
 <p><strong>压缩端</strong>，要编码"巴黎""市"两个 token：</p>
 <ol>
 <li>从区间 $[0, 1)$ 开始。模型看「埃菲尔铁塔位于」，给出分布：巴黎 0.75、罗马 0.125、其他 0.125。按这个比例把区间切成三段，真实的词是"巴黎"，保留它那段 $[0, 0.75)$。</li>
 <li>把"巴黎"接到上文后面，模型给出下一步的分布：的 0.5、市 0.25、第七区 0.25。在 $[0, 0.75)$ 里再按比例切，保留"市"那段 $[0.375, 0.5625)$。</li>
 <li>最后的区间宽 $0.75 \times 0.25 = 0.1875$，<strong>正好是各步概率的乘积</strong>。</li>
 </ol>
-<p><strong>发送什么</strong>：在最后的区间里挑一个数发出去。$k$ 位二进制小数能确定一个宽 $2^{-k}$ 的小区间，所以区间越窄，要的位数越多，大约是</p>
-<p>$$-\log_2(\text{区间宽度}) = -\log_2 0.75 - \log_2 0.25 = 0.42 + 2 = 2.42 \text{ bit}$$</p>
-<p>每个 token 贡献的就是它自己的 $-\log_2 q$：大概率的"巴黎"只占 0.42 位，概率 0.25 的"市"占 2 位。实际要取整：二进制 $0.011 = 0.375$，它代表 $[0.375, 0.5)$，整个落在"市"那段里，所以发 <code>011</code>，3 位。整段消息最多比理想值多约 2 位，摊到上百万个 token 上可以忽略。</p>
+<p><strong>发送什么</strong>：到这一步，$[0.375, 0.5625)$ 里的<strong>任何一个数</strong>都代表"巴黎 市"这两个词。剩下的问题是：用最少的位数告诉对方一个落在这段里的数。</p>
+<p>先看十进制。告诉别人一个数的前一位小数"0.4"，对方只知道它在 $[0.4, 0.5)$ 之间；说"0.43"，范围缩到 $[0.43, 0.44)$。<strong>每多说一位，范围缩小到十分之一。</strong> 二进制也一样，只是每多一位，范围减半：<code>0.0</code> 表示 $[0, 0.5)$，<code>0.1</code> 表示 $[0.5, 1)$，而 $0.011_2 = 0 \times \tfrac12 + 1 \times \tfrac14 + 1 \times \tfrac18 = 0.375$，只说这三位，表示的是 $[0.375, 0.5)$。</p>
+<p>规则是：<strong>发出的这几位所代表的整个范围，必须都落在"市"那段 $[0.375, 0.5625)$ 里。</strong> 后面没发的位可以是任何值，解码端必须不管它们是什么都解成"市"。逐个试：</p>
+<table>
+<thead>
+<tr>
+<th>位数</th>
+<th>码</th>
+<th>代表的范围</th>
+<th>整个落在"市"那段里吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>0</code> / <code>1</code></td>
+<td>$[0, 0.5)$ / $[0.5, 1)$</td>
+<td>都不行，太宽</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>01</code></td>
+<td>$[0.25, 0.5)$</td>
+<td>不行，前半截 $[0.25, 0.375)$ 属于"的"</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>10</code></td>
+<td>$[0.5, 0.75)$</td>
+<td>不行，后半截属于"第七区"</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong><code>011</code></strong></td>
+<td>$[0.375, 0.5)$</td>
+<td><strong>可以</strong></td>
+</tr>
+</tbody>
+</table>
+<p>所以发 <code>011</code>，3 位。</p>
+<p><strong>理想码长</strong>：$k$ 位二进制能指定的范围宽 $2^{-k}$。要让它等于最后的区间宽 0.1875，</p>
+<p>$$2^{-k} = 0.1875 \;\Rightarrow\; k = -\log_2 0.1875 = -\log_2 0.75 - \log_2 0.25 = 0.42 + 2 = 2.42 \text{ bit}$$</p>
+<p>每个 token 贡献的正好是它自己的 $-\log_2 q$：大概率的"巴黎"只占 0.42 位，概率 0.25 的"市"占 2 位。<strong>每个词占多少位，只取决于模型给它的概率。</strong> 这就是"loss 就是文件大小"的由来。</p>
+<p>实际发的位数要取整，码代表的范围还得整个落进区间，所以比理想值多一点（这里是 3 对 2.42）。这个开销是整段消息一次性的，最多约 2 位（Shannon–Fano–Elias 编码的经典上界，见 Cover &amp; Thomas，<em>Elements of Information Theory</em>，章节待核实），摊到上百万个 token 上可以忽略。</p>
 <p><strong>解压端</strong>只收到 <code>011</code>，也就是 0.375：</p>
 <ol>
 <li>用<strong>同一个模型</strong>看「埃菲尔铁塔位于」，得到同样的分布、同样的切法。0.375 落在 $[0, 0.75)$，所以第一个词是"巴黎"。</li>
@@ -6499,7 +6541,7 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <ul>
 <li><strong>收发双方已经各有一份模型</strong>：模型相当于双方共享的字典，只传文本的码；</li>
 <li><strong>要压的数据远大于模型</strong>：模型那份开销被摊薄；</li>
-<li><strong>在线方案</strong>：双方用同一个随机种子初始化模型，每解出一段文本，就拿这段训练一步。两边的训练过程完全一样，所以不用传模型。这时文件总大小等于训练过程中每个 token <strong>当时</strong>的 loss 之和，也就是训练 loss 曲线下的面积。学得越快，面积越小，文件越小。</li>
+<li><strong>在线方案</strong>：双方用同一个随机种子初始化模型，每解出一段文本，就拿这段训练一步。两边的训练过程完全一样，所以不用传模型。这时文件总大小等于训练过程中每个 token <strong>当时</strong>的 loss 之和，也就是训练 loss 曲线下的面积。学得越快，面积越小，文件越小。这种编码叫 prequential（在线）编码，Blier &amp; Ollivier 2018 用它量深度网络的描述长度，模型参数始终不需要单独编码。</li>
 </ul>
 <p><strong>⑤ loss 曲线为什么会平</strong></p>
 <p>把 loss 看成文件大小，<a href="#72-交叉熵用错概率去编码">7.2</a> 的分解就是：</p>
@@ -6510,6 +6552,68 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <li><strong>模型容量到头了</strong>：KL 还没降完，但参数存不下更多事实和规律（<a href="#82-容量2-bit--参数">8.2</a>）。上文 A「埃菲尔铁塔位于」如果没存下这个事实，就停在 2.47，而熵只有 0.54。换大模型还能继续降。<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 的 Chinchilla 公式里，$A/N^{0.34}$ 这项就是容量造成的差距。按它的拟合值，27B 参数的模型即使数据无限，loss 也比下限 $E$ 高约 0.12（只能示意，换数据和分词器数值就变）。</li>
 </ul>
 <p>所以 <strong>loss 平了，不一定说明到了语言的熵</strong>；也可能是模型装不下了。整段语料的 loss 是大量 A 类、B 类位置的平均：B 类早就贴着下限，A 类能降多少取决于模型能存下多少。</p>
+<p><strong>⑥ 这只是看智能的一个角度</strong></p>
+<p>压缩率量的是：模型把<strong>已有的文本</strong>预测得多准。可人们更看重的，是用模型解决新问题，甚至得出新的结论。这两件事相关，但不是一回事。</p>
+<p><strong>相关的部分</strong>：要把数学推导、代码压得小，模型得学会其中的规律，而规律能迁移到没见过的问题上。"压缩即智能"成立的是这一部分。</p>
+<p><strong>压缩之外还要靠什么</strong>：</p>
+<ul>
+<li>推理时多花算力：一步步推、试错、回头检查（<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a>）；</li>
+<li>后训练和强化学习：用可验证的奖励教模型解题（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）；</li>
+<li>工具和外部验证器：代码有测试，数学有 Lean（<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> ④）。</li>
+</ul>
+<p><strong>证据</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ② 里 OpenAI 公布的曲线，2023–2025 年 base 模型的困惑度几乎没降，o1、o3 这些推理模型的能力却大涨。OpenAI 的文章自己也说，思维链推理不降低困惑度。</p>
+<p><strong>2026 年的例子</strong>：OpenAI 和 Anthropic 陆续公布了一批数学、理论物理和密码学上的新结果。对本节来说，值得看的是它们<strong>怎么做出来的</strong>。下表按可信度从高到低排（2026-12-04 核对）：</p>
+<table>
+<thead>
+<tr>
+<th>时间</th>
+<th>成果</th>
+<th>怎么做出来的</th>
+<th>核查状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-05</td>
+<td>OpenAI 内部模型否证 Erdős 的平面单位距离猜想</td>
+<td>未详细公开</td>
+<td>Noga Alon、Tim Gowers 等外部数学家核查过，评价登在 OpenAI 的配套材料里；未经期刊评审</td>
+</tr>
+<tr>
+<td>2026-09</td>
+<td>Anthropic 的 Fable 5.1 把平面 N=4 超杨–米尔斯理论的六粒子散射振幅从 8 圈算到 9 圈</td>
+<td>用已有方法一步步计算</td>
+<td>Lance Dixon（SLAC）独立验证；未经同行评审</td>
+</tr>
+<tr>
+<td>2026-08</td>
+<td>OpenAI 内部版 Astra 在 10 个悬了十年以上的问题上给出新结果</td>
+<td>每个论证都由模型写成 Lean 证明</td>
+<td>Lean 检查通过；未经同行评审，形式化的命题是否就是原问题，还要人来核对</td>
+</tr>
+<tr>
+<td>2026-11</td>
+<td>Anthropic 的 Fable 5.2 解出两个黑洞物理的开放问题</td>
+<td>多个 agent 跑了约 6 周，关键部分各做两遍，其中一个结果有 Lean 验证</td>
+<td>Anthropic 自己的声明；未经同行评审</td>
+</tr>
+<tr>
+<td>2026-11</td>
+<td>Anthropic 内部模型给出攻击某些模块格问题的量子准多项式算法（4 篇论文）</td>
+<td>未详细公开</td>
+<td>密码学家认为是理论进展，但对 ML-KEM、ML-DSA 的实际参数没有威胁</td>
+</tr>
+<tr>
+<td>2026-09</td>
+<td>OpenAI 称解决了 Navier–Stokes 千禧年问题，利用题面允许外力这一点构造出爆破解</td>
+<td>约 1 万个 agent 运行约 88 小时，论证写成 Lean</td>
+<td>有争议：有专家认为没有真正解决原问题，也没有看到 Clay 研究所认可。7.6 表里"千禧年大奖难题"很可能指这一项（待核实）</td>
+</tr>
+</tbody>
+</table>
+<p>出处：<a href="https://openai.com/index/model-disproves-discrete-geometry-conjecture/">OpenAI 单位距离</a>、<a href="https://openai.com/index/ten-advances-in-mathematics/">OpenAI 十个结果</a>、<a href="https://www.anthropic.com/research/yes-claude-can-do-nine-loops">Anthropic 九圈</a>、<a href="https://www.anthropic.com/research/claude-black-hole-physics">Anthropic 黑洞</a>、<a href="https://cirg.org/statements/1/">CIRG 对格密码结果的评估</a>、<a href="https://www.scientificamerican.com/article/openais-blockbuster-navier-stokes-proof-isnt-what-we-thought-it-was/">Scientific American 对 Navier–Stokes 证明的报道</a>。</p>
+<p>过程公开的几项，都不是模型一次答出来的，而是靠长时间的 agent 搜索、反复试错和形式化验证。预训练给了足够好的先验，真正做出新结果的是搜索和验证。读这些结果时也要打折扣：它们都是厂商自己发布的，大多没有经过同行评审；据 Scientific American 报道，OpenAI 批量发布的数百篇稿件里，已有一些因为发现错误而撤回；Lean 只保证证明对形式化后的命题成立。</p>
+<p>所以更准确的说法是：<strong>压缩得好是能力的基础，但不是能力的全部。</strong> 预训练靠压缩学到知识和规律；拿这些去解决新问题，还要靠推理时计算、强化学习和外部验证。</p>
 <h3 id="76-困惑度怎么读能比什么不能比什么" class="anchored" data-num="7.6"><span class="clause">7.6</span><span class="htext">困惑度怎么读：能比什么、不能比什么</span><button class="cite" type="button" data-ref="7.6" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：困惑度只在"同一份测试数据、同一个分词器"下才能直接比；在这个前提下，它和模型能力的关系出奇地紧，OpenAI 2026 年甚至提议拿它当行业共用的安全标尺。但它看不到推理时的算力、后训练和架构带来的能力差异，也有一个谁都不知道在哪的下限。</strong></p>
 <p><strong>① 换了分词器、换了数据，就不能直接比</strong></p>
@@ -6676,7 +6780,7 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p><strong>实证</strong>：</p>
 <ul>
 <li><strong>Geva et al. 2021</strong>（<em>Transformer Feed-Forward Layers Are Key-Value Memories</em>）逐个检查神经元，发现响应模式<strong>人可读</strong>：浅层对应表层/句法模式，深层对应语义主题</li>
-<li><strong>ROME</strong>（Meng et al. 2022，<em>Locating and Editing Factual Associations in GPT</em>）用因果追踪把"埃菲尔铁塔在巴黎"定位到具体某层 FFN，对 <code>W_down</code> 做<strong>秩 1 修改</strong>，模型就连贯地改口说罗马——<strong>这是因果证据，不是相关性</strong></li>
+<li><strong>ROME</strong>（Meng et al. 2022，<em>Locating and Editing Factual Associations in GPT</em>）用因果追踪发现，模型回忆一条事实时，起决定作用的是读到主语时<strong>中间几层的 FFN</strong>（论文 Figure 1 的例子是"Space Needle 在西雅图"）。对其中一层的 <code>W_down</code> 做<strong>秩 1 修改</strong>，就能改写单条事实：项目主页的演示是让 GPT-J 相信"埃菲尔铁塔在罗马"，模型随后就连贯地改口说罗马——<strong>这是因果证据，不是相关性</strong></li>
 </ul>
 <h3 id="82-容量2-bit--参数" class="anchored" data-num="8.2"><span class="clause">8.2</span><span class="htext">容量：2 bit / 参数</span><button class="cite" type="button" data-ref="8.2" aria-label="复制章节引用">§</button></h3>
 <p>Allen-Zhu &amp; Li 2024（<em>Physics of Language Models 3.3</em>）用合成事实三元组做受控实验，结论是每参数约 <strong>2 bit</strong> 的知识容量（前提是每条知识在训练中出现约 1000 次），量化到 int8 也不变，量化到 int4 降到约 <strong>0.7 bit/参数</strong>。</p>
@@ -10570,7 +10674,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td>知识定位与编辑</td>
-<td>Meng et al. 2022, <em>Locating and Editing Factual Associations in GPT</em>（ROME）</td>
+<td>Meng et al. 2022, <em>Locating and Editing Factual Associations in GPT</em>（ROME，NeurIPS 2022，arXiv 2202.05262；埃菲尔铁塔 → 罗马的演示见项目主页 rome.baulab.info）</td>
 </tr>
 <tr>
 <td>叠加</td>
@@ -11094,7 +11198,19 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td>语言模型做压缩（enwik9 原始与计入参数的压缩率）</td>
-<td>Delétang et al. 2023, <em>Language Modeling Is Compression</em>（arXiv 2309.10668），表 1</td>
+<td>Delétang et al. 2023, <em>Language Modeling Is Compression</em>（arXiv 2309.10668），表 1；算术编码示意见 Figure 1</td>
+</tr>
+<tr>
+<td>算术编码的提出</td>
+<td>Rissanen 1976, <em>Generalized Kraft Inequality and Arithmetic Coding</em>（IBM Journal of Research and Development 20(3)）；Pasco 1976，斯坦福博士论文 <em>Source Coding Algorithms for Fast Data Compression</em>（卷期据 Wikipedia，未核对原刊）</td>
+</tr>
+<tr>
+<td>算术编码的实用算法</td>
+<td>Witten, Neal &amp; Cleary 1987, <em>Arithmetic Coding for Data Compression</em>（Communications of the ACM 30(6)，卷期未核对原刊）</td>
+</tr>
+<tr>
+<td>在线（prequential）编码</td>
+<td>Blier &amp; Ollivier 2018, <em>The Description Length of Deep Learning Models</em>（NeurIPS 2018，arXiv 1802.07044），第 3.4 节</td>
 </tr>
 <tr>
 <td>每字节位数（BPB）</td>
