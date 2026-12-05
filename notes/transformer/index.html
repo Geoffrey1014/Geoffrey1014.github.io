@@ -6824,7 +6824,52 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p><strong>实证</strong>：</p>
 <ul>
 <li><strong>Geva et al. 2021</strong>（<em>Transformer Feed-Forward Layers Are Key-Value Memories</em>）逐个检查神经元，发现响应模式<strong>人可读</strong>：浅层对应表层/句法模式，深层对应语义主题</li>
-<li><strong>ROME</strong>（Meng et al. 2022，<em>Locating and Editing Factual Associations in GPT</em>）用因果追踪发现，模型回忆一条事实时，起决定作用的是读到主语时<strong>中间几层的 FFN</strong>（论文 Figure 1 的例子是"Space Needle 在西雅图"）。对其中一层的 <code>W_down</code> 做<strong>秩 1 修改</strong>，就能改写单条事实：项目主页的演示是让 GPT-J 相信"埃菲尔铁塔在罗马"，模型随后就连贯地改口说罗马——<strong>这是因果证据，不是相关性</strong></li>
+<li><strong>ROME</strong>（Meng et al. 2022，<em>Locating and Editing Factual Associations in GPT</em>）用因果追踪发现，模型回忆一条事实时，起决定作用的是读到主语时<strong>中间几层的 FFN</strong>。对其中一层的 <code>W_down</code> 做<strong>秩 1 修改</strong>，就能改写单条事实：项目主页的演示是让 GPT-J 相信"埃菲尔铁塔在罗马"，模型随后就连贯地改口说罗马。怎么定位、怎么改，见下面。</li>
+</ul>
+<p><strong>ROME：先定位，再改写</strong></p>
+<p>例子沿用 <a href="#60-导读两个例子串起第-678-章">6.0</a>：「The Eiffel Tower is located in」→ Paris，改写目标是 Rome，也就是项目主页演示的那一条。数字和步骤来自论文 §2–3 和官方代码的超参数文件。</p>
+<p><strong>① 因果追踪：找出哪一格起决定作用</strong></p>
+<figure><img src="rome-causal-tracing.png" alt="ROME 因果追踪示意图。同一句话 The Eiffel Tower is located in 跑三遍：干净运行时 Paris 概率高；破坏运行给主语 Eiffel Tower 的词向量加噪声，Paris 概率掉；修复运行保持破坏，只把某层某词的状态换回干净值。热力图横轴是 6 个词，纵轴从底层到顶层，回升越多格子越亮。两个热点：主语最后一个词 Tower 处的中间层 FFN（早期点，回忆，黑框标出 ROME 改写的那一层），和最后一个词 in 处的顶层 attention（晚期点，搬运）。亮度是手设的示意值"><figcaption>ROME 因果追踪示意图。同一句话 The Eiffel Tower is located in 跑三遍：干净运行时 Paris 概率高；破坏运行给主语 Eiffel Tower 的词向量加噪声，Paris 概率掉；修复运行保持破坏，只把某层某词的状态换回干净值。热力图横轴是 6 个词，纵轴从底层到顶层，回升越多格子越亮。两个热点：主语最后一个词 Tower 处的中间层 FFN（早期点，回忆，黑框标出 ROME 改写的那一层），和最后一个词 in 处的顶层 attention（晚期点，搬运）。亮度是手设的示意值</figcaption></figure>
+<p>同一句话跑三遍：</p>
+<ol>
+<li><strong>干净运行</strong>：正常输入，模型给 Paris 很高的概率。</li>
+<li><strong>破坏运行</strong>：给主语 Eiffel Tower 的词向量加高斯噪声，噪声大小是词向量标准差的 3 倍。模型认不出这是哪座建筑，Paris 的概率掉下来。</li>
+<li><strong>修复运行</strong>：保持破坏，只把某一层、某个词位置的隐状态换回干净运行时的值，看 Paris 的概率回升多少。</li>
+</ol>
+<p>对每一格（层 × 词）都做一次第 3 步，就得到上面的热力图。论文在 1000 条事实上取平均，看到两个热点：</p>
+<ul>
+<li><strong>早期点</strong>：中间几层、主语最后一个词（Tower）处的 FFN。这个位置 FFN 的平均效应是 6.6%，attention 只有 1.6%。论文把它解释为"回忆"：模型在这里查出和主语有关的事实。</li>
+<li><strong>晚期点</strong>：最后几层、句末最后一个词（in）处的 attention，负责"搬运"，把查到的信息送到要输出答案的位置。论文说这个热点在意料之中，早期点才是新发现。</li>
+</ul>
+<p><strong>② 改写：三步把 Paris 换成 Rome</strong></p>
+<p>因果追踪只做一次，用来选层：GPT-2 XL 选第 18 层（代码里下标是 17），之后每一次编辑都只改这一层 FFN 的 <code>W_down</code>。按 <a href="#32-ffn-是一张-key-value-查找表">3.2</a>，<code>W_down</code> 是一张查表：激活函数之后的向量是<strong>键</strong> k，代表主语；$W_{down}k$ 是<strong>值</strong> v，就是写回残差流的事实。</p>
+<ol>
+<li><strong>求键 $k_*$</strong>：把 Eiffel Tower 接在若干段随机生成的短文本后面，分别喂给模型。在这一层读出 Tower 位置、乘 <code>W_down</code> 之前的激活向量，取平均。加不同前缀是为了让 $k_*$ 不依赖具体上下文。前缀的段数论文写 50，代码配置看起来是 20，两者没对上。</li>
+<li><strong>求值 $v_*$</strong>：模型权重全部冻结，只把这一层 FFN 在 Tower 位置的输出换成一个可学习的向量 z，对 z 做梯度下降（GPT-2 XL 配置是 20 步）。损失有两项：一项让模型对「The Eiffel Tower is located in」输出 Rome 的概率尽量高；另一项是 KL，让「The Eiffel Tower is a」的分布不变，塔还是一座塔。这一步只改激活，不改权重。</li>
+<li><strong>写进权重</strong>：用一个闭式公式一步算出改动，加到 <code>W_down</code> 上，不做梯度下降。</li>
+</ol>
+<p><strong>③ 第 3 步的公式：为什么是秩 1</strong></p>
+<p>成千上万条事实叠在同一个 <code>W_down</code> 里（<a href="#83-叠加superposition">8.3</a>），不是一行存一条，所以没法删掉一行重写。改动要同时满足两条：</p>
+<ul>
+<li><strong>(a) 这条事实要改对</strong>：输入 $k_*$ 时，输出要从原来的 $Wk_*$（Paris）变成 $v_*$（Rome）。两者的差记作 $r = v_* - Wk_*$。</li>
+<li><strong>(b) 其他事实尽量不动</strong>：输入别的主语的键时，输出基本不变。</li>
+</ul>
+<p>ROME 的改动是 $\Delta W = r\,u^\top$。它对任意输入 k 的作用是 $\Delta W k = r\,(u^\top k)$：$u^\top k$ 是点积，k 和 u 越像，输出里就加越多份 r。这个改动只认一个输入方向 u，只往一个输出方向 r 写，所以秩是 1。</p>
+<p>u 怎么选：</p>
+<ul>
+<li><strong>满足 (a)</strong>：要求 $u^\top k_* = 1$。这样 Eiffel Tower 正好加上一整份 r，输出变成 $Wk_* + r = v_*$。</li>
+<li><strong>满足 (b)</strong>：对常见的其他键，$u^\top k$ 要接近 0。键之间有很多共同成分，直接用 $k_*$ 的方向会碰到别的主语。所以先乘 $C^{-1}$：C 是键的协方差，事先用 10 万个 Wikipedia token 统计好，记录"一般主语的键朝哪些方向"。乘 $C^{-1}$ 把这些常见方向压小，只留下 Eiffel Tower 独有的成分，即 $u \propto C^{-1}k_*$（$\propto$ 读作"正比于"）。</li>
+</ul>
+<p>两条合起来，就是论文的公式：</p>
+<p>$$\hat W = W + \Lambda\,(C^{-1}k_*)^\top, \qquad \Lambda = \frac{v_* - Wk_*}{(C^{-1}k_*)^\top k_*}$$</p>
+<p>分母是一个数，作用是让 $u^\top k_*$ 正好等于 1。验算：$\hat W k_* = Wk_* + (v_* - Wk_*) = v_*$。</p>
+<p><strong>④ 它证明了什么，不能证明什么</strong></p>
+<p>改完之后，模型写到埃菲尔铁塔时都按罗马来写。论文的 CounterFact 评测同时看两件事：换一种问法还能不能答对（泛化），相邻的无关事实有没有被带偏（特异性）。改完的模型和 <a href="#84-幻觉是解压伪影">8.4</a> 里没存下事实、自信地答"罗马"的模型，输出是一样的，只不过这次是人为写进去的。</p>
+<p><strong>为什么叫因果证据</strong>：探针只能说明"从这一层读得出这条信息"，属于相关；它不能说明模型真的用了这里的信息。ROME 的两步都是干预：因果追踪改激活，编辑改权重。改了这里，行为就跟着变。</p>
+<p><strong>两条限制</strong>：</p>
+<ul>
+<li><strong>定位和编辑对不上</strong>：Hase et al. 2023 发现，因果追踪的定位结论不能告诉你改哪一层 MLP 效果最好；编辑效果主要取决于改的是哪一层。所以"事实就存在中间那几层"比证据说得强，更稳妥的说法是：在那里干预，足以改写这条事实。</li>
+<li><strong>改写传不到多跳推理</strong>：MQuAKE（Zhong et al. 2023）发现，现有的知识编辑方法能准确答出被改的事实本身，可是遇到需要由它推出答案的多跳问题，就大面积答错。换成这里的例子：改成罗马之后，"埃菲尔铁塔所在的城市属于哪个国家"应该答意大利，被编辑的模型往往答不对（这句是示意，不是论文里的题）。</li>
 </ul>
 <h3 id="82-容量2-bit--参数" class="anchored" data-num="8.2"><span class="clause">8.2</span><span class="htext">容量：2 bit / 参数</span><button class="cite" type="button" data-ref="8.2" aria-label="复制章节引用">§</button></h3>
 <p>Allen-Zhu &amp; Li 2024（<em>Physics of Language Models 3.3</em>）用合成事实三元组做受控实验，结论是每参数约 <strong>2 bit</strong> 的知识容量（前提是每条知识在训练中出现约 1000 次），量化到 int8 也不变，量化到 int4 降到约 <strong>0.7 bit/参数</strong>。</p>
@@ -10718,7 +10763,15 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td>知识定位与编辑</td>
-<td>Meng et al. 2022, <em>Locating and Editing Factual Associations in GPT</em>（ROME，NeurIPS 2022，arXiv 2202.05262；埃菲尔铁塔 → 罗马的演示见项目主页 rome.baulab.info）</td>
+<td>Meng et al. 2022, <em>Locating and Editing Factual Associations in GPT</em>（ROME，NeurIPS 2022，arXiv 2202.05262；埃菲尔铁塔 → 罗马的演示见项目主页 rome.baulab.info；因果追踪见 §2，秩 1 公式见 §3.1 式 2；层号和样本数据见官方代码 hparams/ROME/gpt2-xl.json）</td>
+</tr>
+<tr>
+<td>定位能不能指导编辑</td>
+<td>Hase, Bansal, Kim, Ghandeharioun 2023, <em>Does Localization Inform Editing? Surprising Differences in Causality-Based Localization vs. Knowledge Editing in Language Models</em>（NeurIPS 2023 Spotlight，arXiv 2301.04213；只核对了摘要）</td>
+</tr>
+<tr>
+<td>知识编辑与多跳问题</td>
+<td>Zhong et al. 2023, <em>MQuAKE: Assessing Knowledge Editing in Language Models via Multi-Hop Questions</em>（EMNLP 2023，arXiv 2305.14795；只核对了摘要）</td>
 </tr>
 <tr>
 <td>叠加</td>
