@@ -6561,7 +6561,7 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <li>后训练和强化学习：用可验证的奖励教模型解题（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）；</li>
 <li>工具和外部验证器：代码有测试，数学有 Lean（<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> ④）。</li>
 </ul>
-<p><strong>证据</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ② 里 OpenAI 公布的曲线，2023–2025 年 base 模型的困惑度几乎没降，o1、o3 这些推理模型的能力却大涨。OpenAI 的文章自己也说，思维链推理不降低困惑度。</p>
+<p><strong>证据</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ② 里 OpenAI 公布的曲线，2023–2025 年 base 模型的困惑度几乎没降，o1、o3 这些推理模型的能力却大涨。OpenAI 的文章自己也说，思维链推理不降低困惑度。Anthropic 的 Kaplan 给出了更直接的对照：o3 的 loss（0.902）和 GPT-4o（约 0.904）几乎一样，能力分却高了 22 分；GPT-4.5 的 loss 比 o3 低，能力分反而低 12 分（<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ⑤）。</p>
 <p><strong>2026 年的例子</strong>：OpenAI 和 Anthropic 陆续公布了一批数学、理论物理和密码学上的新结果。对本节来说，值得看的是它们<strong>怎么做出来的</strong>。下表按可信度从高到低排（2026-12-04 核对）：</p>
 <table>
 <thead>
@@ -6759,7 +6759,7 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 </tr>
 <tr>
 <td>后训练</td>
-<td>强化学习带来的推理能力提升，不体现在 base 模型的困惑度上（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）</td>
+<td>强化学习带来的推理能力提升，不体现在 base 模型的困惑度上（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>；具体数字见表下 Anthropic 的对照）</td>
 </tr>
 <tr>
 <td>能不能用上长上下文</td>
@@ -6771,6 +6771,50 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 </tr>
 </tbody>
 </table>
+<p><strong>Anthropic 的对照数据</strong>：2026-12-04，Anthropic 首席科学官 Jared Kaplan 回应 Pachocki，公布了 Anthropic 的预训练 loss 曲线，并把 loss 和能力分放在一起比。能力分用的是 AECI，即 Anthropic 内部版的 Epoch Capabilities Index（ECI）：把许多 benchmark 合成一个分数，预训练和强化学习带来的进步都算在内。</p>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">预训练 loss（在各家自己的代码库上测）</th>
+<th style="text-align: right;">AECI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPT-4o</td>
+<td style="text-align: right;">约 0.904</td>
+<td style="text-align: right;">127</td>
+</tr>
+<tr>
+<td>o1</td>
+<td style="text-align: right;">约 0.904（OpenAI 图上和 GPT-4o 画成同一个点）</td>
+<td style="text-align: right;">142.5</td>
+</tr>
+<tr>
+<td>o3</td>
+<td style="text-align: right;">0.902</td>
+<td style="text-align: right;">149</td>
+</tr>
+<tr>
+<td>GPT-4.5</td>
+<td style="text-align: right;">约 0.876</td>
+<td style="text-align: right;">137</td>
+</tr>
+<tr>
+<td>Claude 3.5 / 3.6 / 3.7 Sonnet</td>
+<td style="text-align: right;">几乎相同</td>
+<td style="text-align: right;">130 / 133 / 140</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>loss 不动，能力涨</strong>：GPT-4o → o1 → o3，loss 几乎没变，能力分涨了 22 分。大规模强化学习的到来，在 loss 上看不见。三代 Sonnet 也一样。</li>
+<li><strong>loss 更低，能力反而低</strong>：GPT-4.5 的 loss 比 o3 低，能力分却低 12 分。Kaplan 指出，如果按 loss 设上限，会先拦住 GPT-4.5，而不是能力更强的 o3。</li>
+<li><strong>反过来也不同步</strong>：METR 估计 OpenAI 的 loss 从 2026 年初起降得快了"大约 4 到 10 倍"，ECI 却没有相应加速。</li>
+<li><strong>怎么读这张表</strong>：两家的 loss 在各自的代码库上测，数值不能互相比较；AECI 里 Claude 用最佳内部设置、OpenAI 用公开设置，跨家也不完全对等。上面每组对比都是同一家之内的。</li>
+</ul>
+<p>Kaplan 还有一句概括：在没见过的数据上 loss 低，说明模型至少有这么强；loss 高却不一定说明模型弱，换个学习率收尾方式、训练目标或数据格式，都能让 loss 变差而最终模型不变。所以 <strong>loss 给的是能力的下限，不是上限</strong>。</p>
 <blockquote>
 <p><strong>困惑度是一把好尺子，但只量一件事：模型对数据压缩得多好。</strong> 同一把尺子、同一份数据、同一种架构下，它和能力的关系很紧；跨分词器、跨数据、跨架构，或者把推理时算力和后训练算进来，就要换别的尺子补上。</p>
 </blockquote>
@@ -11179,6 +11223,10 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <tr>
 <td>困惑度作为行业共用标尺、OpenAI 历代 base 模型 log-perplexity</td>
 <td>Pachocki 2026, <em>Perplexity and Intelligence</em>（OpenAI，2026-11-22，openai.com/index/perplexity-and-intelligence；图表数值读自页面，2026-11-29 读取）</td>
+</tr>
+<tr>
+<td>预训练 loss 与能力分（AECI）的对照</td>
+<td>Kaplan 2026, <em>Measuring model capabilities for pacing the frontier</em>（Anthropic，2026-12-04，anthropic.com/research/measuring-capabilities-pacing-frontier）</td>
 </tr>
 <tr>
 <td>压缩能力与 benchmark 线性相关</td>
