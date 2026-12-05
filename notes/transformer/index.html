@@ -7358,6 +7358,81 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 </tr>
 </tbody>
 </table>
+<p><strong>补充：能不能直接往模型里加知识</strong></p>
+<p>上表多是绕开"没存下"的办法。更直接的想法是把缺的知识补进去。这要分两种知识看：</p>
+<ul>
+<li><strong>常识</strong>：比如"杯子推一下会动"。人人都知道，所以很少有人写明。</li>
+<li><strong>长尾事实</strong>：比如某人的生日，语料里只出现一两次。A 类主要是这一种。</li>
+</ul>
+<p>两者的结局不同（证据都在 2026-12-05 核对过 arXiv 摘要；GPT-4 的数字核对了原文表 2）。</p>
+<p><em>常识：做了几十年，最后靠规模解决</em></p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>做法</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>人工写常识库</td>
+<td>Cyc 从 1984 年开始手写"世界如何运作"的概念和规则。ATOMIC（Sap et al.，AAAI 2019）收了 87.7 万条 if-then 推理知识，比如"X 夸了 Y，Y 多半会回夸"</td>
+<td>要专门写，是因为 reporting bias（报道偏差）：越显然的事越没人写。PIQA（Bisk et al.，AAAI 2020）测物理常识，人类 95%，当时的大预训练模型 77%</td>
+</tr>
+<tr>
+<td>把知识图谱接进模型</td>
+<td>ERNIE（Zhang et al.，ACL 2019）和 KnowBERT（Peters et al.，EMNLP 2019）用 attention 把知识图谱里的实体向量融进 BERT</td>
+<td>知识类任务有提升。同年 LAMA（Petroni et al.，EMNLP 2019）发现，不接图谱的 BERT 本身就存了不少关系知识</td>
+</tr>
+<tr>
+<td>反过来，用模型写常识库</td>
+<td>COMET（Bosselut et al.，ACL 2019）在 ATOMIC 和 ConceptNet 上训练 Transformer，生成新条目。Symbolic Knowledge Distillation（West et al. 2021）让 GPT-3 写常识库，再用它训练小模型</td>
+<td>COMET 的 top-1 精确率：ATOMIC 77.5%，ConceptNet 91.7%。COMET-ATOMIC 2020（Hwang et al.）：在 ATOMIC 2020 上训练的 BART 模型，人工评测比 few-shot 的 GPT-3 高约 12 个点，参数少 430 多倍。West et al.：机器写的图谱在数量、质量、多样性三项上首次全面超过人写的；学生模型小 100 倍，常识能力却超过老师</td>
+</tr>
+<tr>
+<td>扩大规模</td>
+<td>直接预训练</td>
+<td>HellaSwag（Zellers et al.，ACL 2019）发布时，人类 &gt;95%，最好的模型 &lt;48%。到 GPT-4 技术报告，HellaSwag 是 95.3%（10-shot），WinoGrande 是 87.5%</td>
+</tr>
+</tbody>
+</table>
+<p>笔者的判断：常识虽然很少被明说，但会在海量文本里反复被间接体现，规模够了模型就自己学会了。专门往模型里灌知识图谱的路线，此后基本淡出。</p>
+<p><em>长尾事实：往参数里补，至今很难</em></p>
+<table>
+<thead>
+<tr>
+<th>做法</th>
+<th>证据</th>
+<th>问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直接改权重</td>
+<td>MEMIT（Meng et al. 2022，ROME 的批量版）在 GPT-J（6B）和 GPT-NeoX（20B）上一次写入几千条</td>
+<td><a href="#81-为什么是-ffn">8.1</a> 讲过：改完能复述，多跳问题仍然答不出（MQuAKE）</td>
+</tr>
+<tr>
+<td>继续微调</td>
+<td>Ovadia et al. 2023：不论是训练时见过的知识还是全新的知识，RAG 都稳定胜过无监督微调。模型很难靠微调学会新事实；给同一个事实多种说法，能缓解这个问题</td>
+<td>上表的 Gekhman：硬灌模型原本不知道的事实，幻觉倾向会上升</td>
+</tr>
+<tr>
+<td>合成数据改写</td>
+<td>Allen-Zhu &amp; Li（<em>Physics of LMs 3.1</em>）用合成传记做受控实验：预训练时如果不对同一事实做足够改写（换说法、打乱句序、翻译），模型能背下来却提取不出来，准确率 0%，之后怎么做指令微调都没用。EntiGraph（Yang et al. 2024）指出，学一个事实要见几百到几千种表述，于是从小语料里抽实体、合成大语料，再继续预训练</td>
+<td>要合成大量数据，适合垂直领域</td>
+</tr>
+<tr>
+<td>独立记忆模块</td>
+<td>见下面 ⑤ (b)</td>
+<td>同 ⑤ (b)</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>学一个事实要见几百到几千种表述，长尾事实却只出现一两次，所以先天学不进去。这和 ③ 的下限针对的是同一类事实。往参数里补，代价高，还可能加重幻觉，所以 A 类的主流解法是检索加弃权，而不是往里塞更多知识。</p>
+</blockquote>
 <p><strong>⑤ 在架构上做文章：能不能让"知不知道"变成一个读得出的信号</strong></p>
 <p>问题的根源在 8.4：事实和计算挤在同一批 FFN 参数里，"这次查表没查到"在模型内部没有一个明确的信号，于是模型照样流畅地往下写。顺着这个思路有三类尝试。</p>
 <p><strong>(a) 模型里其实已经有"认不认识"的信号</strong></p>
@@ -11166,6 +11241,46 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <tr>
 <td>知识容量</td>
 <td>Allen-Zhu &amp; Li 2024, <em>Physics of Language Models 3.3: Knowledge Capacity Scaling Laws</em></td>
+</tr>
+<tr>
+<td>人工常识库</td>
+<td>Cyc（1984 年起于 MCC，后由 Cycorp 开发；起始时间据 Wikipedia）；Sap et al. 2018, <em>ATOMIC: An Atlas of Machine Commonsense for If-Then Reasoning</em>（arXiv 1811.00146，AAAI 2019）</td>
+</tr>
+<tr>
+<td>物理常识与报道偏差</td>
+<td>Bisk et al. 2019, <em>PIQA: Reasoning about Physical Commonsense in Natural Language</em>（arXiv 1911.11641，AAAI 2020）</td>
+</tr>
+<tr>
+<td>知识图谱接入预训练模型</td>
+<td>Zhang et al. 2019, <em>ERNIE: Enhanced Language Representation with Informative Entities</em>（arXiv 1905.07129，ACL 2019）；Peters et al. 2019, <em>Knowledge Enhanced Contextual Word Representations</em>（KnowBERT，arXiv 1909.04164，EMNLP 2019）</td>
+</tr>
+<tr>
+<td>语言模型即知识库</td>
+<td>Petroni et al. 2019, <em>Language Models as Knowledge Bases?</em>（LAMA，arXiv 1909.01066，EMNLP 2019）</td>
+</tr>
+<tr>
+<td>生成式常识模型</td>
+<td>Bosselut et al. 2019, <em>COMET: Commonsense Transformers for Automatic Knowledge Graph Construction</em>（arXiv 1906.05317，ACL 2019）；Hwang et al. 2020, <em>COMET-ATOMIC 2020: On Symbolic and Neural Commonsense Knowledge Graphs</em>（arXiv 2010.05953）；West et al. 2021, <em>Symbolic Knowledge Distillation: from General Language Models to Commonsense Models</em>（arXiv 2110.07178）</td>
+</tr>
+<tr>
+<td>常识推理基准</td>
+<td>Zellers et al. 2019, <em>HellaSwag: Can a Machine Really Finish Your Sentence?</em>（arXiv 1905.07830，ACL 2019）；GPT-4 的分数见 <em>GPT-4 Technical Report</em> 表 2</td>
+</tr>
+<tr>
+<td>批量知识编辑</td>
+<td>Meng et al. 2022, <em>Mass-Editing Memory in a Transformer</em>（MEMIT，arXiv 2210.07229）</td>
+</tr>
+<tr>
+<td>微调 vs RAG 注入知识</td>
+<td>Ovadia et al. 2023, <em>Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs</em>（arXiv 2312.05934）</td>
+</tr>
+<tr>
+<td>知识的存储与提取</td>
+<td>Allen-Zhu &amp; Li 2023, <em>Physics of Language Models: Part 3.1, Knowledge Storage and Extraction</em>（arXiv 2309.14316）</td>
+</tr>
+<tr>
+<td>合成数据继续预训练</td>
+<td>Yang et al. 2024, <em>Synthetic continued pretraining</em>（EntiGraph，arXiv 2409.07431）</td>
 </tr>
 <tr>
 <td>Pre-LN vs Post-LN</td>
