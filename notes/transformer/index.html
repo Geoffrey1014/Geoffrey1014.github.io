@@ -6883,7 +6883,8 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <p>$$\text{可容纳的近似正交方向数} \sim e^{d\varepsilon^2}$$</p>
 <p>d = 4608 时这个数天文级。代价是任意两方向间有一点串扰。</p>
 <p><strong>为什么串扰不致命</strong>：特征是<strong>稀疏</strong>的，任意时刻只有极少数概念激活。"埃菲尔铁塔"和"食蚁兽"共享维度不要紧，因为几乎不同时出现。</p>
-<p><strong>可观察后果</strong>：神经元是<strong>多义的</strong>（polysemantic）——单个神经元会同时对"学术引用""韩语文本""DNA 序列"响应。不是模型糊涂，是它在同一批维度上叠放了多个特征。</p>
+<p><strong>可观察后果</strong>：从输入端（什么让它亮）看，神经元常常是<strong>多义的</strong>（polysemantic）——单个神经元会同时对"学术引用""韩语文本""DNA 序列"响应。不是模型糊涂，是它在同一批维度上叠放了多个特征。</p>
+<p>但从输出端（它往残差流写什么）看，情况干净得多：Shone &amp; Dunlap 2026 用 Jacobian lens 读神经元的写入方向，同时写两个无关概念的只有约 1% 或更少（Anthropic 对齐博客，未经同行评审，见 <a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a>）。两者可以同时成立：很多看似无关的上下文，可能都要写同一个概念。叠加说的是残差流里的方向比维数多，并不要求每个神经元写的东西都杂。现状汇总见 <a href="#137-现在该怎么说">13.7</a>。</p>
 <p>形式化见 Elhage et al. 2022（Anthropic，<em>Toy Models of Superposition</em>）。<strong>稀疏自编码器（SAE）是为拆包设计的工具</strong>：投影到几万维甚至更高维的稀疏空间，试图把叠在一起的特征分离成单义的。但 2025–2026 年的研究发现，SAE 拆出的特征随训练种子变化很大，可解释性只比原神经元好一点，其中最稳定的那部分往往就是原来的神经元。详见第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章。</p>
 <h3 id="84-幻觉是解压伪影" class="anchored" data-num="8.4"><span class="clause">8.4</span><span class="htext">幻觉是解压伪影</span><button class="cite" type="button" data-ref="8.4" aria-label="复制章节引用">§</button></h3>
 <pre><code>训练语料（几十 TB）
@@ -6901,6 +6902,70 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <li><strong>模型能"合理地编"</strong> — 它存的从来不是原文，而是统计规律</li>
 </ul>
 <p><a href="#60-导读两个例子串起第-678-章">6.0</a> 的例子就是这种情况：「埃菲尔铁塔位于」后面，没存下事实的模型知道该接一个城市，却自信地给"罗马"0.60。这个答案符合统计规律，只是事实不对。</p>
+<p><strong>其他视角：压缩只解释了"为什么不知道"</strong></p>
+<p>压缩视角回答的是事实为什么没存下。幻觉还有两种情况它解释不了：不知道的时候为什么还要说，以及明明知道、甚至原文就在上下文里，为什么还会说错。</p>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>视角</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>为什么不知道</td>
+<td>压缩</td>
+<td>本节：容量有限，罕见事实存得糊</td>
+</tr>
+<tr>
+<td>为什么不知道</td>
+<td>统计下限</td>
+<td>Kalai &amp; Vempala 2024：只要模型是校准的，在生日这类没有规律的事实上就必然幻觉，比例接近训练数据里只出现过一次的事实所占的比例；训练数据完全没有错误也一样。8.6 ③ 里 Kalai et al. 2025 的"至少约 20%"是同一个思路</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>评分在奖励猜</td>
+<td>答错不扣分，作答永远比弃权划算（<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> ③）</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>后训练破坏校准</td>
+<td>Kadavath et al. 2022：大模型在格式合适的选择题和判断题上相当校准，还能学会预测"我知不知道"。GPT-4 技术报告 Figure 8：预训练模型在 MMLU 上高度校准，后训练之后明显变差。模型内部知道自己没把握，说出口时这个信息丢了</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>微调在教它编</td>
+<td>拿模型原本不知道的事实做监督微调，等于示范"不知道也要答"（8.6 ④ 的 Gekhman et al. 2024）</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>谄媚</td>
+<td>Sharma et al. 2023：五个主流助手都有谄媚；人和偏好模型有"不可忽略"的比例更偏爱写得有说服力的谄媚回答，而不是正确回答。用户给了错误前提，模型就顺着往下编</td>
+</tr>
+<tr>
+<td>知道为什么还说错</td>
+<td>解码的随机性</td>
+<td>Lee et al. 2022：top-p 采样每一步引入的随机性会伤害开放式生成的事实性，他们提出随生成推进逐步降低随机性的 factual-nucleus 采样</td>
+</tr>
+<tr>
+<td>知道为什么还说错</td>
+<td>滚雪球</td>
+<td>Zhang et al. 2023：开头答错后，模型会为了自圆其说继续编；把这些说法拆开单独问，ChatGPT 和 GPT-4 分别能认出其中 67% 和 87% 是错的</td>
+</tr>
+<tr>
+<td>知道为什么还说错</td>
+<td>"眼熟"回路误触发</td>
+<td>名字看着眼熟，"答不了"的回路就被关掉，对应的事实其实没存下（8.6 ①）</td>
+</tr>
+<tr>
+<td>原文在上下文里还说错</td>
+<td>忠实性幻觉</td>
+<td>Huang L. et al. 2023 的综述把幻觉分成<strong>事实性</strong>（和世界知识不符）和<strong>忠实性</strong>（和用户给的上下文、指令不符）两类。后一类和压缩无关：答案就在上下文里，模型却没照着说，比如上下文和参数里的记忆冲突，或者长上下文中间的内容被忽略</td>
+</tr>
+</tbody>
+</table>
+<p>前两行对应 8.6 的 A 类（没存下）；"眼熟"误触发是 B 类（提取出错），滚雪球属于 C 类（推理过程出错）。</p>
 <p>推理时计算能不能补救、现在都有哪些办法，见 <a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a>。</p>
 <blockquote>
 <p><strong>被迫的有损压缩，就是泛化的来源。</strong> 如果容量无限，模型只会背下全部语料，什么也学不会。正是"存不下"逼着它提炼可复用的结构——那些结构，我们管它叫理解。</p>
@@ -7022,7 +7087,7 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 </tr>
 </tbody>
 </table>
-<p><strong>RAG 有效的原因就在这一行</strong>——把有损的参数化记忆换成无损的上下文检索。<a href="#84-幻觉是解压伪影">8.4</a> 的幻觉是 FFN 侧的解压伪影，attention 侧不会有（原文就在上下文里）。</p>
+<p><strong>RAG 有效的原因就在这一行</strong>——把有损的参数化记忆换成无损的上下文检索。<a href="#84-幻觉是解压伪影">8.4</a> 的解压伪影是 FFN 侧的问题，attention 侧不会有这一种（原文就在上下文里）。但原文在上下文里，模型也可能不照着说，这是另一类幻觉，叫忠实性幻觉（见 8.4 末尾的表）。</p>
 <p><strong>激活函数：故意的不可逆</strong></p>
 <p>最反直觉的一个——<strong>激活函数的价值恰恰在于它删信息</strong>。</p>
 <p>$y = Wx$ 若 $W$ 满秩，可完全反解出 $x$，信息量不变。所以 $W_2(W_1x) = (W_2W_1)x$，46 层线性 = 1 层线性（见 <a href="#33-非线性的两种类型">3.3</a>）：<strong>堆多少层都不增加表达能力</strong>，因为每层只是在重排同一份信息。</p>
@@ -10924,6 +10989,34 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <tr>
 <td>幻觉的统计成因</td>
 <td>Kalai, Nachum, Vempala &amp; Zhang 2025, <em>Why Language Models Hallucinate</em>（OpenAI，arXiv 2509.04664）</td>
+</tr>
+<tr>
+<td>校准模型必然幻觉</td>
+<td>Kalai &amp; Vempala 2024, <em>Calibrated Language Models Must Hallucinate</em>（STOC 2024，arXiv 2311.14648）</td>
+</tr>
+<tr>
+<td>模型知道自己知不知道</td>
+<td>Kadavath et al. 2022, <em>Language Models (Mostly) Know What They Know</em>（Anthropic，arXiv 2207.05221）</td>
+</tr>
+<tr>
+<td>后训练破坏校准</td>
+<td>OpenAI 2023, <em>GPT-4 Technical Report</em>（arXiv 2303.08774，§5 Figure 8）</td>
+</tr>
+<tr>
+<td>谄媚</td>
+<td>Sharma et al. 2023, <em>Towards Understanding Sycophancy in Language Models</em>（Anthropic，arXiv 2310.13548）</td>
+</tr>
+<tr>
+<td>采样与事实性</td>
+<td>Lee et al. 2022, <em>Factuality Enhanced Language Models for Open-Ended Text Generation</em>（NeurIPS 2022，arXiv 2206.04624）</td>
+</tr>
+<tr>
+<td>幻觉滚雪球</td>
+<td>Zhang et al. 2023, <em>How Language Model Hallucinations Can Snowball</em>（arXiv 2305.13534）</td>
+</tr>
+<tr>
+<td>幻觉分类（事实性 / 忠实性）</td>
+<td>Huang L. et al. 2023, <em>A Survey on Hallucination in Large Language Models</em>（ACM TOIS，arXiv 2311.05232）</td>
 </tr>
 <tr>
 <td>推理模型的幻觉率</td>
