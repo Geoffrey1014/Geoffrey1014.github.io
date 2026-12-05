@@ -7501,10 +7501,19 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <p><strong>⑥ 现状：知道得多，不等于少胡说</strong></p>
 <p>Artificial Analysis 2025-11 的 AA-Omniscience（arXiv 2511.13029，6000 题、六个领域）把"答错"和"弃权"分开计分：</p>
 <p>$$\text{幻觉率} = \frac{\text{答错}}{\text{部分正确} + \text{答错} + \text{弃权}}$$</p>
-<p>分母是"所有没完全答对的题"，所以幻觉率衡量的是<strong>不会的时候有多爱编</strong>。首版结果：</p>
+<p>分母是"所有没完全答对的题"，所以幻觉率衡量的是<strong>不会的时候有多爱编</strong>。</p>
+<p>论文的主指标是一个综合分，叫 Omniscience Index（论文 §2.4.1）：</p>
+<p>$$\text{OI} = 100 \cdot \frac{\text{答对} - \text{答错}}{\text{总题数}}$$</p>
 <ul>
-<li>准确率最高的 Grok 4 和 GPT-5（high）都是 39%，幻觉率却分别是 64% 和 81%；</li>
-<li>综合指数（答对 − 答错）最高的是 Claude 4.1 Opus，也只有 4.8，是三个高于 0 的模型之一。</li>
+<li><strong>计分规则</strong>：答对 +1，答错 −1，弃权和部分正确记 0，范围 −100 到 100。</li>
+<li><strong>怎么读</strong>：0 分表示答对和答错一样多；负分表示答错的比答对的多，瞎编的损失超过了答对的收益。全部弃权得 0 分，全部答错得 −100。</li>
+<li><strong>和 ③ 的关系</strong>：这正是 ③ 里 $t = 0.5$ 的计分（答错扣 $\frac{t}{1-t} = 1$ 分），只有把握 $p \ge 0.5$ 时作答才划算。</li>
+</ul>
+<p>首版结果：</p>
+<ul>
+<li>准确率最高的 Grok 4 和 GPT-5（high）都是 39%，但幻觉率分别是 64% 和 81%，综合分被大幅拉低；</li>
+<li>综合分最高的是 Claude 4.1 Opus，4.8 分。它的准确率是 36%，比前两个低，但幻觉率是最低的一批。按公式推算，它每 100 题答对 36 题、答错约 31 题，对的只比错的多不到 5 题；</li>
+<li>只有三个模型的综合分高于 0。也就是说，在这套难题上，大多数前沿模型答错的比答对的还多。</li>
 </ul>
 <p>排行榜会更新，引用时要带日期。2026 年的系统卡开始单独报告这类"答对减答错"的分数，例如 Claude Opus 5.5 System Card（2026-09）在 AA-Omniscience 公开题上报的净分是 0.58。这是厂商自己报告的数字。</p>
 <blockquote>
@@ -11220,7 +11229,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td>知识可靠性基准</td>
-<td>Jackson et al. 2025, <em>AA-Omniscience: Evaluating Cross-Domain Knowledge Reliability in Large Language Models</em>（Artificial Analysis，arXiv 2511.13029）</td>
+<td>Jackson et al. 2025, <em>AA-Omniscience: Evaluating Cross-Domain Knowledge Reliability in Large Language Models</em>（Artificial Analysis，arXiv 2511.13029；综合分公式见 §2.4.1，Claude 4.1 Opus 的准确率 36% 见 §3.1）</td>
 </tr>
 <tr>
 <td>知道 / 不知道实体的方向</td>
@@ -11857,15 +11866,59 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li>✅ <strong>SFT / RLHF / DPO / GRPO 的训练流水线</strong>（2026-10-20 补入）→ <a href="#108-训练流水线每一步吃什么产出什么">10.8</a></li>
 <li>✅ <strong>LoRA / QLoRA 微调</strong> → <a href="#109-lora只训练一个低秩的增量">10.9</a></li>
 <li>✅ <strong>评测统计</strong>：置信区间、多次采样方差、配对比较 → 第 <a href="#12-评测统计一个分数有多可信">12</a> 章；所需的方差与中心极限定理补在 <a href="#113-概率论">11.3</a></li>
-<li>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章；2026-12-01 又补入 SAE 变体与特征吸收、Jacobian lens（13.4）、从输出端读神经元（13.5）、SAE 之外的路线与审计（13.6）</li>
+<li>
+<p>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章；2026-12-01 又补入 SAE 变体与特征吸收、Jacobian lens（13.4）、从输出端读神经元（13.5）、SAE 之外的路线与审计（13.6）</p>
+</li>
+<li>
+<p>✅ <strong>知识定位与编辑、幻觉的成因与治理</strong>（2026-12 补入）：ROME 的因果追踪与秩 1 改写 → <a href="#81-为什么是-ffn">8.1</a>；幻觉的其他视角 → <a href="#84-幻觉是解压伪影">8.4</a>；推理时计算、弃权、往模型里加知识 → <a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a></p>
+</li>
 </ul>
-<p><strong>还没聊到</strong>：</p>
+<p><strong>还没聊到</strong>（2026-12-05 重排。每条先写笔记里已经有什么，再写缺什么；列出的论文只核对过 arXiv 摘要或文中引到的那一处，正式写进正文前要读原文）：</p>
+<p><em>一、紧扣现有主线</em></p>
 <ul>
-<li><strong>Gemma 2 的 logit soft-capping</strong>（attention 和最终 logits 各有一个）</li>
-<li><strong>KV cache 量化</strong>：DeepSeek-V2 部署时把 KV cache 压到平均 6 bit（<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到），和权重量化的难点有什么不同</li>
-<li><strong>长上下文训练数据</strong>：<a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>、<a href="#210-rope-之外alibi-与-nope">2.10</a> 的共同结论是位置编码只解决"别出分布"，真正决定有效长度的数据配方还没展开</li>
-<li><strong>多模态</strong>：图像 patch 怎么变成"软 token"，以及 VLM 的两条路线</li>
-<li><strong>训练并行策略</strong>：DP / TP / PP / ZeRO 各自切的是什么</li>
+<li><strong>Scaling law 的算力分配与"过训练"</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 只用了 Chinchilla 的 $L(N, D)$ 公式讲下限，没讲给定算力怎么分给参数和数据，也没讲现在为什么普遍不按"算力最优"训练。</li>
+<li>Llama 3 报告：405B 旗舰约是算力最优的大小，小模型则"训练得远比算力最优久"，同样推理开销下效果更好。</li>
+<li>Gemma 2 报告：2B 和 9B 用蒸馏训练，token 数是 Chinchilla 预测的算力最优量的 50 倍以上。</li>
+<li>Sardana et al.（ICML 2024，<em>Beyond Chinchilla-Optimal</em>）把推理开销算进去：预期推理量大（约 10 亿次请求）就该训更小、更久的模型；token/参数比推到 10000，质量仍在提升。</li>
+<li><strong>知识蒸馏</strong>：<a href="#62-y-是什么">6.2</a> 和 <a href="#72-交叉熵用错概率去编码">7.2</a> 已经算过蒸馏时 CE 和 KL 的关系。缺的是：Gemma 2 的 2B / 9B 用蒸馏<strong>代替</strong> next-token 预测（报告原话），以及为什么软分布能"模拟超出现有数据量的训练"；on-policy 蒸馏；R1 式用老师生成的推理链做 SFT（<a href="#108-训练流水线每一步吃什么产出什么">10.8</a> 只提了一句）。</li>
+<li><strong>采样与解码</strong>：从 logits 到 token 这一步还没单独讲。temperature、top-k、top-p、min-p（Nguyen et al.，ICLR 2025）各自怎么改分布的尾巴（top-p 和事实性的关系见 <a href="#84-幻觉是解压伪影">8.4</a> 的表）。结构化输出：Willard &amp; Louf 2023（Outlines）把生成写成有限状态机的状态转移，每一步屏蔽不合法的 token，保证输出符合正则或上下文无关文法，正好接 <a href="#15-输入输出词表能不能不同">1.5</a> 的 logit mask。</li>
+</ul>
+<p><em>二、架构变体</em></p>
+<ul>
+<li><strong>线性注意力、SSM 与稀疏注意力</strong>：<a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a>、<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 走的是"压 KV"这条路，另一条路是改掉 $O(t^2)$ 本身。代表工作：Mamba（Gu &amp; Dao 2023）、Gated DeltaNet（Yang et al.，ICLR 2025）、Kimi Linear 的 KDA（<a href="#39-循环-transformer反过来少参数多计算">3.9</a> 提到过）与全注意力的混合，以及 DeepSeek 的原生稀疏注意力 NSA（Yuan et al. 2025）。</li>
+<li><strong>多 token 预测（MTP）</strong>：接 <a href="#61-公式与直觉">6.1</a> 和 <a href="#95-投机解码">9.5</a>。Gloeckle et al. 2024（Meta）在共享主干上加 n 个独立输出头：13B 模型在 HumanEval 上多解 12% 的题，MBPP 多 17%；4-token 预测的模型推理最多快 3 倍。DeepSeek-V3 把 MTP 模块拿来做投机解码，第二个 token 的接受率在 85%–90%。</li>
+<li><strong>训练稳定性与超参迁移</strong>：</li>
+<li>Gemma 2 的 <strong>logit soft-capping</strong>，attention 和最终 logits 各有一个（原有条目）。</li>
+<li>QK-Norm（ViT-22B，Dehghani et al. 2023 用过）和 QK-Clip（<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到一句）。</li>
+<li>μP（Yang et al.，<em>Tensor Programs V</em>，NeurIPS 2021）：在小模型上调好的超参能直接搬到大模型，例如从 40M 参数的模型迁移，超过了 6.7B GPT-3 的公开结果，调参成本只占预训练的 7%。</li>
+<li>Muon：<a href="#57-训练显存账">5.7</a> 只提了名字。Liu et al. 2025（Moonshot，<em>Muon is Scalable</em>）报告在算力最优训练下约是 AdamW 的 2 倍算力效率。</li>
+</ul>
+<p><em>三、系统工程</em></p>
+<ul>
+<li><strong>低精度训练</strong>：<a href="#99-量化gptqawqsmoothquant">9.9</a> 只讲推理量化。训练侧要讲：Micikevicius et al.（ICLR 2018，<em>Mixed Precision Training</em>）为什么要保留 FP32 主权重、为什么 FP16 要 loss scaling，BF16 又为什么一般用不着；DeepSeek-V3 的 FP8 训练按块缩放，激活按 1×128、权重按 128×128 分组，用来压异常值。</li>
+<li><strong>KV cache 量化</strong>（原有条目）：DeepSeek-V2 部署时把 KV cache 压到平均 6 bit（<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到），和权重量化的难点有什么不同。</li>
+<li><strong>服务端调度</strong>：第 9 章停在单请求和算子层（<a href="#96-激活显存与-chunked-prefill">9.6</a>、9.7）。高并发服务还有三样：PagedAttention（Kwon et al.，SOSP 2023；<a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a> 的表里只出现了名字）解决 KV 显存碎片；SGLang 的 RadixAttention（Zheng et al. 2023）复用多轮对话和 agent 的共享前缀；DistServe（Zhong et al.，OSDI 2024）把 prefill 和 decode 放到不同 GPU 上，正是 <a href="#94-带宽瓶颈与算术强度">9.4</a> "prefill 受算力限制、decode 受带宽限制"推出来的。</li>
+<li><strong>训练并行策略</strong>（原有条目）：DP / TP / PP / ZeRO 各自切的是什么。长上下文和大 MoE 还要加上 CP（按序列切，如 Ring Attention，Liu et al. 2023）和 EP（按专家切）。</li>
+<li><strong>长上下文训练数据</strong>（原有条目）：<a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>、<a href="#210-rope-之外alibi-与-nope">2.10</a> 的共同结论是位置编码只解决"别出分布"，真正决定有效长度的数据配方还没展开。</li>
+</ul>
+<p><em>四、推理时扩展与底座边界</em></p>
+<ul>
+<li><strong>推理时计算的统一对比</strong>：<a href="#39-循环-transformer反过来少参数多计算">3.9</a> 的循环 Transformer 是隐式地多算几步，<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a> 的 RLVR 是显式的长思维链，<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> 讲了推理时计算对幻觉的作用。还差把 Best-of-N、过程奖励模型引导的搜索放进同一个坐标系比算力效率。Snell et al. 2024 的结论是：哪种方式划算取决于题目难度，按难度分配推理算力才是最优的。</li>
+<li><strong>分词器的副作用</strong>：<a href="#12-词表256128-的含义">1.2</a> 讲了词表大小的权衡，没讲 BPE 本身的副作用：数字切分、前导空格、未训练的 token。Land &amp; Bartolo（EMNLP 2024，<em>Fishing for Magikarp</em>）发现词表里有些 token 训练时几乎没出现过（SolidGoldMagikarp 是最有名的例子），这种 token 在多个模型里普遍存在，还给出了自动检测方法。绕开分词器的路线：Byte Latent Transformer（Pagnoni et al. 2024）按下一个字节的熵把字节切成动态长度的 patch，在 8B 参数的规模上追平了基于分词器的模型。</li>
+<li><strong>多模态</strong>（原有条目）：图像 patch 怎么变成"软 token"，以及 VLM 的两条路线。</li>
+</ul>
+<p><em>五、知识的动态更新：模型编辑与持续学习</em></p>
+<p>整份笔记里的权重基本是训练完就不动的。这一组问的是：写进去的知识，能不能定点改？能不能只加新的、不冲掉旧的？可以考虑合成一章，一头接第 8 章，一头接 <a href="#109-lora只训练一个低秩的增量">10.9</a>。</p>
+<ul>
+<li><strong>模型编辑：从单条到批量</strong>：<a href="#81-为什么是-ffn">8.1</a> 已讲 ROME 怎么改一条事实，以及两个局限（Hase et al. 的"定位不等于最佳编辑层"、MQuAKE 的多跳失败）；<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> 提到 MEMIT 能一次写入几千条。还缺的：</li>
+<li><strong>连续编辑会崩</strong>：Gupta et al.（ACL 2024 Findings）对 ROME、MEMIT 一条接一条地编辑，模型先是逐渐遗忘之前的编辑和下游能力，然后突然崩溃。</li>
+<li><strong>零空间投影</strong>：AlphaEdit（Fang et al. 2024）把更新量投影到"要保留的知识"的零空间里再加到权重上，并证明这样问到保留的知识时输出不变；在多数"先定位再编辑"的方法上平均提升 36.7%。</li>
+<li><strong>涟漪效应</strong>：RippleEdits（Cohen et al.，TACL 2024）指出，改一条事实会牵连别的事实（改了父亲是谁，兄弟姐妹也要跟着变）。现有方法改不一致，简单的上下文编辑基线反而得分最高。</li>
+<li><strong>待核实的猜想</strong>：连续编辑崩溃能不能用 <a href="#83-叠加superposition">8.3</a> 的叠加解释（许多事实共用同一片方向，改一条会牵动别的）？目前没找到直接证据。</li>
+<li><strong>持续学习与灾难性遗忘</strong>：</li>
+<li><strong>回放</strong>：Ibrahim et al. 2024 发现，学习率重新预热、重新衰减，再加上回放旧数据，继续预训练就能追平"把新旧数据合在一起从头重训"，算力却少得多。英语到英语的弱分布迁移用了 5% 回放，英语到德语用了 25%。</li>
+<li><strong>低秩隔离</strong>：<a href="#109-lora只训练一个低秩的增量">10.9</a> 已有 <em>LoRA Learns Less and Forgets Less</em>。</li>
+<li><strong>在权重和上下文之间加一层记忆</strong>：现在的 Transformer 只有每次对话都清零的 KV cache 和训练完就不动的权重。TTT（Sun et al. 2024）把隐藏状态本身做成一个小模型，测试时也用自监督做更新；Titans（Behrouz et al. 2024）加了一个测试时学习记忆的神经长期记忆模块；Nested Learning（Behrouz et al.，NeurIPS 2025）提出 Continuum Memory System，并组合成持续学习模块 Hope。</li>
 </ul>
   </div>
 </main>
