@@ -7144,6 +7144,91 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <p><strong>容量有限 → 被迫有损压缩 → 只能存规律不能存原文 → 这既是泛化的来源，也是幻觉的来源。</strong></p>
 </blockquote>
 <p><strong>一个统一的判据</strong>：这套架构里几乎每个设计，都可以问同一个问题——<strong>它在信道上增加信息、删除信息、还是重排信息？</strong> 而"什么时候该删"往往比"怎么加"更能解释设计动机。归一化删噪声维度、激活删分支、softmax 删绝对尺度、GQA 删 KV 的冗余副本——<strong>Transformer 的精妙很大程度上在于它删得准。</strong></p>
+<p><strong>和 BBOC 对照：管道修顺，比设计精巧更重要</strong></p>
+<p>Dario Amodei 约 2017 年在 OpenAI 写过一份内部备忘录 <em>The Big Blob of Compute Hypothesis</em>（BBOC，2026-10 公开了前 10 页）。它说，想让模型学会一种能力，真正起作用的只有七个"旋钮"：算力、参数、经验数量、经验分布、归一化与条件数、对称性与形状、训练目标。精巧的算法设计基本帮不上忙。本节的各个部件，大多能对上其中三个旋钮：</p>
+<table>
+<thead>
+<tr>
+<th>本节的说法</th>
+<th>BBOC 的旋钮</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>归一化"保持信道可用"；残差是加法，反传的传动比恰好 1</td>
+<td>⑤ 归一化与条件数：把数值归一到 1 附近，或写成"相对 1 的差"，原文点名的例子就是 ResNet</td>
+</tr>
+<tr>
+<td>信道宽度恒定；深层的新写入被淹没，"没带宽"</td>
+<td>⑥ 对称性与形状：别让信息卡在很窄的层里</td>
+</tr>
+<tr>
+<td>所有部件都服务于"把语料编码得更短"</td>
+<td>⑦ 训练目标：模型学到的，是训练长期激励的东西</td>
+</tr>
+</tbody>
+</table>
+<p><strong>架构家族的差别是真的</strong>。备忘录写作时间和 Transformer 论文差不多，原文没有评价 Transformer。后来的测量是：</p>
+<ul>
+<li><strong>Ho et al. 2024</strong>：Transformer 这一项大约相当于 7.2 倍算力（95% 区间 3.3–45.7 倍），约占 2014–2023 年语言模型算法进步的五分之一。</li>
+<li><strong>Kaplan et al. 2020</strong>：LSTM 的逐词 loss 在上下文不到 100 个词后就不再下降，Transformer 能持续利用更长的上下文。</li>
+</ul>
+<p>按 BBOC 的框架，Transformer 赢在预设的结构更少：没有循环那条窄瓶颈（⑥），更容易并行、算力流得更顺，再加上残差和归一化（⑤）。它更接近"一团算力"。在语言上它目前是主流；在视觉上，Smith et al. 2023 发现算力相近时卷积网络（NFNet）能追平 ViT，所以"Transformer 比 CNN 强"并不普遍成立。</p>
+<p><strong>架构内部的细节，影响小得多</strong>。以激活函数为例：</p>
+<table>
+<thead>
+<tr>
+<th>激活</th>
+<th>Shazeer 2020（训完）</th>
+<th>Narang et al. 2021（训完）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ReLU（基线）</td>
+<td>1.677</td>
+<td>1.838</td>
+</tr>
+<tr>
+<td>GELU</td>
+<td>1.679</td>
+<td>1.838</td>
+</tr>
+<tr>
+<td>Swish</td>
+<td>1.683</td>
+<td>1.847</td>
+</tr>
+<tr>
+<td>GEGLU</td>
+<td>1.633</td>
+<td>1.792</td>
+</tr>
+<tr>
+<td>SwiGLU</td>
+<td>1.636</td>
+<td>1.789</td>
+</tr>
+<tr>
+<td>Sigmoid</td>
+<td>—</td>
+<td>1.867</td>
+</tr>
+<tr>
+<td>ELU / SeLU</td>
+<td>—</td>
+<td>1.932 / 1.948</td>
+</tr>
+</tbody>
+</table>
+<p>数值是 T5 设置下的 log-perplexity，越低越好；两篇都对齐了参数量和计算量（门控版把 $d_{ff}$ 缩到 2/3）。两篇的实现不同，数值只能各自纵向比。</p>
+<ul>
+<li><strong>非门控的几种之间几乎没差别</strong>：ReLU、GELU、Swish 只差 ±0.01。硬截断还是软衰减，删信息的方式不同，loss 几乎一样。</li>
+<li><strong>门控有稳定的收益</strong>：GLU 系列低 0.04–0.05，对应上面"门控相乘在创造新信息"那一行。Narang 测了几十种 Transformer 改动，多数换一套实现就不再有效，SwiGLU 和 GeGLU 是少数仍有效的。Shazeer 自己说不解释为什么有效。</li>
+<li><strong>选错会伤</strong>：ELU、SeLU 高约 0.1。</li>
+<li><strong>没有残差时差别大得多</strong>：Krizhevsky et al. 2012 的 4 层卷积网络里，ReLU 达到 CIFAR-10 上 25% 训练误差的速度是 tanh 的 6 倍。</li>
+</ul>
+<p>怎么理解：激活函数怎么删信息，在没有残差的网络里决定了梯度能不能流过去，所以影响很大。到了 Transformer，"保证信息流动"这件事由残差流和归一化接管了，连会饱和的 Sigmoid 放进 FFN 也只差 0.03。所以上面"删得准"那句要加个限定：在残差流的保护下，"怎么删"的影响，小于"流不流得通"和"有没有门控"。这正是 BBOC ⑤ 的意思。</p>
 <h3 id="86-幻觉怎么治推理时计算能做到哪一步" class="anchored" data-num="8.6"><span class="clause">8.6</span><span class="htext">幻觉怎么治：推理时计算能做到哪一步</span><button class="cite" type="button" data-ref="8.6" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：推理时计算（先想再答、反思、自我纠错）主要减少推理过程中的错误，几乎变不出没存下的事实。2025–2026 年幻觉明显下降，主要靠两件事：让模型学会说"不知道"，以及让它去外部查。</strong></p>
 <p><strong>① 三种错误，推理时计算的作用不一样</strong></p>
@@ -11389,6 +11474,34 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <tr>
 <td>Chinchilla scaling law 与不可约项 $E$</td>
 <td>Hoffmann et al. 2022, <em>Training Compute-Optimal Large Language Models</em>（arXiv 2203.15556）</td>
+</tr>
+<tr>
+<td>BBOC 七个旋钮</td>
+<td>Amodei 约 2017, <em>The Big Blob of Compute Hypothesis</em>（OpenAI 内部备忘录；2026-10-06 由 Kevin Roose 在 Substack 公开前 10 页）</td>
+</tr>
+<tr>
+<td>算法进步与 Transformer 的贡献</td>
+<td>Ho et al. 2024, <em>Algorithmic progress in language models</em>（arXiv 2403.05812，§3.3）</td>
+</tr>
+<tr>
+<td>LSTM 与 Transformer 的上下文利用</td>
+<td>Kaplan et al. 2020, <em>Scaling Laws for Neural Language Models</em>（arXiv 2001.08361，§3.2.1 图 7）</td>
+</tr>
+<tr>
+<td>卷积网络在规模上追平 ViT</td>
+<td>Smith, Brock, Berrada, De 2023, <em>ConvNets Match Vision Transformers at Scale</em>（arXiv 2310.16764）</td>
+</tr>
+<tr>
+<td>GLU 激活变体</td>
+<td>Shazeer 2020, <em>GLU Variants Improve Transformer</em>（arXiv 2002.05202，表 1）</td>
+</tr>
+<tr>
+<td>Transformer 改动能否迁移</td>
+<td>Narang et al. 2021, <em>Do Transformer Modifications Transfer Across Implementations and Applications?</em>（EMNLP 2021，arXiv 2102.11972，表 1）</td>
+</tr>
+<tr>
+<td>ReLU 与 tanh 的训练速度</td>
+<td>Krizhevsky, Sutskever, Hinton 2012, <em>ImageNet Classification with Deep Convolutional Neural Networks</em>（NeurIPS 2012，图 1）</td>
 </tr>
 <tr>
 <td>语言模型做压缩（enwik9 原始与计入参数的压缩率）</td>
