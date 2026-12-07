@@ -9899,11 +9899,20 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li>13.6 是 SAE 之外的几条路线：找方向、让模型自己翻译激活、从训练入手、直接拆权重，以及审计上的现实检验；</li>
 <li>13.7 汇总。</li>
 </ul>
+<p>读的时候可以抓一条线：过去从<strong>输入端</strong>（什么让它亮）看，神经元显得多义、难读，于是转向 SAE（13.1–13.2）；2025–2026 年的新证据说，问题有一部分出在看的方向上，从<strong>输出端</strong>（它写什么）看，神经元比原先以为的干净得多（13.3–13.5）。</p>
 <p>下图把这些方法放在模型上，标出各自在哪里下手：</p>
 <figure><img src="interp-methods-map.png" alt="可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U 输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）"><figcaption>可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U 输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）</figcaption></figure>
 <p class="warn">⚠️ 13.4–13.6 引用的 2025–2026 年论文和博客，2026-12-01 核对过论文页面（arXiv 摘要或 HTML、Transformer Circuits、Anthropic 博客、LessWrong），确认论文存在、作者和主要数字。但部分细节来自对长页面的摘要式读取，没有逐字读全文；没核对到的地方会单独标出。这批材料最初来自一份 AI 生成的调研，核对时发现其中有编造的数字和说错的细节，正文已全部按原文更正。</p>
 <h3 id="131-怎么解读一个神经元" class="anchored" data-num="13.1"><span class="clause">13.1</span><span class="htext">怎么"解读"一个神经元</span><button class="cite" type="button" data-ref="13.1" aria-label="复制章节引用">§</button></h3>
-<p>按 3.2 的公式，第 i 个神经元的行为完全由两个固定向量决定：$k_i$ 决定<strong>什么时候亮</strong>，$v_i$ 决定<strong>亮了写什么</strong>。解读也就从这两头入手：</p>
+<p>按 3.2 的公式，第 i 个神经元的行为完全由两个固定向量决定：$k_i$ 决定<strong>什么时候亮</strong>，$v_i$ 决定<strong>亮了写什么</strong>。解读也就从这两头入手。</p>
+<p><strong>前提：为什么解读 FFN 中间层的神经元，而不是残差流的某一维</strong></p>
+<p>FFN 中间层有逐元素的激活函数，act 对每个坐标单独起作用，坐标轴本身因此有意义，这叫<strong>特权基</strong>（privileged basis，Elhage et al. 2022 的用语）。</p>
+<ul>
+<li><strong>残差流没有特权基</strong>：残差流上只有加法和线性投影。把坐标系整体旋转一下，再把前后的权重矩阵跟着转，计算结果完全不变，所以哪个坐标轴都不特殊，信息可以存在任意方向上，单看某一维通常读不出东西。</li>
+<li><strong>激活函数打破了旋转对称</strong>：act 是逐坐标"切"的，比如 ReLU 把每个负坐标单独砍成 0。坐标系一转，被砍掉的就是另一批东西，结果也就变了。所以模型被迫把特征对齐到这些坐标轴上，单个神经元才值得一个一个去读。</li>
+<li><strong>限定</strong>：严格说，RMSNorm 的逐坐标增益 $\gamma$ 也是逐坐标起作用的，所以残差流只能说"大致"没有特权基。</li>
+</ul>
+<p><strong>四种方法</strong></p>
 <table>
 <thead>
 <tr>
@@ -9922,7 +9931,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td><strong>看输出端：投影到词表</strong></td>
-<td>把 $v_i$ 乘上 unembedding 矩阵，看它把哪些词的 logit 推高</td>
+<td>把 $v_i$ 乘上输出词表矩阵，看它把哪些词的 logit 推高</td>
 <td>$v_i$ 写进去的内容最终偏向哪些词</td>
 <td>Geva et al. 2022</td>
 </tr>
@@ -9941,12 +9950,72 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tbody>
 </table>
 <p>前两种只是<strong>相关</strong>证据，第四种才是<strong>因果</strong>证据。</p>
-<p><strong>"投影到词表"的公式</strong>：设 unembedding 矩阵为 $W_U$（形状 词表大小 × $d$，每一行是一个词的输出向量），则</p>
-<p>$$\text{score}_i = W_U\, v_i, \qquad \text{score}_{i,t} = \langle u_t,\ v_i \rangle$$</p>
-<p>第 t 个分量是 $v_i$ 和词 t 的输出向量 $u_t$ 的内积。这个神经元一亮，就往残差流加上 $\text{act}\cdot v_i$，最后一层的 logit 就跟着加上 $\text{act}\cdot \text{score}_i$，所以分数最高的那些词就是它"想说"的词。</p>
-<p>这个算法藏着一个假设：$v_i$ 写进残差流之后，<strong>后面的层不再加工它</strong>，原样送到输出。对最后几层大致成立，对靠前的层不成立，因为中间还隔着几十层 attention 和 MLP。<a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 讲怎么修正这个假设，<a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a> 用修正后的办法重新读神经元，结论变化很大。</p>
-<p><strong>为什么只盯 FFN 中间层，不去解读残差流的某一维</strong>：FFN 中间层有逐元素激活，act 对每个坐标单独起作用，坐标轴本身因此有意义，这叫<strong>特权基</strong>（privileged basis，Elhage et al. 2022 的用语）。残差流上只有加法和线性投影，信息可以存在任意方向上，单看某个坐标轴通常读不出东西。</p>
-<p><strong>最强激活样本的局限</strong>：它只看激活最强的那一端。一个神经元可能在最强端很干净，在中等强度时却对很多无关输入都有响应。Bills et al. 2023 用 GPT-4 去解释 GPT-2 XL 的约 30 万个神经元，打分达到 0.8 的只有一千多个。这是"单个神经元经常多义"最常被引用的证据之一。注意这条证据<strong>全部来自输入端</strong>。</p>
+<p><strong>真实的例子</strong>（2026-12-07 核对原文表格）</p>
+<ul>
+<li><strong>同一个神经元，两端对得上</strong>：Geva et al. 2021 在一个 16 层、WikiText-103 上训练的语言模型里，看第 15 层第 881 号神经元。</li>
+<li>输出端：它的 $v_i$ 投影到词表，排第一的词是 part。</li>
+<li>输入端：让它激活最强的 50 个片段里，92% 的下一个词正是 part，例如片段 "Comet served only briefly with the fleet, owing in large"，后面接的就是 part。</li>
+<li>合起来读：它在"in large ___"这类上下文里亮起来，然后推高 part。</li>
+<li><strong>只看输出端</strong>：Geva et al. 2022 把 GPT-2 第 11 层第 2601 号神经元的 $v_i$ 投影到词表，分数最高的词是 drinks、coffee、tea、soda、burgers、bar、sushi，人工标注为"食物和饮料"。</li>
+<li><strong>因果干预</strong>：同一篇论文在 GPT-2 里人工挑出 10 个推高"safe""thank"这类正面词的神经元，把它们的激活值直接设成 3。在 RealToxicityPrompts 最难的子集上，生成内容的毒性降了 47%，好过 Self-Debiasing 的 37% 和屏蔽脏词表的 20%，代价是困惑度上升得更多。这说明投影到词表读出来的意思，确实会影响输出。</li>
+</ul>
+<p><strong>"投影到词表"的公式</strong></p>
+<p>沿用 <a href="#14-tied-embedding">1.4</a> 的记号：输出时 $\text{logits} = h\,E^\top$，$E$ 的第 t 行就是词 t 的输出向量，记作 $u_t$。Gemma 2 是 tied embedding，输出词表矩阵就是 $E$；<a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 起它写作 $W_U$，是同一个矩阵。把 $h$ 换成神经元写的 $v_i$：</p>
+<p>$$\text{score}_i = v_i\,E^\top, \qquad \text{score}_{i,t} = v_i \cdot u_t$$</p>
+<p>第 t 个分量是 $v_i$ 和词 t 的输出向量的点积。为什么这样算就能读出神经元"想说"什么，分三步看：</p>
+<ol>
+<li><strong>神经元写什么</strong>：FFN 的输出是 $\sum_j \text{act}_j\, v_j$，第 i 个神经元往残差流 $h$ 里加的是 $\text{act}_i \cdot v_i$。$\text{act}_i$ 是激活函数输出的那个数，表示这次亮了多少，随输入变；$v_i$ 是 <code>W_down</code> 的第 i 行（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的表），固定不变。</li>
+<li><strong>最后的分数怎么算</strong>：每个词的 logit 是残差流和这个词输出向量的点积，$\text{logit}_t = h \cdot u_t$。</li>
+<li><strong>接起来</strong>：点积是线性的，所以</li>
+</ol>
+<p>$$(h + \text{act}_i\, v_i) \cdot u_t = \underbrace{h \cdot u_t}_{\text{原来的分}} + \text{act}_i \cdot \underbrace{v_i \cdot u_t}_{\text{score}_{i,t}}$$</p>
+<p>$\text{score}_i$ 只由权重决定，和输入无关，读一个神经元只需要算一次。正得越多的词，这个神经元一亮就推得越高；负的词被压低。$\text{act}$ 只决定这次推多大力气，不改变推向哪些词。所以分数最高的那些词，就是它"想说"的词。</p>
+<p><strong>小例子</strong>（数字是编的，取 $d = 3$、词表只有 3 个词）：设 $v_i = [1, 0, 2]$，这次 $\text{act}_i = 0.5$，残差流原来是 $h = [1, 1, 0]$。</p>
+<table>
+<thead>
+<tr>
+<th>词</th>
+<th>输出向量 $u_t$</th>
+<th style="text-align: right;">$\text{score}_{i,t} = v_i \cdot u_t$</th>
+<th style="text-align: right;">原 logit</th>
+<th style="text-align: right;">加上神经元后</th>
+<th style="text-align: right;">变化 = act × score</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>巴黎</td>
+<td>[2, 1, 1]</td>
+<td style="text-align: right;">2 + 0 + 2 = <strong>4</strong></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">+2</td>
+</tr>
+<tr>
+<td>罗马</td>
+<td>[1, 0, 1]</td>
+<td style="text-align: right;">1 + 0 + 2 = <strong>3</strong></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2.5</td>
+<td style="text-align: right;">+1.5</td>
+</tr>
+<tr>
+<td>苹果</td>
+<td>[0, 3, −1]</td>
+<td style="text-align: right;">0 + 0 − 2 = <strong>−2</strong></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">−1</td>
+</tr>
+</tbody>
+</table>
+<p>这个神经元"想说"巴黎，其次是罗马，同时压低苹果。act 只是把这一列变化整体乘了 0.5。</p>
+<p>严格说，Gemma 2 在乘 $E^\top$ 之前还有一个最终的 RMSNorm，会整体缩放 $h$，所以 logit 的变化不完全等于 act × score。但它主要是整体缩放，不太影响哪些词被推得最高。</p>
+<p><strong>前两种方法各自的盲区</strong></p>
+<ul>
+<li><strong>输出端：假设后面的层不再加工</strong>。投影到词表默认 $v_i$ 写进残差流之后原样送到输出。对最后几层大致成立，对靠前的层不成立，因为中间还隔着几十层 attention 和 MLP。上面的例子里也能看到：第 15 层的神经元两端对得上，Geva et al. 2021 在 1–10 层几乎找不到这种对应，从第 11 层起才多起来。<a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 讲怎么修正这个假设，<a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a> 用修正后的办法重新读神经元，结论变化很大。</li>
+<li><strong>输入端：只看最强的那一端</strong>。一个神经元可能在最强端很干净，在中等强度时却对很多无关输入都有响应。Bills et al. 2023 用 GPT-4 去解释 GPT-2 XL 的约 30 万个神经元，打分达到 0.8 的只有一千多个。这是"单个神经元经常多义"最常被引用的证据之一。注意这条证据<strong>全部来自输入端</strong>。</li>
+</ul>
 <h3 id="132-sae-与-transcoder另训一张更宽的表" class="anchored" data-num="13.2"><span class="clause">13.2</span><span class="htext">SAE 与 transcoder：另训一张更宽的表</span><button class="cite" type="button" data-ref="13.2" aria-label="复制章节引用">§</button></h3>
 <p>8.3 的叠加论证给了一条思路：既然特征数远多于神经元数，就<strong>另训练一个更宽、更稀疏的模型</strong>，把叠在一起的特征拆开。</p>
 <p><strong>稀疏自编码器（SAE）</strong>：拿某一层的激活 $x$，编码到一个比原来宽几十倍的稀疏向量 $f$，再解码回来：</p>
@@ -10993,7 +11062,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td>FFN 是 key-value memory</td>
-<td>Geva et al. 2021, <em>Transformer Feed-Forward Layers Are Key-Value Memories</em></td>
+<td>Geva et al. 2021, <em>Transformer Feed-Forward Layers Are Key-Value Memories</em>（arXiv 2012.14913，EMNLP 2021；13.1 第 15 层 881 号神经元的例子见表 2，1–10 层几乎对不上见 §4）</td>
 </tr>
 <tr>
 <td>知识定位与编辑</td>
@@ -11013,7 +11082,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 <tr>
 <td>FFN value 投影到词表</td>
-<td>Geva et al. 2022, <em>Transformer Feed-Forward Layers Build Predictions by Promoting Concepts in the Vocabulary Space</em>（arXiv 2203.14680，EMNLP 2022）</td>
+<td>Geva et al. 2022, <em>Transformer Feed-Forward Layers Build Predictions by Promoting Concepts in the Vocabulary Space</em>（arXiv 2203.14680，EMNLP 2022；13.1 的"食物和饮料"神经元见表 1，降毒性实验见 §6.1 和表 5）</td>
 </tr>
 <tr>
 <td>自动解释神经元</td>
