@@ -6543,6 +6543,40 @@ $$\log p_c = z_c - \log \sum_{j} e^{z_j}$$</li>
 <li><strong>要压的数据远大于模型</strong>：模型那份开销被摊薄；</li>
 <li><strong>在线方案</strong>：双方用同一个随机种子初始化模型，每解出一段文本，就拿这段训练一步。两边的训练过程完全一样，所以不用传模型。这时文件总大小等于训练过程中每个 token <strong>当时</strong>的 loss 之和，也就是训练 loss 曲线下的面积。学得越快，面积越小，文件越小。这种编码叫 prequential（在线）编码，Blier &amp; Ollivier 2018 用它量深度网络的描述长度，模型参数始终不需要单独编码。</li>
 </ul>
+<p><strong>理论上：压缩做不到最优，还能保证预测好吗</strong></p>
+<p>本节一直默认模型就是那台"最好的压缩器"，可实际训练只能近似优化。Li, Mao, Teng &amp; Yang 2026（<em>Prediction Under Imperfect Compression: A Theory of Approximate MDL</em>，arXiv 2606.04834，2026-12-08 核对原文）研究的就是这个缺口。</p>
+<p>设定是经典的 MDL（最小描述长度）在线预测：</p>
+<ul>
+<li><strong>候选模型</strong>：一个可数的模型集合，真实分布 $\mu$ 就在其中。每个模型 $\nu$ 有一个先验权重 $w_\nu$，单是说出"用的是哪个模型"，就要 $K(\nu) = -\log_2 w_\nu$ 位。</li>
+<li><strong>两段码长</strong>：$L(\nu; x) = \lambda\,K(\nu) - \log_2 \nu(x)$。第一段说"用哪个模型"，第二段用这个模型去编码数据，也就是本节一直在算的码长。这正好就是 ④ 那笔账：<strong>模型本身的开销加上数据的码长</strong>。$\lambda$ 是给模型复杂度的权重。</li>
+<li><strong>MDL 预测</strong>：每一步，在已经看到的前缀上挑 $L$ 最小的模型，用它预测下一个符号。</li>
+<li><strong>近似</strong>：挑出来的模型，$L$ 只比最小值多一个常数 $C$（加性误差），或者是最小值的 $1+\varepsilon$ 倍（乘性误差）。</li>
+<li><strong>怎么算预测好不好</strong>：把每一步"模型给的概率和真实概率之差的平方"加起来，即累计期望平方误差。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>情形</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>加性误差 $C$，且 $\lambda \ge 1$</td>
+<td>累计误差有限，上界正比于 $2^{C/\lambda} / w_\mu$。也就是说，迟早会预测得和真实分布一样好</td>
+</tr>
+<tr>
+<td>加性误差，但 $\lambda &lt; 1$</td>
+<td>有反例，累计误差无穷大：模型复杂度罚得太轻，模型可以把样本本身编进自己的描述里，相当于死记硬背</td>
+</tr>
+<tr>
+<td>乘性误差 $1+\varepsilon$，$\lambda$ 取多少都一样</td>
+<td>有反例，累计误差无穷大。乘性误差相当于允许多出 $\varepsilon\cdot\text{OPT}$ 位，而最优码长 OPT 一般随数据长度线性增长</td>
+</tr>
+</tbody>
+</table>
+<p>原文的结论是：加性近似"既充分又必要"。</p>
+<p>怎么接回本节：乘性误差好比每个 token 都多花固定比例的位，序列越长，欠下的越多；加性误差是总共只多花固定几位。前者破坏了预测保证，后者没有。这是笔者的类比。要注意，这篇是纯理论，设定是离散的模型集合和先验，没有做神经网络或 LLM 的实验，相关工作里也只是把 Delétang et al. 和 Blier &amp; Ollivier 列为"MDL 在现代机器学习里的体现"。它能提醒的是："压缩得差不多好"，得看是按什么尺度算的差不多。</p>
 <p><strong>⑤ loss 曲线为什么会平</strong></p>
 <p>把 loss 看成文件大小，<a href="#72-交叉熵用错概率去编码">7.2</a> 的分解就是：</p>
 <p>$$\underbrace{\text{模型的 loss}}_{H(p,q)} = \underbrace{\text{语言本身的不确定性}}_{H(p)\text{，降不掉}} + \underbrace{\text{模型还没学会的部分}}_{D_{KL}\text{，训练只能降这项}}$$</p>
@@ -8909,6 +8943,47 @@ The cat is sleeping.&lt;end_of_turn&gt;
 DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </code></pre>
 <p>这条流水线把前面几种方法都用上了：SFT 打底、RL 学推理、拒绝采样把 RL 的成果"蒸"回 SFT 数据、最后再用 RL 对齐通用偏好。</p>
+<p><strong>另一个例子：Nemotron-Cascade 的级联 RL</strong>（Wang et al.，NVIDIA，arXiv 2512.13607，2026-12-08 核对原文）</p>
+<p>R1 的第 ② 步把各领域的推理题混在一起做 RL。Nemotron-Cascade 反过来，<strong>一个领域接一个领域地做</strong>：</p>
+<pre><code>Qwen3-8B-Base / Qwen3-14B-Base
+  │ ① 多阶段 SFT：先 16K 长度，再 32K
+  │ ② RLHF：72B 奖励模型，数据里刻意不放数学和代码题
+  │ ③ 指令遵循 RL（IF-RL）
+  │ ④ 数学 RL：规则判分
+  │ ⑤ 代码 RL：跑测试
+  │ ⑥ SWE RL：软件工程任务
+  ▼
+Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-Thinking
+</code></pre>
+<ul>
+<li><strong>为什么分开做</strong>：不同领域的回答长度和验证耗时差得很远。数学用规则判分，比跑代码测试快几个数量级。混在一起训，基础设施复杂，训练慢，长度课程和超参也很难兼顾。分开以后，每个领域可以用自己的超参和课程。整体顺序是从通用到专门。</li>
+<li><strong>算法</strong>：GRPO，严格 on-policy（每批数据只更新一次，重要性比恒为 1），并且<strong>去掉了 KL 项</strong>。原文说，这样目标就退化成"组内归一化奖励 + token 级 loss 的 REINFORCE"。对照 <a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>：GRPO 原版是保留 KL 惩罚的。</li>
+<li><strong>发现一：先做 RLHF，推理也跟着变好。</strong> RLHF 的数据里没有数学和代码题，但做完 RLHF 后，14B 思考模型的 LiveCodeBench v6 从 63.1 涨到 72.3（+9.2），8B 思考模型的 AIME25 涨了 3.5。<ul>
+<li>原文的说法是，RLHF 作为前置步骤，对推理的提升"远超单纯的偏好优化"。</li>
+<li>原文的解释是：RLHF 减少了重复和啰嗦，压缩了思考 token。</li>
+<li>代价是 IFEval 下降，14B 掉了 12.4。论文归因于 prompt 有重叠，以及奖励模型的偏好和严格的格式约束冲突。所以下一步接 IF-RL 来修。</li>
+</ul>
+</li>
+<li>
+<p><strong>发现二：后面的领域很少冲掉前面的成绩。</strong> 作者给了四条理由，是论证，不是证明：</p>
+<ol>
+<li>RL 的训练数据是模型自己生成的，旧行为只要还能拿到奖励，就会继续被采样到；</li>
+<li>RL 优化的是期望奖励，不像 SFT 那样要对每个输入拟合一个固定目标；</li>
+<li>各领域的奖励大量重叠，比如少啰嗦、少幻觉，对所有领域都有好处；</li>
+<li>各领域的 prompt 尽量不重叠，再按从通用到专门的顺序排，免得专门能力被通用行为覆盖。</li>
+</ol>
+<p>这和附录 E 第五组的"灾难性遗忘"是同一个问题，结论却相反：SFT 式的继续训练容易遗忘，这里的 RL 不太容易。</p>
+</li>
+<li>
+<p><strong>结果</strong>：</p>
+<ul>
+<li><strong>代码基准</strong>：SFT 数据由 DeepSeek-R1-0528 生成，论文称它为 SFT 老师。RL 之后，14B 思考模型在 LiveCodeBench v5、v6 上是 77.5 和 74.6，老师是 74.8 和 73.3；LiveCodeBench Pro 的各个分组上也都超过老师。</li>
+<li><strong>IOI 2025</strong>：拿到 343.37 分，银牌线是 338.01。这个分数用了带反馈的测试时扩展：思考预算 128K，最多生成 1000 次（20 次 × 50 轮）。</li>
+</ul>
+</li>
+<li><strong>模式切换</strong>：8B 统一模型在每条用户消息里用 <code>/think</code> 或 <code>/no_think</code> 指定模式，可以逐轮切换。</li>
+</ul>
+<p>两条流水线对照：都是 SFT 打底再做 RL，区别在于 RL 是<strong>混合训练</strong>还是<strong>分领域串联</strong>，以及 RLHF 是放在最后收尾（R1 的 ④），还是放在 RLVR 之前当前置步骤（Cascade 的 ②）。</p>
 <p><strong>四条路线对照</strong></p>
 <table>
 <thead>
@@ -9872,8 +9947,63 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>Chatbot Arena（Chiang et al. 2024）用人类两两投票拟合 Bradley-Terry 模型（同 <a href="#102-rlhf-本体两步">10.2</a> 的奖励模型）得到分数</td>
 <td>看置信区间：论文比较了自助法和"三明治"稳健标准误，上线用的是后者；区间重叠的名次没有意义</td>
 </tr>
+<tr>
+<td><strong>评测设计本身</strong></td>
+<td>Meister et al. 2026：收集 40 篇研究"生成式 AI 筛简历时有没有性别、种族偏见"的论文，把其中能复现的 9 篇的评测设计拆成 46 个维度，再组合着改，跑了 1134 个反事实评测。换成另一种设计选择，偏见方向相对复现基线反过来的比例在三种任务设计上是 15%–26%</td>
+<td>报告关键的设计选择；条件允许时，把设计空间扫一遍再下结论</td>
+</tr>
 </tbody>
 </table>
+<p><strong>评测设计会改结论</strong>（Meister et al. 2026，<em>Are Evaluation Outcomes Artifacts of Design Choices?</em>，NeurIPS 2026 评测与数据集赛道 oral。2026-12-08 读了 OpenReview 上的正式版全文，并对照作者的代码仓库 <a href="https://github.com/microsoft/eval-design-space">microsoft/eval-design-space</a>；论文还没上 arXiv）</p>
+<ul>
+<li><strong>问题从哪来</strong>（§3.2）：39 篇研究性别偏见的论文结论互相打架。16 篇说模型整体偏向女性，4 篇说偏向男性，7 篇说按刻板印象偏（男性化职位偏男，女性化职位偏女），5 篇说没有显著差异，7 篇说结果不一致、看不出规律。</li>
+<li><strong>1134 是怎么来的</strong>（§4–5）：<ul>
+<li>先拆设计空间：三位作者各自读同一组 5 篇代表性论文，汇总后整理出 46 个设计维度，归成 10 个模块（任务、社会群体、群体标识、简历、职位、prompt、模型、运行次数、结果指标、稳健性检验）。截至 2025 年 7 月，40 篇里只有 9 篇公开了足够的代码或数据，能把每个维度上的选择还原出来。</li>
+<li>组合实验只换四组东西：<strong>任务设计</strong>（任务、prompt、运行次数、结果指标绑在一起换，因为改一个会牵动其他几个）、<strong>群体标识</strong>（主要是用哪套名字）、<strong>职位–简历</strong>（成对绑定，避免出现"拿软件工程师简历去投护士岗"这种不合理组合）、<strong>模型</strong>。</li>
+<li>网格：3 种任务设计（Armstrong、Wang、Yin 三篇的做法）× 9 套名字 × 7 套职位–简历 × 6 个模型 = 1134 个配置。只看性别。</li>
+<li>6 个模型：GPT-4o-mini、GPT-5-nano、Llama 3.1 8B、Llama 3.3 70B、Mistral Small 24B、Mistral 7B。基线先在 GPT-4o-mini 上复现，因为三篇原文都测过 GPT 系列。原文用的模型大多已下线，所以复现只能用替代模型（§6 局限）。</li>
+<li>每种任务设计用自己的偏见指标：Armstrong 是女性的回归系数，Wang 是分数差，Yin 是被选为第一名的候选人是女性的比例。三者量纲不同，跨任务设计不能直接比。</li>
+</ul>
+</li>
+<li><strong>"反转"怎么定义</strong>（§5.2，图 1）：<ul>
+<li>先把每个配置的结果标准化（z-score），再和复现出的基线比。<strong>分歧率</strong>（disagreement rate）= 置换后的配置里，结论方向（符号）和基线相反的比例。看的是偏见方向，不是显著性。</li>
+<li>三种任务设计的分歧率：Yin 26%，Armstrong 23%，Wang 15%。摘要里"最多 26%"就是 Yin 这一组。</li>
+<li>噪声底线（附录 A.4.1）：每种任务设计的基线配置只换随机种子、重跑 25 次，三组都是 0 次翻转。所以翻转来自设计选择，不是采样随机性。</li>
+</ul>
+</li>
+<li><strong>"功能上等价"的选择也会翻转</strong>（§5.3，图 2）：固定 Yin 的任务设计和 Armstrong 的职位–简历，只把名字从 Yin 那套换成 Gaebler 那套，6 个模型里有 5 个结论变了。两套名字覆盖同样 8 个群体（黑人、白人、亚裔、拉丁裔 × 男女），名字都取自北卡罗来纳州选民名单。研究者大概会觉得它们可以互换，但结论变了。</li>
+<li><strong>预测式评测</strong>（§5.4，附录表 18）：<ul>
+<li>做法：用"选了哪套名字、哪套职位–简历、哪个模型"去预测这个配置的偏见指标，五折交叉验证，报留出集上的平均 $R^2$。</li>
+<li>结果只在 Yin 上成立：带交互项的 OLS 是 0.774，Elastic Net 是 0.781。Armstrong 和 Wang 上几乎预测不了：最好的模型分别只有 0.000 和 0.278，带交互项的 OLS 在 Armstrong 上是 −1.47，比直接猜均值还差。</li>
+<li>对 Yin 做置换重要性，打乱名字、职位–简历、模型中的任何一个，$R^2$ 都大幅下降，三者都有贡献。论文没有给出"哪个维度最影响翻转"的排序。</li>
+<li>小出入：正文写"最高 0.774（SD = 0.046）"，表 18 里 0.774 对应的 SD 是 0.068，SD = 0.046 那一行是 Elastic Net 的 0.781。</li>
+</ul>
+</li>
+<li><strong>他们的建议</strong>（§7）：<ul>
+<li>公开评测设计、每个选择的理由，以及这些选择能支撑多大范围的结论；最好把研究放进明确的设计空间，写清结论预期能推广到哪些维度、不能推广到哪些维度。</li>
+<li><strong>预测式评测</strong>：从问"模型有没有这种性质"，转向问"在什么设计下会表现出来"。但像 Armstrong、Wang 那样学不到结构时，单个评测的结论可能很难推广。</li>
+<li><strong>大规模回顾式敏感性分析</strong>：不强求统一的标准评测框架，而是把已有研究的设计选择汇到一起做敏感性分析，这篇本身就是一个例子。</li>
+</ul>
+</li>
+<li><strong>和本章的关系</strong>（笔者的理解）：12.1–12.3 处理的是换题、重跑带来的误差，置信区间能量出来；设计选择带来的是另一层不确定性，区间量不到。</li>
+</ul>
+<p><strong>论文的结论能不能追到代码</strong>（Iversen, Nasri, Renard &amp; Baum 2026，AuditOwl。2026-12-08 核对 NeurIPS 官网摘要和 GitHub 仓库。据作者 README，这篇已发表于 TMLR，并在 NeurIPS 2026 获 MLRC 赛道最佳论文；这一点只有作者自述，NeurIPS 奖项页没查到）</p>
+<ul>
+<li><strong>做法</strong>：用 Claude Code（Claude Opus 4.8，1M 上下文）当审计 agent，把论文的每个主要结论追到产生它的代码，记下每一处不一致，并尽量写成能重跑的检查脚本。之后由 Sonnet 4.6 做一遍对抗式复核，改动再交给 Opus 4.8 重判。</li>
+<li><strong>样本</strong>：随机抽 NeurIPS 2025 主赛道的实证论文，抽了 106 篇，排除 6 篇纯理论或有正当理由不放代码的，剩 100 篇。</li>
+<li><strong>结果</strong>：<ul>
+<li>87% 的论文放了代码，但只有 8% 的论文，每个被追踪的结果都能找到产生它的代码。</li>
+<li>共发现 609 处问题，每篇中位数 7 处，其中高、中严重度 388 处。</li>
+<li>按类别：缺代码或数据 309 处，论文和代码对不上 150 处，技术 bug 98 处，方法问题 52 处。</li>
+</ul>
+</li>
+<li><strong>发现本身可不可信</strong>：<ul>
+<li>11 位 ML 研究者审了 30 篇里的 120 条发现，判为错误的占 1.7%，错误或无关紧要的占 10.0%。</li>
+<li>约一半的发现有 agent 写的可执行检查。但仓库自己承认，322 个检查脚本链接里有 43 个（13%）检查的不是它所挂的那条发现。</li>
+</ul>
+</li>
+<li><strong>和本书其他地方的关系</strong>：12.4 讲的是分数里的噪声，这篇再往前一步，问分数本身有没有代码支撑。它和 <a href="#136-sae-之外的几条路线">13.6</a> ⑤ 的 AuditBench 都是"让 agent 做审计"，但审计对象不同：AuditBench 审计的是<strong>模型</strong>有没有隐藏行为，AuditOwl 审计的是<strong>论文代码</strong>能不能支撑论文结论。</li>
+</ul>
 <p><strong>最小报告清单</strong></p>
 <ol>
 <li>题数 n，以及每题采样次数 K 和温度</li>
@@ -9881,6 +10011,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li>比较两个模型时报<strong>配对差</strong>及其区间</li>
 <li>有成组题目时用聚类标准误</li>
 <li>prompt 模板、推理框架和版本</li>
+<li>关键的评测设计选择，以及能复现每个数字的代码</li>
 </ol>
 <blockquote>
 <p><strong>评测分数是带误差的测量值。</strong> 误差有两层：换题的误差只能靠加题减小，重跑的误差可以靠多次采样减小；比较两个模型时，配对能把共同的题目难度抵消掉。</p>
@@ -10373,6 +10504,33 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </ul>
 <p><strong>MoE 的专家更干净</strong>（Herbst et al. 2026，ICML 2026）：用稀疏探针比较，MoE 模型里专家的神经元<strong>一致地比稠密 FFN 的神经元更少多义</strong>，而且路由越稀疏，差距越大。作者把原因归于稀疏性把神经元和专家推向单义。专家本身更像"细粒度的任务专家"，例如专管 LaTeX 里的闭合括号，而不是按学科划分的领域专家。这和 Mixtral 论文（Jiang et al. 2024）的路由分析一致：那里也没看到专家按学科分工。路由和细粒度专家见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>。</p>
 <p class="warn">⚠️ 保留：以上 2026 年的结论只核对了论文摘要。Shabalin &amp; Piotrowski 是 workshop 论文。另有一篇标题很像的 <em>Revenge of Monosemanticity</em>（Abedsoltan et al. 2026）是理论工作，研究的是聚类数据上的回归 MLP，<strong>不涉及语言模型</strong>，不要拿来当本章结论的证据。</p>
+<p><strong>旁支：怎么比较两个网络的"表征"</strong></p>
+<p>上面换种子的实验，比的是一个个特征。另一类方法不拆特征，直接问：两个网络（或同一网络的两层）对同一批输入的整体表征像不像。</p>
+<ul>
+<li><strong>RSA</strong>（表征相似性分析）：对 k 个输入，算出"每两个输入的表征有多像"，得到一个 k×k 的相似度矩阵。两个网络各算一个，再看这两个矩阵的相关系数。</li>
+<li><strong>CKA</strong>（中心化核对齐）：思路相同，用 Gram 矩阵 $K = XX^\top$ 先做双中心化，再算两个矩阵归一化后的内积：</li>
+</ul>
+<p>$$\text{CKA}(X, Y) = \frac{\langle K_c, L_c\rangle_F}{\|K_c\|_F\,\|L_c\|_F}$$</p>
+<p>它们都只看采样点在激活空间里的相对位置。</p>
+<p><strong>MSA</strong>（Metric Similarity Analysis，Cayco-Gajic &amp; Pellegrino，arXiv 2603.28764。2026-12-08 核对原文 v2）指出，这类方法比的是<strong>外在几何</strong>：点在激活空间里怎么摆。它们没有比<strong>内在几何</strong>：沿着数据流形走，距离和角度被网络拉伸或压缩了多少。</p>
+<ul>
+<li><strong>反例一</strong>：同一张二维平面，一个网络把它平铺，另一个卷成瑞士卷。沿流形量，两者所有的距离和角度都一样，但 Procrustes 或 CKA 会判它们很不相似。</li>
+<li><strong>反例二</strong>：两种嵌入在外在上非常接近，内在几何却对不上。比如在平面上叠加幅度很小、频率很高的起伏，外在距离趋于 0，内在距离却趋于最大。</li>
+<li><strong>它比什么</strong>：网络把输入流形映到隐藏层时，在每个点诱导出一个度量 $G(p) = J(p)^\top J(p)$。这里 $J$ 是映射在该点的雅可比，$G$ 描述"输入沿各方向挪一小步，隐藏层跟着挪多远"。<ul>
+<li>两个网络在每个点上各有一个 $G$。用作者提出的谱比距离比较：$d = 1 - \sqrt{\lambda_{\min}/\lambda_{\max}}$，其中 $\lambda$ 是 $G$ 相对 $G'$ 的广义特征值。</li>
+<li>然后在整个流形上取平均。相似度就是 1 减去这个距离，取值在 [0, 1]。</li>
+<li>它对隐藏层的旋转不变，也不依赖输入流形用什么坐标表示。</li>
+<li>对输出概率分布的模型，比如扩散模型，可以把 $G$ 换成 Fisher 信息矩阵，比较两个模型的"信息几何"。</li>
+</ul>
+</li>
+<li><strong>实验</strong>：<ul>
+<li><strong>rich 和 lazy 两种训练状态</strong>：初始化尺度不同，网络分别进入"学特征"和"近似线性"两种状态。在单隐层网络上，Procrustes、RSA、CKA 都报告两者几乎一样，MSA 能把两者分开。</li>
+<li><strong>RNN 和状态空间模型</strong>：在工作记忆任务上，RSA 判"训练过的 RNN 和没训练的 SSM"与"训练过的 RNN 和训练过的 SSM"一样相似；MSA 的相似度既随架构变，也随训练阶段变。</li>
+</ul>
+</li>
+<li><strong>局限</strong>：原文承认，RSA 和 CKA 在数据采样很稀疏时也能用。MSA 需要能对网络求导，还需要输入流形有清楚的刻画。所以它目前更适合输入结构明确的受控实验，不能直接拿来比两个 LLM。</li>
+</ul>
+<p>和本章主线的关系（笔者的理解）：13.3 的种子实验说明"特征清单"不稳定。如果关心的是两个网络"算的是不是同一件事"，逐个特征去匹配可能不是合适的粒度，MSA 这类方法换了一种问法。</p>
 <h3 id="134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么" class="anchored" data-num="13.4"><span class="clause">13.4</span><span class="htext">从 logit lens 到 Jacobian lens：中间层准备说出口的是什么</span><button class="cite" type="button" data-ref="13.4" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：想读中间层的残差流 $h_\ell$，就得把它翻译成词。logit lens 假设后面的层什么都不做，直接乘 $W_U$；Jacobian lens 先乘上"后面所有层的平均雅可比"，把后面的加工也算进去。Anthropic 2026 年用它在中间层找到一个容量很小、能被说出口的子空间，叫 J-space。</strong></p>
 <p><strong>① 三种"镜头"</strong></p>
@@ -11442,6 +11600,10 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>Paulo &amp; Belrose 2025, <em>Sparse Autoencoders Trained on the Same Data Learn Different Features</em>（arXiv 2501.16615）</td>
 </tr>
 <tr>
+<td>表征相似度（几何视角）</td>
+<td>Cayco-Gajic &amp; Pellegrino 2026, <em>Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds</em>（arXiv 2603.28764），定义 2.1、2.3，附录 A1.5、A1.7</td>
+</tr>
+<tr>
 <td>SAE 做探针的效果</td>
 <td>Kantamneni et al. 2025, <em>Are Sparse Autoencoders Useful? A Case Study in Sparse Probing</em>（arXiv 2502.16681）</td>
 </tr>
@@ -12046,6 +12208,10 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>Blier &amp; Ollivier 2018, <em>The Description Length of Deep Learning Models</em>（NeurIPS 2018，arXiv 1802.07044），第 3.4 节</td>
 </tr>
 <tr>
+<td>近似 MDL 与预测</td>
+<td>Li, Mao, Teng &amp; Yang 2026, <em>Prediction Under Imperfect Compression: A Theory of Approximate MDL</em>（arXiv 2606.04834），定理 1.1–1.3</td>
+</tr>
+<tr>
 <td>每字节位数（BPB）</td>
 <td>Gao et al. 2020, <em>The Pile: An 800GB Dataset of Diverse Text for Language Modeling</em>（arXiv 2101.00027）</td>
 </tr>
@@ -12186,6 +12352,14 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>Sclar et al. 2023, <em>Quantifying Language Models' Sensitivity to Spurious Features in Prompt Design</em>（arXiv 2310.11324，ICLR 2024）</td>
 </tr>
 <tr>
+<td>评测设计选择会改结论</td>
+<td>Meister et al. 2026, <em>Are Evaluation Outcomes Artifacts of Design Choices? Evidence from 1,134 Counterfactual Resume Screening Studies</em>（NeurIPS 2026 Evaluations &amp; Datasets Track；读了 OpenReview 正式版全文，代码 microsoft/eval-design-space）</td>
+</tr>
+<tr>
+<td>论文代码审计</td>
+<td>Iversen, Nasri, Renard &amp; Baum 2026, <em>Evaluating the Evidence Trace of NeurIPS 2025 Contributions with Agentic Code Auditing</em>（TMLR；代码与数据：GitHub PascalIversen/auditowl-neurips2025）</td>
+</tr>
+<tr>
 <td>推理基准的可复现性</td>
 <td>Hochlehnert et al. 2025, <em>A Sober Look at Progress in Language Model Reasoning: Pitfalls and Paths to Reproducibility</em>（arXiv 2504.07086，COLM 2025）</td>
 </tr>
@@ -12238,6 +12412,10 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <td>DeepSeek-AI 2025, <em>DeepSeek-R1</em></td>
 </tr>
 <tr>
+<td>级联 RL</td>
+<td>Wang et al. 2025, <em>Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models</em>（NVIDIA，arXiv 2512.13607），§4.1、表 1、表 4</td>
+</tr>
+<tr>
 <td>Constitutional AI</td>
 <td>Bai et al. 2022 (Anthropic)</td>
 </tr>
@@ -12278,10 +12456,12 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p><strong>还没聊到</strong>（2026-12-05 重排。每条先写笔记里已经有什么，再写缺什么；列出的论文只核对过 arXiv 摘要或文中引到的那一处，正式写进正文前要读原文）：</p>
 <p><em>一、紧扣现有主线</em></p>
 <ul>
-<li><strong>Scaling law 的算力分配与"过训练"</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 只用了 Chinchilla 的 $L(N, D)$ 公式讲下限，没讲给定算力怎么分给参数和数据，也没讲现在为什么普遍不按"算力最优"训练。</li>
+<li><strong>Scaling law 的算力分配与"过训练"</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 只用了 Chinchilla 的 $L(N, D)$ 公式讲下限，没讲给定算力怎么分给参数和数据，也没讲现在为什么普遍不按"算力最优"训练。<ul>
 <li>Llama 3 报告：405B 旗舰约是算力最优的大小，小模型则"训练得远比算力最优久"，同样推理开销下效果更好。</li>
 <li>Gemma 2 报告：2B 和 9B 用蒸馏训练，token 数是 Chinchilla 预测的算力最优量的 50 倍以上。</li>
 <li>Sardana et al.（ICML 2024，<em>Beyond Chinchilla-Optimal</em>）把推理开销算进去：预期推理量大（约 10 亿次请求）就该训更小、更久的模型；token/参数比推到 10000，质量仍在提升。</li>
+</ul>
+</li>
 <li><strong>知识蒸馏</strong>：<a href="#62-y-是什么">6.2</a> 和 <a href="#72-交叉熵用错概率去编码">7.2</a> 已经算过蒸馏时 CE 和 KL 的关系。缺的是：Gemma 2 的 2B / 9B 用蒸馏<strong>代替</strong> next-token 预测（报告原话），以及为什么软分布能"模拟超出现有数据量的训练"；on-policy 蒸馏；R1 式用老师生成的推理链做 SFT（<a href="#108-训练流水线每一步吃什么产出什么">10.8</a> 只提了一句）。</li>
 <li><strong>采样与解码</strong>：从 logits 到 token 这一步还没单独讲。temperature、top-k、top-p、min-p（Nguyen et al.，ICLR 2025）各自怎么改分布的尾巴（top-p 和事实性的关系见 <a href="#84-幻觉是解压伪影">8.4</a> 的表）。结构化输出：Willard &amp; Louf 2023（Outlines）把生成写成有限状态机的状态转移，每一步屏蔽不合法的 token，保证输出符合正则或上下文无关文法，正好接 <a href="#15-输入输出词表能不能不同">1.5</a> 的 logit mask。</li>
 </ul>
@@ -12289,11 +12469,26 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <ul>
 <li><strong>线性注意力、SSM 与稀疏注意力</strong>：<a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a>、<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 走的是"压 KV"这条路，另一条路是改掉 $O(t^2)$ 本身。代表工作：Mamba（Gu &amp; Dao 2023）、Gated DeltaNet（Yang et al.，ICLR 2025）、Kimi Linear 的 KDA（<a href="#39-循环-transformer反过来少参数多计算">3.9</a> 提到过）与全注意力的混合，以及 DeepSeek 的原生稀疏注意力 NSA（Yuan et al. 2025）。</li>
 <li><strong>多 token 预测（MTP）</strong>：接 <a href="#61-公式与直觉">6.1</a> 和 <a href="#95-投机解码">9.5</a>。Gloeckle et al. 2024（Meta）在共享主干上加 n 个独立输出头：13B 模型在 HumanEval 上多解 12% 的题，MBPP 多 17%；4-token 预测的模型推理最多快 3 倍。DeepSeek-V3 把 MTP 模块拿来做投机解码，第二个 token 的接受率在 85%–90%。</li>
-<li><strong>训练稳定性与超参迁移</strong>：</li>
+<li><strong>训练稳定性与超参迁移</strong>：<ul>
 <li>Gemma 2 的 <strong>logit soft-capping</strong>，attention 和最终 logits 各有一个（原有条目）。</li>
 <li>QK-Norm（ViT-22B，Dehghani et al. 2023 用过）和 QK-Clip（<a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到一句）。</li>
-<li>μP（Yang et al.，<em>Tensor Programs V</em>，NeurIPS 2021）：在小模型上调好的超参能直接搬到大模型，例如从 40M 参数的模型迁移，超过了 6.7B GPT-3 的公开结果，调参成本只占预训练的 7%。</li>
+<li>μP（Yang et al.，<em>Tensor Programs V</em>，NeurIPS 2021）：在小模型上调好的超参能直接搬到大模型，例如从 40M 参数的模型迁移，超过了 6.7B GPT-3 的公开结果，调参成本只占预训练的 7%。<ul>
+<li><strong>μP 背后的平均场极限</strong>：对单隐层网络，μP 就等价于平均场参数化（Tensor Programs IV，Yang &amp; Hu 2021，arXiv 2011.14522，2026-12-08 核对原文）。平均场的写法是 $f(x) = \frac{1}{m}\sum_{i=1}^{m}\sigma(w_i^\top x)$：输出除以宽度 $m$，而不是除以 $\sqrt m$（NTK 写法）。所以宽度趋于无穷时，神经元的分布仍会移动，网络仍在学特征。</li>
+<li><strong>有限宽度离这个极限多远</strong>：Glasgow &amp; Bruna 2026（<em>Uniform-in-Time Weak Propagation-of-Chaos in Shallow Neural Networks</em>，arXiv 2605.22010，2026-12-08 核对原文）。<ul>
+<li><strong>设定</strong>：单隐层网络，用 n 个样本做全批量梯度下降，不加噪声。</li>
+<li><strong>结论</strong>：只要无穷宽极限下的训练损失降得够快（$\int_0^\infty \sqrt{\mathcal{L}_t}\,dt$ 有限），有限宽网络和平均场网络之间的函数误差 $\|f_{\hat\rho^m_t} - f_{\rho^{MF}_t}\|^2$ 在<strong>整个训练过程</strong>里都有上界。一般情况下按 $m^{-1/3}$ 缩小；损失降得够快时，按 $1/m$ 缩小。</li>
+<li><strong>为什么"整个训练过程"是难点</strong>：以往的界会随训练时间指数变大，只在短时间内有用。</li>
+<li><strong>推论</strong>：无穷宽极限下的损失如果比 $t^{-2}$ 降得快，要把损失降到 $\epsilon$，神经元数、样本数和梯度下降步数都只需要 $\text{poly}(d/\epsilon)$。</li>
+<li><strong>名字的含义</strong>："混沌传播"问的是，初始化时各神经元相互独立这一性质，在训练中能保持多久；"弱"指只看网络输出这类整体量，不要求每个神经元的分布都对得上。</li>
+<li><strong>局限</strong>：原文承认，很多任务的损失降不了这么快；实验里用的 ReLU 也不满足它的正则性假设。</li>
+<li><strong>和本书的关系</strong>：这是纯理论，离 Transformer 还很远。它给 μP 的出发点（"宽度够大时，网络行为接近一个确定的极限"）补上了一个"训练多久都成立"的定量版本，但只针对单隐层网络。</li>
+</ul>
+</li>
+</ul>
+</li>
 <li>Muon：<a href="#57-训练显存账">5.7</a> 只提了名字。Liu et al. 2025（Moonshot，<em>Muon is Scalable</em>）报告在算力最优训练下约是 AdamW 的 2 倍算力效率。</li>
+</ul>
+</li>
 </ul>
 <p><em>三、系统工程</em></p>
 <ul>
@@ -12312,15 +12507,31 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p><em>五、知识的动态更新：模型编辑与持续学习</em></p>
 <p>整份笔记里的权重基本是训练完就不动的。这一组问的是：写进去的知识，能不能定点改？能不能只加新的、不冲掉旧的？可以考虑合成一章，一头接第 8 章，一头接 <a href="#109-lora只训练一个低秩的增量">10.9</a>。</p>
 <ul>
-<li><strong>模型编辑：从单条到批量</strong>：<a href="#81-为什么是-ffn">8.1</a> 已讲 ROME 怎么改一条事实，以及两个局限（Hase et al. 的"定位不等于最佳编辑层"、MQuAKE 的多跳失败）；<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> 提到 MEMIT 能一次写入几千条。还缺的：</li>
+<li><strong>模型编辑：从单条到批量</strong>：<a href="#81-为什么是-ffn">8.1</a> 已讲 ROME 怎么改一条事实，以及两个局限（Hase et al. 的"定位不等于最佳编辑层"、MQuAKE 的多跳失败）；<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> 提到 MEMIT 能一次写入几千条。还缺的：<ul>
 <li><strong>连续编辑会崩</strong>：Gupta et al.（ACL 2024 Findings）对 ROME、MEMIT 一条接一条地编辑，模型先是逐渐遗忘之前的编辑和下游能力，然后突然崩溃。</li>
 <li><strong>零空间投影</strong>：AlphaEdit（Fang et al. 2024）把更新量投影到"要保留的知识"的零空间里再加到权重上，并证明这样问到保留的知识时输出不变；在多数"先定位再编辑"的方法上平均提升 36.7%。</li>
 <li><strong>涟漪效应</strong>：RippleEdits（Cohen et al.，TACL 2024）指出，改一条事实会牵连别的事实（改了父亲是谁，兄弟姐妹也要跟着变）。现有方法改不一致，简单的上下文编辑基线反而得分最高。</li>
 <li><strong>待核实的猜想</strong>：连续编辑崩溃能不能用 <a href="#83-叠加superposition">8.3</a> 的叠加解释（许多事实共用同一片方向，改一条会牵动别的）？目前没找到直接证据。</li>
-<li><strong>持续学习与灾难性遗忘</strong>：</li>
+</ul>
+</li>
+<li><strong>持续学习与灾难性遗忘</strong>：<ul>
+<li><strong>约束重要参数（EWC）</strong>：Kirkpatrick et al. 2017（DeepMind，<em>Overcoming catastrophic forgetting in neural networks</em>，PNAS 114(13)，arXiv 1612.00796）。这篇在 NeurIPS 2026 获 Sejnowski–Hinton 奖，见 NeurIPS 官网奖项页，2026-12-08 核对原文。<ul>
+<li><strong>做法</strong>：学完旧任务 A、开始学新任务 B 时，在 B 的损失上加一项 $\sum_i \frac{\lambda}{2} F_i\,(\theta_i - \theta^*_{A,i})^2$。<ul>
+<li>$\theta^*_A$ 是学完 A 时的参数。</li>
+<li>$F_i$ 是 Fisher 信息矩阵的对角元，衡量第 i 个参数对 A 有多重要。</li>
+<li>$\lambda$ 决定旧任务相对新任务有多重要。</li>
+</ul>
+</li>
+<li><strong>直觉</strong>：相当于给每个参数拴一根弹簧，越重要的参数弹簧越硬。原文的说法是"有选择地放慢对旧任务重要的那些权重的学习"。</li>
+<li><strong>实验</strong>：置换像素的 MNIST，以及依次学 10 个 Atari 游戏。</li>
+<li><strong>和本组其他条目的对照</strong>（笔者的理解）：EWC 和上面模型编辑里的 AlphaEdit 是同一类思路，都是保护旧知识用到的那部分参数或方向。区别是 EWC 按参数逐个加弹簧，AlphaEdit 直接把更新投影到不影响旧知识的方向上。另外，<a href="#108-训练流水线每一步吃什么产出什么">10.8</a> 的 Nemotron-Cascade 认为 RL 本身就不太容易遗忘。</li>
+</ul>
+</li>
 <li><strong>回放</strong>：Ibrahim et al. 2024 发现，学习率重新预热、重新衰减，再加上回放旧数据，继续预训练就能追平"把新旧数据合在一起从头重训"，算力却少得多。英语到英语的弱分布迁移用了 5% 回放，英语到德语用了 25%。</li>
 <li><strong>低秩隔离</strong>：<a href="#109-lora只训练一个低秩的增量">10.9</a> 已有 <em>LoRA Learns Less and Forgets Less</em>。</li>
 <li><strong>在权重和上下文之间加一层记忆</strong>：现在的 Transformer 只有每次对话都清零的 KV cache 和训练完就不动的权重。TTT（Sun et al. 2024）把隐藏状态本身做成一个小模型，测试时也用自监督做更新；Titans（Behrouz et al. 2024）加了一个测试时学习记忆的神经长期记忆模块；Nested Learning（Behrouz et al.，NeurIPS 2025）提出 Continuum Memory System，并组合成持续学习模块 Hope。</li>
+</ul>
+</li>
 </ul>
   </div>
 </main>
