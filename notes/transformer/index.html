@@ -9900,8 +9900,8 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li>13.7 汇总。</li>
 </ul>
 <p>读的时候可以抓一条线：过去从<strong>输入端</strong>（什么让它亮）看，神经元显得多义、难读，于是转向 SAE（13.1–13.2）；2025–2026 年的新证据说，问题有一部分出在看的方向上，从<strong>输出端</strong>（它写什么）看，神经元比原先以为的干净得多（13.3–13.5）。</p>
-<p>下图把这些方法放在模型上，标出各自在哪里下手：</p>
-<figure><img src="interp-methods-map.png" alt="可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U 输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）"><figcaption>可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U 输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）</figcaption></figure>
+<p>下图把这些方法放在模型上，标出各自在哪里下手。图里和 13.4 起沿用可解释性文献的写法，把输出词表矩阵记作 $W_U$（unembedding）；Gemma 2 是 tied embedding，$W_U$ 就是 <a href="#14-tied-embedding">1.4</a> 的 $E$，输入时查它的行，输出时乘它的转置。</p>
+<figure><img src="interp-methods-map.png" alt="可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U（即 1.4 的 E）输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）"><figcaption>可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U（即 1.4 的 E）输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）</figcaption></figure>
 <p class="warn">⚠️ 13.4–13.6 引用的 2025–2026 年论文和博客，2026-12-01 核对过论文页面（arXiv 摘要或 HTML、Transformer Circuits、Anthropic 博客、LessWrong），确认论文存在、作者和主要数字。但部分细节来自对长页面的摘要式读取，没有逐字读全文；没核对到的地方会单独标出。这批材料最初来自一份 AI 生成的调研，核对时发现其中有编造的数字和说错的细节，正文已全部按原文更正。</p>
 <h3 id="131-怎么解读一个神经元" class="anchored" data-num="13.1"><span class="clause">13.1</span><span class="htext">怎么"解读"一个神经元</span><button class="cite" type="button" data-ref="13.1" aria-label="复制章节引用">§</button></h3>
 <p>按 3.2 的公式，第 i 个神经元的行为完全由两个固定向量决定：$k_i$ 决定<strong>什么时候亮</strong>，$v_i$ 决定<strong>亮了写什么</strong>。解读也就从这两头入手。</p>
@@ -9960,7 +9960,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li><strong>因果干预</strong>：同一篇论文在 GPT-2 里人工挑出 10 个推高"safe""thank"这类正面词的神经元，把它们的激活值直接设成 3。在 RealToxicityPrompts 最难的子集上，生成内容的毒性降了 47%，好过 Self-Debiasing 的 37% 和屏蔽脏词表的 20%，代价是困惑度上升得更多。这说明投影到词表读出来的意思，确实会影响输出。</li>
 </ul>
 <p><strong>"投影到词表"的公式</strong></p>
-<p>沿用 <a href="#14-tied-embedding">1.4</a> 的记号：输出时 $\text{logits} = h\,E^\top$，$E$ 的第 t 行就是词 t 的输出向量，记作 $u_t$。Gemma 2 是 tied embedding，输出词表矩阵就是 $E$；<a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 起它写作 $W_U$，是同一个矩阵。把 $h$ 换成神经元写的 $v_i$：</p>
+<p>沿用 <a href="#14-tied-embedding">1.4</a> 的记号：输出时 $\text{logits} = h\,E^\top$，$E$ 的第 t 行就是词 t 的输出向量，记作 $u_t$。Gemma 2 是 tied embedding，输出词表矩阵就是 $E$，本章开头的图和 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 起写作 $W_U$，是同一个矩阵。把 $h$ 换成神经元写的 $v_i$：</p>
 <p>$$\text{score}_i = v_i\,E^\top, \qquad \text{score}_{i,t} = v_i \cdot u_t$$</p>
 <p>第 t 个分量是 $v_i$ 和词 t 的输出向量的点积。为什么这样算就能读出神经元"想说"什么，分三步看：</p>
 <ol>
