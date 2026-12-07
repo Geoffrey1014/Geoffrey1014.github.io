@@ -9952,10 +9952,12 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p>前两种只是<strong>相关</strong>证据，第四种才是<strong>因果</strong>证据。</p>
 <p><strong>真实的例子</strong>（2026-12-07 核对原文表格）</p>
 <ul>
-<li><strong>同一个神经元，两端对得上</strong>：Geva et al. 2021 在一个 16 层、WikiText-103 上训练的语言模型里，看第 15 层第 881 号神经元。</li>
+<li><strong>同一个神经元，两端对得上</strong>：Geva et al. 2021 在一个 16 层、WikiText-103 上训练的语言模型里，看第 15 层第 881 号神经元。<ul>
 <li>输出端：它的 $v_i$ 投影到词表，排第一的词是 part。</li>
 <li>输入端：让它激活最强的 50 个片段里，92% 的下一个词正是 part，例如片段 "Comet served only briefly with the fleet, owing in large"，后面接的就是 part。</li>
 <li>合起来读：它在"in large ___"这类上下文里亮起来，然后推高 part。</li>
+</ul>
+</li>
 <li><strong>只看输出端</strong>：Geva et al. 2022 把 GPT-2 第 11 层第 2601 号神经元的 $v_i$ 投影到词表，分数最高的词是 drinks、coffee、tea、soda、burgers、bar、sushi，人工标注为"食物和饮料"。</li>
 <li><strong>因果干预</strong>：同一篇论文在 GPT-2 里人工挑出 10 个推高"safe""thank"这类正面词的神经元，把它们的激活值直接设成 3。在 RealToxicityPrompts 最难的子集上，生成内容的毒性降了 47%，好过 Self-Debiasing 的 37% 和屏蔽脏词表的 20%，代价是困惑度上升得更多。这说明投影到词表读出来的意思，确实会影响输出。</li>
 </ul>
@@ -10018,10 +10020,31 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </ul>
 <h3 id="132-sae-与-transcoder另训一张更宽的表" class="anchored" data-num="13.2"><span class="clause">13.2</span><span class="htext">SAE 与 transcoder：另训一张更宽的表</span><button class="cite" type="button" data-ref="13.2" aria-label="复制章节引用">§</button></h3>
 <p>8.3 的叠加论证给了一条思路：既然特征数远多于神经元数，就<strong>另训练一个更宽、更稀疏的模型</strong>，把叠在一起的特征拆开。</p>
-<p><strong>稀疏自编码器（SAE）</strong>：拿某一层的激活 $x$，编码到一个比原来宽几十倍的稀疏向量 $f$，再解码回来：</p>
+<p><strong>一句话：稀疏自编码器（sparse autoencoder，SAE）事后另学一本"字典"，里面有很多个方向。它要求某一层的每个激活都能用字典里很少几个方向拼回来，并希望每个方向只对应一个概念。</strong></p>
+<p><strong>要解决什么问题</strong></p>
+<p>按 <a href="#83-叠加superposition">8.3</a>，模型在 $d_{\text{model}}$ 维的空间里放了远多于 $d_{\text{model}}$ 个概念方向。某个位置上的激活 $x$，是其中少数几个方向的加权和。</p>
+<p>难处在于：我们只看得到 $x$ 这个"和"，看不到它由哪几个方向组成、每个占多少。这有点像听一段合奏，想把每件乐器的声音分别拆出来。13.1 直接从神经元下手，看到的常常是几个概念混在一起。SAE 换了个思路：另外学一组方向，让每个方向尽量只对应一个概念。</p>
+<p><strong>思路：学一本字典，规定每次只能查几个词</strong></p>
+<ul>
+<li>字典是 $m$ 个方向 $d_1, \dots, d_m$，$m$ 远大于 $d_{\text{model}}$。</li>
+<li>对每个 $x$，要求用字典里<strong>很少几个方向</strong>的加权和把它拼回来。</li>
+<li>字典本身，以及每个 $x$ 查哪几个方向、各查多少，都是从模型在大量文本上的激活里学出来的。</li>
+</ul>
+<p>这在机器学习里叫字典学习（dictionary learning）。SAE 的做法是用一个只有一层隐层的网络来近似它：编码器负责"查哪几个、查多少"，解码器的权重就是字典。</p>
+<p><strong>公式：编码、解码、损失三步</strong></p>
 <p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat{x} = \sum_j f_j\, d_j + b_{\text{dec}}$$</p>
 <p>$$\mathcal{L} = \|x - \hat{x}\|^2 + \lambda \|f\|_1$$</p>
-<p>第一项要求还原得准，第二项要求每次只有很少的 $f_j$ 非零。训练完后，每个 $f_j$（连同它的解码方向 $d_j$）就是一个候选"特征"。逐个符号看：</p>
+<ol>
+<li><strong>编码：判断哪些特征亮。</strong> $W_{\text{enc}}$ 有 $m$ 行，每行是一个探测器。<ul>
+<li>先拿 $x$ 和每个探测器做内积，再加上偏置 $b_{\text{enc}}$（相当于一道门槛）。</li>
+<li>然后过 ReLU，把负数全部变成 0。</li>
+<li>得到的 $f$ 有 $m$ 维，大多数项<strong>正好是 0</strong>。非零的那几项，就是这个位置上亮着的特征和它们的强度。</li>
+</ul>
+</li>
+<li><strong>解码：用亮着的特征拼回 $x$。</strong> 每个特征有一个方向 $d_j$，按亮度 $f_j$ 加权求和，再加偏置 $b_{\text{dec}}$，得到还原结果 $\hat x$。因为 $f$ 大多是 0，实际上只是几个方向相加。</li>
+<li><strong>损失：两项互相拉扯。</strong> 第一项是还原误差，要求拼回来的 $\hat x$ 要像原来的 $x$。第二项 $\|f\|_1 = \sum_j |f_j|$ 是所有亮度之和，要求尽量少开灯。$\lambda$ 决定两边谁更重要。</li>
+</ol>
+<p>训练完后，每个 $f_j$ 连同它的方向 $d_j$，就是一个候选"特征"。逐个符号看：</p>
 <table>
 <thead>
 <tr>
@@ -10034,27 +10057,39 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <tbody>
 <tr>
 <td>$x$</td>
-<td>$d$</td>
+<td>$d_{\text{model}}$</td>
 <td>要拆的激活，比如某层残差流</td>
 <td>FFN 的输入</td>
 </tr>
 <tr>
 <td>$W_{\text{enc}}$ 的第 j 行</td>
-<td>$d$</td>
+<td>$d_{\text{model}}$</td>
 <td>特征 j 的"探测器"，和 $x$ 做内积决定它亮不亮</td>
 <td>$k_i$</td>
 </tr>
 <tr>
+<td>$b_{\text{enc}}$</td>
+<td>$m$</td>
+<td>每个特征的门槛</td>
+<td>无</td>
+</tr>
+<tr>
 <td>$f$</td>
-<td>$m$（$m \gg d$，常见几万到上百万）</td>
+<td>$m$（$m \gg d_{\text{model}}$，常见几万到几千万）</td>
 <td>特征激活，大多数是 0</td>
 <td>中间层激活</td>
 </tr>
 <tr>
 <td>$d_j$（$W_{\text{dec}}$ 的第 j 列）</td>
-<td>$d$</td>
-<td>特征 j 亮了往回写的方向</td>
+<td>$d_{\text{model}}$</td>
+<td>特征 j 亮了往回写的方向，即字典里的一项</td>
 <td>$v_i$</td>
+</tr>
+<tr>
+<td>$b_{\text{dec}}$</td>
+<td>$d_{\text{model}}$</td>
+<td>所有输入共有的那部分，拆之前先扣掉</td>
+<td>无</td>
 </tr>
 <tr>
 <td>$\lambda$</td>
@@ -10064,49 +10099,221 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 </tbody>
 </table>
-<p><strong>为什么 L1 不理想，以及三个主流变体</strong>：真正想要的是"非零的个数少"，也就是 L0 范数，但 L0 不可导，所以最早用 L1 代替。L1 有个副作用：它惩罚的是数值大小，会把亮着的特征也往小了压（shrinkage），还原时就系统性偏小。后来的变体都在绕开这一点：</p>
+<p>记号说明：</p>
+<ul>
+<li>$d_j$ 里的 d 可以记成 dictionary（字典），和宽度 $d_{\text{model}}$ 无关。</li>
+<li>这里沿用 SAE 论文的列向量写法：$W_{\text{enc}}x$ 是矩阵乘列向量，$d_j$ 是 $W_{\text{dec}}$ 的第 j <strong>列</strong>。3.2 和 13.1 用的是行向量写法（$v_i$ 是 <code>W_down</code> 的第 i <strong>行</strong>）。两者只差一次转置，内容一样。</li>
+<li>上面的式子是 Templeton et al. 2024 的写法。Bricken et al. 2023 的原式在编码前还要先减去 $b_{\text{dec}}$，即 $f = \text{ReLU}(W_{\text{enc}}(x - b_{\text{dec}}) + b_{\text{enc}})$。</li>
+</ul>
+<p><strong>玩具例子：3 个特征挤在 2 维里</strong></p>
+<p>设 $d_{\text{model}} = 2$，字典里有 $m = 3$ 个单位方向，两两相隔 120°。方向比维数多，这正是 8.3 说的叠加。</p>
+<p>为了好算，编码器的 3 行直接取这 3 个方向，两个偏置都取 0。输入 $x = (2, 0)$，意思是"只有特征 A 亮，强度 2"。</p>
+<table>
+<thead>
+<tr>
+<th>特征</th>
+<th>方向 $d_j$</th>
+<th>① 编码：$d_j \cdot x$</th>
+<th>过 ReLU 后的 $f_j$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>$(1,\ 0)$</td>
+<td>2</td>
+<td><strong>2</strong></td>
+</tr>
+<tr>
+<td>B</td>
+<td>$(-0.5,\ 0.87)$</td>
+<td>−1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>C</td>
+<td>$(-0.5,\ -0.87)$</td>
+<td>−1</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>② 解码：$\hat x = 2\,d_A + 0\cdot d_B + 0\cdot d_C = (2,\ 0)$，和 $x$ 完全一样。</li>
+<li>③ 损失：还原误差是 0，$\|f\|_1 = 2$，总损失为 $2\lambda$。</li>
+<li>B 和 C 的内积是负的，ReLU 把它们直接变成 0。所以特征只会"亮"或"不亮"，不会"反着亮"。</li>
+</ul>
+<p><strong>第二项为什么不能少</strong></p>
+<p>换一组 $f = (3, 1, 1)$：$3\,d_A + d_B + d_C = (3, 0) + (-1, 0) = (2, 0)$，同样完美还原，但 $\|f\|_1 = 5$。</p>
+<p>只要 $m &gt; d_{\text{model}}$，同一个 $x$ 就有<strong>无数种拼法</strong>。只看还原误差，没法从中挑出一种。L1 会挑总亮度最小的那种，也就是"这是特征 A，强度 2"，可解释的结论就来自这里。</p>
+<figure><img src="sae-toy.png" alt="SAE 的玩具例子。左图：2 维平面上有 3 个相隔 120° 的特征方向 d_A、d_B、d_C。x = (2, 0) 可以直接用 2·d_A 到达（蓝色实线，L1 = 2），也可以绕路 d_B + 3·d_A + d_C 到达（橙色虚线，L1 = 5），两种还原误差都是 0。右图：编码时 3 个探测器的内积是 2、−1、−1，过 ReLU 得到 f = (2, 0, 0)，解码得到 2·d_A = (2, 0)，损失为 0 + 2λ"><figcaption>SAE 的玩具例子。左图：2 维平面上有 3 个相隔 120° 的特征方向 d_A、d_B、d_C。x = (2, 0) 可以直接用 2·d_A 到达（蓝色实线，L1 = 2），也可以绕路 d_B + 3·d_A + d_C 到达（橙色虚线，L1 = 5），两种还原误差都是 0。右图：编码时 3 个探测器的内积是 2、−1、−1，过 ReLU 得到 f = (2, 0, 0)，解码得到 2·d_A = (2, 0)，损失为 0 + 2λ</figcaption></figure>
+<p><strong>两个训练细节，这个例子里都能看到</strong></p>
+<ol>
+<li><strong>L1 会把亮着的特征往小压（shrinkage）。</strong> 只亮 A 时，损失是 $(2 - f_A)^2 + \lambda f_A$，最小点在 $f_A = 2 - \lambda/2$。取 $\lambda = 0.4$，$f_A$ 被压到 1.8，还原只有原来的 90%。下文的三个变体就是为了绕开这一点。</li>
+<li><strong>不管住 $d_j$ 的长度，L1 可以被"钻空子"。</strong> 把 $f_A$ 缩小 10 倍到 0.2，同时把 $d_A$ 放大 10 倍到 $(10, 0)$，还原结果不变，L1 却从 2 降到 0.2。所以实际训练都会约束方向的长度：<ul>
+<li>Bricken et al. 2023 规定 $W_{\text{dec}}$ 的每一列都是单位长度。</li>
+<li>Templeton et al. 2024 把惩罚改成 $\lambda \sum_j f_j \|d_j\|_2$。原文说明这样做正是为了防止 SAE 用"$f$ 变小、解码向量变大"的方式绕过 L1。</li>
+</ul>
+</li>
+</ol>
+<p><strong>真实的例子</strong>（2026-12-07 核对原文）</p>
+<ul>
+<li><strong>小模型上的"阿拉伯文字"特征</strong>（Bricken et al. 2023）<ul>
+<li>实验设置：模型是单层 Transformer，MLP 只有 512 个神经元。SAE 拆的就是这 512 维的 MLP 激活。字典大小从 512（1 倍）试到 131072（256 倍），详细分析的是 4096 个特征（8 倍）的那一版。</li>
+<li>特征本身：其中 A/1/3450 号特征对用阿拉伯字母书写的文字（阿拉伯语、波斯语、乌尔都语）有反应。阿拉伯文字只占训练 token 的 0.13%，却占这个特征亮起时的 81%；激活值超过 5 时，这一比例升到 98%。</li>
+<li>在神经元里找不到它：<ul>
+<li>前 20 个最强样例里出现阿拉伯文字的神经元只有一个，而且只有一条样例。</li>
+<li>把这个特征的方向写成神经元的组合，有 27 个神经元的系数绝对值不小于 0.1，绝对值最大的三个还都是负的。</li>
+<li>和它最相关的 489 号神经元，对一堆非英语语言都亮。作者的解释是：不同语言很少同时出现，正适合叠放在同一批神经元里（8.3）。</li>
+</ul>
+</li>
+<li>干预验证：把这个特征固定在最大值，模型就开始生成阿拉伯文字。</li>
+</ul>
+</li>
+<li><strong>大模型上的"金门大桥"特征</strong>（Templeton et al. 2024）<ul>
+<li>实验设置：在 Claude 3 Sonnet 中间层的残差流上，训练了约 100 万、400 万、3400 万三种大小的 SAE。三种 SAE 每个 token 平均亮着的特征都不到 300 个，还原至少能解释 65% 的方差。</li>
+<li>特征本身：3400 万那个 SAE 里的 31164353 号特征，最强的激活几乎全是在说金门大桥，较弱的激活落在旧金山的其他地标和类似的桥上。用多种语言的维基百科首句测试，它照样亮；SAE 只在文本上训练，它对相关图片也会亮。</li>
+<li>干预验证：把它固定在最大激活的 10 倍，模型开始自称是金门大桥。</li>
+</ul>
+</li>
+</ul>
+<p><strong>为什么 L1 不理想</strong></p>
+<p>真正想要的是"非零的个数少"，也就是 L0 范数 $\|f\|_0$（数一数 $f$ 里有几个非零）。但 L0 是个计数，不可导，所以最早用 L1 代替。</p>
+<p>L1 有个副作用：它惩罚的是数值大小，会把亮着的特征也往小压（shrinkage），还原结果就系统性偏小。上面例子里，2 就被压成了 1.8。</p>
+<p>从激活函数的形状也能看出这个问题。ReLU 版的 SAE 要过滤掉微弱的噪声，只能靠一个负偏置当门槛。可同一个偏置也会把过了门槛的值整体减小，"亮不亮"和"亮多少"被绑在了一起（下图 ①，这是笔者从函数形状上的解读）。</p>
+<p>后来的三个主流变体都在绕开这一点。下面依次看。</p>
+<figure><img src="sae-variants.png" alt="三种激活方式的对比。① ReLU 加偏置 −0.2：低于 0.2 输出 0，高于 0.2 的输出比输入整体少 0.2，预激活 2 变成 1.8。② JumpReLU 门槛 θ = 0.5：低于门槛输出 0，高于门槛原样输出，预激活 2 仍是 2。③ TopK，k = 2：8 个特征的预激活是 2、0.3、−0.6、1.1、0.45、−0.2、0.15、0.7，只保留最大的 2 和 1.1，其余置 0"><figcaption>三种激活方式的对比。① ReLU 加偏置 −0.2：低于 0.2 输出 0，高于 0.2 的输出比输入整体少 0.2，预激活 2 变成 1.8。② JumpReLU 门槛 θ = 0.5：低于门槛输出 0，高于门槛原样输出，预激活 2 仍是 2。③ TopK，k = 2：8 个特征的预激活是 2、0.3、−0.6、1.1、0.45、−0.2、0.15、0.7，只保留最大的 2 和 1.1，其余置 0</figcaption></figure>
+<p><strong>① TopK</strong>（Gao et al. 2024，OpenAI）</p>
+<p>$$z = \text{TopK}\big(W_{\text{enc}}(x - b_{\text{pre}})\big),\qquad \hat x = W_{\text{dec}}\,z + b_{\text{pre}},\qquad \mathcal{L} = \|x - \hat x\|^2$$</p>
+<ul>
+<li><strong>$b_{\text{pre}}$</strong>：一个 $d_{\text{model}}$ 维的偏置，编码前减掉、解码后加回。它就是前面 Bricken 写法里先减的那个 $b_{\text{dec}}$，作用是先扣掉所有输入共有的部分。论文把它初始化为一批数据的几何中位数。</li>
+<li><strong>TopK(·)</strong>：只保留最大的 k 个，其余全部置 0。注意这个编码器<strong>没有</strong> $b_{\text{enc}}$，原文脚注说代码里还会再套一层 ReLU，保证结果非负。</li>
+<li><strong>为什么损失里没有稀疏项</strong>：k 直接规定了每个样本亮几个特征，也就是 L0 = k。所以不需要 $\lambda$ 和 L1，损失只剩还原误差。留下的那 k 个值原样输出，不会被压小。论文 §5.1 的标题就是"TopK 防止激活缩小"。</li>
+<li><strong>接玩具例子</strong>：取 k = 1，$z_A = 2$ 是最大的那个，原样保留，$\hat x = (2, 0)$，没有 shrinkage（图 ③）。</li>
+<li><strong>死特征</strong>：有的特征训练中一直不亮，等于白占位置。论文加了一个辅助损失 AuxK：约 1000 万个 token 都没亮过的特征算"死"，让其中最大的 $k_{\text{aux}}$ 个（通常 512 个）去拟合主模型还原剩下的误差 $x - \hat x$。这一项乘一个小系数，通常是 1/32。</li>
+<li><strong>规模</strong>：在 GPT-4 的残差流上（约 5/6 深度处）训出一个 1600 万特征的 SAE，用了 400 亿 token，死特征只占 7%。</li>
+</ul>
+<p><strong>② JumpReLU</strong>（Rajamanoharan et al. 2024，Google DeepMind）</p>
+<p>$$f = \text{JumpReLU}_\theta(W_{\text{enc}}x + b_{\text{enc}}),\qquad \text{JumpReLU}_\theta(z) = z\cdot H(z - \theta)$$</p>
+<p>$$\mathcal{L} = \|x - \hat x\|^2 + \lambda \|f\|_0,\qquad \|f\|_0 = \sum_j H(z_j - \theta_j)$$</p>
+<ul>
+<li><strong>$H$</strong>：阶跃函数，$z &gt; \theta$ 时是 1，否则是 0。所以 $z \cdot H(z - \theta)$ 的意思是：低于门槛就归零，高于门槛就<strong>原样输出 $z$</strong>（图 ②）。</li>
+<li><strong>$\theta$</strong>：每个特征有自己的门槛，是一个学出来的正数向量。门槛管"亮不亮"，$z$ 管"亮多少"，两件事分开了。</li>
+<li><strong>损失直接用 L0</strong>：$\|f\|_0$ 就是数有几个特征过了门槛。</li>
+<li><strong>不可导怎么办</strong>：阶跃函数的导数几乎处处是 0，梯度传不回来。论文用直通估计器（straight-through estimator）：<ul>
+<li>前向照常算阶跃。</li>
+<li>反向时给门槛 $\theta$ 一个"伪导数"：只有当预激活 $z$ 落在 $\theta$ 附近宽 $\varepsilon$ 的小窗口里，$\theta$ 才得到梯度。窗口用矩形核，数据归一化后取 $\varepsilon = 0.001$。</li>
+<li>直观的理解：只有刚好卡在门槛边上的样本，才能告诉模型门槛该往哪边挪。作者证明，这等价于用核密度估计去估计期望损失的真实梯度。</li>
+<li>L0 这一项只给 $\theta$ 提供梯度，其他参数靠还原误差来训练。</li>
+</ul>
+</li>
+<li><strong>接玩具例子</strong>：取 $\theta_A = 0.5$，$z_A = 2$ 过了门槛，原样输出 2。</li>
+<li><strong>用在哪</strong>：Gemma Scope 用的就是它。</li>
+</ul>
+<p><strong>特征吸收（feature absorption）</strong>：讲 Matryoshka 之前先看它要解决的问题。</p>
+<p>Chanin et al.（NeurIPS 2025 oral）在 Gemma Scope 第 3 层的一个 16k 宽 SAE 里，找到一个"以字母 S 开头"的特征（6510 号，F1 = 0.81）。它在 " short" 这个 token 上<strong>不亮</strong>，亮的是一个专门对应 "short" 的特征（1085 号）。后者和"S 开头"探针方向的余弦只有 0.12，激活却强约 5 倍，消融实验证明是它在起作用。</p>
+<p>为什么会这样：稀疏惩罚按"亮了几个特征"计费。对 "short" 这种常见 token，与其同时亮"S 开头"和"short"两个特征，不如只亮一个"short"，再顺便把"S 开头"的信息塞进它的解码方向，这样更省。</p>
+<p>后果是："S 开头"这个特征看起来是个干净的检测器，却会<strong>悄悄漏掉</strong>一部分情况。拿它做安全监控，就会在边缘样本上失灵。</p>
+<p><strong>③ Matryoshka</strong>（Bussmann et al. 2025，ICML 2025；Nabeshima 2024 独立提出过类似做法）</p>
+<p>Matryoshka 是俄罗斯套娃，指字典一层套一层：</p>
+<p>$$\mathcal{L} = \sum_{m\in\mathcal{M}} \Big\| x - \big(f_{0:m}\,W^{\text{dec}}_{0:m} + b^{\text{dec}}\big) \Big\|^2 + \alpha\,\mathcal{L}_{\text{aux}}$$</p>
+<ul>
+<li><strong>$\mathcal{M} = \{m_1 &lt; m_2 &lt; \dots &lt; m_n = m\}$</strong>：一串嵌套的字典大小。论文在 Gemma-2-2B 上用的一组是 {2048, 6144, 14336, 30720, 65536}。</li>
+<li><strong>$f_{0:m}$ 和 $W^{\text{dec}}_{0:m}$</strong>：只取前 m 个特征的激活，和对应的前 m 个解码方向。</li>
+<li><strong>每一项</strong>：只用前 m 个特征去还原 $x$ 的误差。对每个前缀都这么要求，各项等权相加。</li>
+<li><strong>$\mathcal{L}_{\text{aux}}$</strong>：就是 TopK 那里的 AuxK。论文没有给系数 $\alpha$ 的取值。</li>
+<li><strong>稀疏靠 BatchTopK</strong>：不是每个样本各留 k 个，而是整个 batch 一共留最大的 B×K 个。所以每个样本亮的数目可以不一样，平均是 K。推理时换成一个全局门槛。</li>
+<li><strong>记号提醒</strong>：这里又换成了行向量写法（$f\,W^{\text{dec}}$，$W^{\text{dec}}$ 每一行是一个方向）。原文自己也不统一：式 4 是列写法，式 5 和代码是行写法。这里照式 5 抄。</li>
+</ul>
+<p><strong>为什么能缓解吸收</strong>：最短的前缀只有几千个特征，必须单靠它们把各种输入还原个大概，所以靠前的特征被迫学成通用的"大类"，靠后的再补细节。对应到上面的例子，在只有前 2048 个特征的那一项里，可能根本没有专门的"short"特征，"S 开头"就得自己覆盖 short。这是笔者对机制的直观概括。SAEBench 的横评里，Matryoshka SAE 在代理指标上略差，但在衡量"特征是否被拆干净"的指标上明显领先。</p>
+<p><strong>三个变体对比</strong></p>
 <table>
 <thead>
 <tr>
 <th>变体</th>
-<th>公式</th>
 <th>怎么控制稀疏</th>
+<th>留下的值会不会被压小</th>
 <th>出处</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>TopK</strong></td>
-<td>$z = \text{TopK}(W_{\text{enc}}(x - b_{\text{pre}}))$，$\hat x = W_{\text{dec}}z + b_{\text{pre}}$</td>
-<td>每个样本只留最大的 k 个，其余置 0。k 直接就是 L0，不需要 $\lambda$，也不压缩留下的值</td>
-<td>Gao et al. 2024（OpenAI），在 GPT-4 残差流上训到 1600 万个特征</td>
+<td>ReLU + L1（原版）</td>
+<td>L1 惩罚，$\lambda$ 调松紧</td>
+<td>会（shrinkage）</td>
+<td>Bricken et al. 2023</td>
 </tr>
 <tr>
-<td><strong>JumpReLU</strong></td>
-<td>$\text{JumpReLU}_\theta(z) = z\,H(z-\theta)$，$\mathcal{L} = \lVert x-\hat x\rVert^2 + \lambda\lVert f\rVert_0$</td>
-<td>$H$ 是阶跃函数：低于阈值 $\theta$ 归零，高于阈值<strong>原样保留</strong>。损失直接用 L0；阶跃不可导，用直通估计器（straight-through estimator）近似梯度</td>
-<td>Rajamanoharan et al. 2024（Google DeepMind），Gemma Scope 用的就是它</td>
+<td>TopK</td>
+<td>每个样本只留最大的 k 个</td>
+<td>不会</td>
+<td>Gao et al. 2024，GPT-4 上 1600 万特征</td>
 </tr>
 <tr>
-<td><strong>Matryoshka</strong></td>
-<td>$\mathcal{L} = \sum_{m\in\mathcal{M}} \lVert x - (f_{0:m}W^{\text{dec}}_{0:m} + b^{\text{dec}})\rVert^2 + \alpha\mathcal{L}_{\text{aux}}$</td>
-<td>要求<strong>只用前 m 个特征</strong>也能把 $x$ 还原好，而且对一串嵌套的 m 都这么要求。于是靠前的特征被迫学成通用的"大类"，靠后的学细节。稀疏靠 BatchTopK</td>
-<td>Bussmann et al. 2025（ICML 2025）；Nabeshima 2024 独立提出过类似做法</td>
+<td>JumpReLU</td>
+<td>每个特征一个学出来的门槛，损失直接用 L0</td>
+<td>不会</td>
+<td>Rajamanoharan et al. 2024，Gemma Scope</td>
+</tr>
+<tr>
+<td>Matryoshka</td>
+<td>BatchTopK，再加嵌套前缀的还原要求</td>
+<td>不会</td>
+<td>Bussmann et al. 2025</td>
 </tr>
 </tbody>
 </table>
-<p>Matryoshka 是俄罗斯套娃，指字典一层套一层。它要解决的是下面这个问题。</p>
-<p><strong>特征吸收（feature absorption）</strong>：Chanin et al.（NeurIPS 2025 oral）在 Gemma Scope 第 3 层的一个 16k 宽 SAE 里找到一个"以字母 S 开头"的特征（6510 号，F1 = 0.81）。它在 " short" 这个 token 上<strong>不亮</strong>，亮的是一个专门对应 "short" 的特征（1085 号）。后者和"S 开头"探针方向的余弦只有 0.12，激活却强约 5 倍，消融实验证明是它在起作用。</p>
-<p>为什么会这样：稀疏惩罚按"亮了几个特征"计费。对 "short" 这种常见 token，与其同时亮"S 开头"和"short"两个特征，不如只亮一个"short"、顺便把"S 开头"的信息塞进它的解码方向，更省。后果是"S 开头"这个特征看起来是个干净的检测器，却会<strong>悄悄漏掉</strong>一部分情况，拿它做安全监控就会在边缘样本上失灵。SAEBench 的横评里，Matryoshka SAE 在代理指标上略差，但在衡量"特征是否被拆干净"的指标上明显领先。</p>
 <ul>
-<li>Bricken et al. 2023（Anthropic，<em>Towards Monosemanticity</em>）在单层小模型上做到了，拆出的特征比原神经元好解释得多</li>
-<li>Templeton et al. 2024（<em>Scaling Monosemanticity</em>）扩展到 Claude 3 Sonnet，最大的 SAE 有 3400 万个特征</li>
+<li>Bricken et al. 2023（Anthropic，<em>Towards Monosemanticity</em>）在单层小模型上做到了，拆出的特征比原神经元好解释得多，上面的阿拉伯文字特征就出自这里</li>
+<li>Templeton et al. 2024（<em>Scaling Monosemanticity</em>）扩展到 Claude 3 Sonnet，最大的 SAE 有 3400 万个特征，金门大桥特征出自这里</li>
 <li><strong>Gemma Scope</strong>（Lieberum et al. 2024，Google DeepMind）为 Gemma 2 2B 和 9B 的所有层、所有子层都训练了 SAE（JumpReLU 变体），<strong>27B 只覆盖了部分层</strong>。本文的主角也有现成的 SAE 可以用</li>
 <li><strong>Gemma Scope 2</strong>（Google DeepMind，2025-12-19）覆盖 Gemma 3 全部尺寸（270M–27B）及其对话版：每一层都有 SAE 和 transcoder，另有 skip-transcoder 和跨层 transcoder。官方说用 Matryoshka 训练修掉了第一版的一些缺陷</li>
 </ul>
 <p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层：</p>
 <p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat y = W_{\text{dec}} f + b_{\text{dec}},\qquad \mathcal{L} = \|\text{MLP}(x) - \hat y\|^2 + \lambda\|f\|_1$$</p>
-<p>和 SAE 的公式只差一处：SAE 的目标是还原<strong>输入</strong> $x$，transcoder 的目标是还原 MLP 的<strong>输出</strong>。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。Anthropic 2025 年的电路追踪（Ameisen et al. 2025；Lindsey et al. 2025）用的是它的跨层版本（cross-layer transcoder）：一个特征从某一层读入，可以同时写到后面所有层的 MLP 输出上。</p>
+<p>和 SAE 的公式只差一处：SAE 的目标是还原<strong>输入</strong> $x$，transcoder 的目标是还原 MLP 的<strong>输出</strong>。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。</p>
+<figure><img src="sae-transcoder.png" alt="SAE、transcoder、跨层 transcoder 的对比。① SAE 从残差流读出激活 x，经过很宽很稀疏的特征层，还原出 x̂ ≈ x，还原结果不送回模型。② transcoder 读 MLP 的输入 x，输出模仿 MLP(x) 并加回残差流，原来的 MLP 被替换掉。③ 跨层 transcoder 的一个特征在某一层从残差流读入，同时写到第 ℓ、ℓ+1、ℓ+2 层 MLP 的输出上"><figcaption>SAE、transcoder、跨层 transcoder 的对比。① SAE 从残差流读出激活 x，经过很宽很稀疏的特征层，还原出 x̂ ≈ x，还原结果不送回模型。② transcoder 读 MLP 的输入 x，输出模仿 MLP(x) 并加回残差流，原来的 MLP 被替换掉。③ 跨层 transcoder 的一个特征在某一层从残差流读入，同时写到第 ℓ、ℓ+1、ℓ+2 层 MLP 的输出上</figcaption></figure>
+<p><strong>跨层 transcoder（cross-layer transcoder，CLT）</strong>：Anthropic 2025 年的电路追踪（Ameisen et al. 2025，<em>Circuit Tracing</em>；Lindsey et al. 2025，<em>On the Biology of a Large Language Model</em>）用的是这个版本。原文的定义是：每个特征从<strong>某一层</strong>的残差流读入，然后写到<strong>之后所有层</strong> MLP 的输出上。</p>
+<p>为什么要跨层：同一个概念可能被好几层 MLP 一点点地写进残差流。单层 transcoder 得在每一层各学一份；跨层版本让一个特征一次写完，电路图里的节点就少了很多。这是笔者对动机的概括。</p>
+<p><strong>替换模型</strong>：把原模型每一层 MLP 的输出，换成所有往这一层写的 CLT 特征的还原结果。</p>
+<ul>
+<li><strong>规模和误差</strong>：在 Claude 3.5 Haiku 上，CLT 的特征总数最多约 3000 万。最大的那个，每个 token 平均亮 235 个特征，归一化还原误差是 21.7%。替换模型和原模型输出一致的比例约 50%。</li>
+<li><strong>局部替换模型</strong>：分析单条 prompt 时，会把这条 prompt 上的 attention 模式和归一化分母冻结，再加上"误差节点"补齐还原的差额。这样它在这条 prompt 上的激活和原模型完全一致，特征之间的影响也都变成线性的，可以直接算出每条边的权重，画成归因图（attribution graph）。</li>
+</ul>
+<p><strong>电路的例子：两跳推理</strong>（Lindsey et al. 2025，Claude 3.5 Haiku，2026-12-07 核对原文）</p>
+<p>prompt 是 "Fact: the capital of the state containing Dallas is"，模型答 "Austin"。要答对得走两步：先从 Dallas 想到 Texas，再从 Texas 想到首府 Austin。归因图里的主干是：</p>
+<table>
+<thead>
+<tr>
+<th>节点</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dallas 特征</td>
+<td>读到"Dallas"，激活和德克萨斯州相关的特征</td>
+</tr>
+<tr>
+<td>Texas 特征</td>
+<td>中间那一跳，模型没有把它说出口</td>
+</tr>
+<tr>
+<td>"说一个首府"特征</td>
+<td>来自 "capital" 这个词</td>
+</tr>
+<tr>
+<td>"说 Austin"特征</td>
+<td>由 Texas 和"说一个首府"共同推高，再推高输出 Austin</td>
+</tr>
+</tbody>
+</table>
+<p>另外还有一条从 Dallas 直接连到"说 Austin"的<strong>捷径边</strong>。原文的说法是：真正的两步推理和"捷径"推理同时存在。</p>
+<p>干预实验证明这条路径确实在起作用：</p>
+<ul>
+<li><strong>抑制 Dallas 特征</strong>：Texas 特征跟着变弱，"说一个首府"基本不受影响。</li>
+<li><strong>把 Texas 换成 California</strong>：压低 Texas 特征，再注入从 Oakland 相关 prompt 里取出的 California 特征，模型改答 "Sacramento"。换成 Georgia 特征，就答 "Atlanta"。</li>
+</ul>
 <p><strong>和 3.2 的联系</strong>：SAE 的解码 $\sum_j f_j d_j$，与 FFN 的 $\sum_i \text{act}(x\cdot k_i)\,v_i$ 是同一个形状。Transcoder 更直接，它<strong>本身就是一个 FFN</strong>，只是更宽、更稀疏。所以"神经元 vs SAE 特征"之争，本质上是下面两张 key-value 表谁更好读：</p>
 <table>
 <thead>
@@ -10141,9 +10348,19 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </table>
 <h3 id="133-20252026-年的反转神经元本身没那么糟" class="anchored" data-num="13.3"><span class="clause">13.3</span><span class="htext">2025–2026 年的反转：神经元本身没那么糟</span><button class="cite" type="button" data-ref="13.3" aria-label="复制章节引用">§</button></h3>
 <p>前几年的主流做法是：神经元多义、不好读，所以先用 SAE 拆开，再分析拆出来的特征。2025–2026 年的一批工作从两个方向动摇了这个前提。</p>
+<p>下面反复出现两个评测用的术语，先说明：</p>
+<ul>
+<li><strong>线性探针（linear probe）</strong>：在激活 $h$ 上训练一个逻辑回归 $\sigma(w\cdot h + b)$，判断某种性质有没有，比如"这句话有没有恶意"。<strong>稠密探针</strong>用激活的全部维度当输入；用 SAE 特征的<strong>稀疏探针</strong>只允许挑其中几个特征当输入。13.6 ① 的差均值方向也可以看成一种不用训练的探针，直接取 $w = v$。</li>
+<li><strong>AUROC</strong>：探针给每个样本打一个分。任取一个正例和一个负例，正例得分更高的概率就是 AUROC。0.5 等于瞎猜，1 是完全分开。它不需要先选门槛。13.6 ① 的图里有一个 0.94 的例子。</li>
+</ul>
 <p><strong>SAE 那一侧：拆出来的特征不稳定，也不一定更有用</strong></p>
 <ul>
-<li><strong>换个随机种子，特征就不一样了</strong>（Paulo &amp; Belrose 2025）：同一个模型、同一批数据，只改 SAE 的初始化种子。在 Llama 3 8B 一个 FFN 上训练的 13.1 万特征 SAE，<strong>只有约 30% 的特征在不同种子之间是共享的</strong>。作者的结论是：SAE 特征是激活空间的一种"实用的分解"，不是模型"真正在用"的那份特征清单</li>
+<li><strong>换个随机种子，特征就不一样了</strong>（Paulo &amp; Belrose 2025）：同一个模型、同一批数据，只改 SAE 的初始化种子。在 Llama 3 8B 一个 FFN 上训练的 13.1 万特征 SAE，<strong>只有约 30% 的特征在不同种子之间是共享的</strong>。作者的结论是：SAE 特征是激活空间的一种"实用的分解"，不是模型"真正在用"的那份特征清单<ul>
+<li><strong>"共享"怎么判定</strong>：把两次训练得到的特征分别按编码器方向、解码器方向做一一配对（匈牙利算法）。只有在两种配对里都配到同一个伙伴，而且两边的余弦都不低于 0.7，才算共享</li>
+<li><strong>对照</strong>：Pythia-160M 一个 32K 特征的 SAE 上是 42%。论文还发现，TopK SAE 比 L1 ReLU SAE 更依赖种子</li>
+<li>原文没有说明用的是 Llama 3 8B 的哪一层</li>
+</ul>
+</li>
 <li><strong>下游任务上没有稳定优势</strong>（Kantamneni et al. 2025，Google DeepMind 等）：在数据少、类别不平衡、标签噪声、分布偏移四种情形下用 SAE 特征做探针，SAE 偶尔在个别数据集上更好，但<strong>加进 SAE 并不能稳定地胜过只用普通基线</strong></li>
 <li><strong>Google DeepMind 降低 SAE 的优先级</strong>（Smith et al.，2025-03-26，LessWrong / Alignment Forum 上的团队进展报告）：任务是检测用户的有害意图，并在训练时没见过的越狱类型上测试（分布外）。在残差流上训一个普通的稠密线性探针，训练集、验证集、分布外的 AUROC 分别是 1.0、1.0、0.999。换成 SAE 特征，只用 1 个特征的探针连训练集都拟合不了；用约 20 个特征的稀疏探针在分布内没问题，分布外明显变差；把 SAE 在对话数据上微调后，差距缩小约一半。SAE 唯一明显有用的地方是排查数据集，它找出了一个虚假的格式相关性。团队因此宣布"暂时降低 SAE 基础研究的优先级"，同时说明 SAE 不是没用，只是"短期内不太可能改变局面"</li>
 <li><strong>两个基准的横评</strong>：AxBench（Wu et al. 2025，ICML 2025，在 Gemma-2-2B 和 9B 上测）发现，<strong>控制模型行为</strong>（steering）上直接写 prompt 最好，微调其次；<strong>检测概念</strong>上差均值（difference-in-means，见 13.6 ①）这类基于表示的简单方法最好；两项任务上 SAE 都没有竞争力。SAEBench（Karvonen et al. 2025，ICML 2025）横评 8 种架构、200 多个 SAE、8 项指标，结论是"代理指标上的进步不能可靠地转化为实际任务上的进步"。所谓代理指标，是重建误差、稀疏度这类训练时就能算的数</li>
@@ -10192,6 +10409,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li><strong>逐个元素看</strong>：$J_\ell$ 是 $d \times d$ 矩阵，第 $(a, b)$ 个元素的意思是"第 ℓ 层位置 t 的第 b 维加一点点，最终层位置 t' 的第 a 维平均跟着变多少"。雅可比的定义见 <a href="#44-雅可比与-0-次齐次">4.4</a>，链式法则见 <a href="#52-链式法则斜率相乘">5.2</a>。</li>
 <li><strong>期望对什么取</strong>：三样东西。一是源位置 t；二是 t 及其之后的所有位置 t'；三是约 1000 条类似预训练数据的 prompt。</li>
 <li><strong>为什么要算之后的位置</strong>：中间层写下的内容不一定是为了预测<strong>下一个</strong>词，也可能是在为后面几个词做准备，比如写诗时提前想好的韵脚。把未来位置都算进去，读出来的就是"迟早要说出口的东西"。论文也试了只看当前位置的版本，定性结论不变。</li>
+<li><strong>为什么可以用 $J_\ell h_\ell$ 去近似最终层</strong>：把第 ℓ 层之后的所有层看成一个整体函数 $F$，$h_{\text{final}} = F(h_\ell)$。在 $h_\ell$ 附近做一阶展开，$h_\ell$ 上的一个小变化 $\delta$ 会让 $h_{\text{final}}$ 变化约 $J\,\delta$。J-lens 把这个线性关系直接用到整个 $h_\ell$ 上，读出的是"$h_\ell$ 里的内容经过后面的加工，大致会变成什么"。这一步是近似，下面的玩具实验里 J-lens 也到不了 1，原因之一就在这里。</li>
 <li><strong>和 logit lens 的关系</strong>：logit lens 相当于 $J_\ell = I$，而且只看当前位置。越靠后的层，后面剩的层越少，$J_\ell$ 越接近 $I$，两者差别越小。</li>
 </ul>
 <p>下面这个玩具实验演示这一点。12 层随机残差网络，在第 ℓ 层往残差流写入一个方向 $v$，比较两种预测和"最终 logit 实际变化"的余弦相似度：logit lens 预测为 $W_U v$，J-lens 预测为 $W_U J_\ell v$。</p>
@@ -10206,7 +10424,11 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p>Gurnee et al. 2026（<em>Verbalizable Representations Form a Global Workspace in Language Models</em>，Anthropic，arXiv 2607.15495）主要研究 Claude Sonnet 4.5，并在 Haiku 4.5 和 Opus 4.5 上复核。核心定义：</p>
 <ul>
 <li><strong>J-lens 向量</strong>：把 $W_U J_\ell$ 的每一行（对应一个词）当成一个方向。</li>
-<li><strong>J-space</strong>：这些方向的<strong>稀疏非负组合</strong>，一次通常不超过 25 个。几何上，它是很多个 k 维锥体的并集。</li>
+<li><strong>J-space</strong>：这些方向的<strong>稀疏非负组合</strong>，一次通常不超过 25 个。几何上，它是很多个 k 维锥体的并集。<ul>
+<li><strong>"锥体的并集"怎么理解</strong>：固定挑出 k 个词方向，只用非负系数组合它们，能到达的点构成一个以原点为顶点的锥。k = 2 时，就是两条射线夹着的一个扇形。每换一组词就得到另一个锥，J-space 就是所有这些锥合在一起。</li>
+<li><strong>它不是一个线性子空间</strong>：两个锥里的点相加，可能需要超过 25 个词方向才能表示，就不一定还在 J-space 里。</li>
+</ul>
+</li>
 </ul>
 <p>主要发现：</p>
 <table>
@@ -10271,6 +10493,39 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <li><strong>示例神经元</strong>：真实成分是 0.7·词A + 0.4·词B，非负追踪先挑出的正好是 A 和 B，这就是 Readout。</li>
 </ul>
 <p>这只演示算法和基线的作用；真实模型里的词方向不是随机的，彼此有相关性。</p>
+<p><strong>真实神经元的读出</strong>（2026-12-07 核对博客原文，模型是 Llama-3.1-8B 系列）：</p>
+<table>
+<thead>
+<tr>
+<th>神经元</th>
+<th>Readout 排在前面的词</th>
+<th>作者的解读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 22 层 1766 号</td>
+<td>Karl、Marx、Victorian、Manchester、Dickens、184（如 "1840"）</td>
+<td>"19 世纪"这个概念</td>
+</tr>
+<tr>
+<td>第 22 层 5208 号</td>
+<td>call、calls、_call</td>
+<td>J-share 高的例子</td>
+</tr>
+<tr>
+<td>第 4 层 4934 号</td>
+<td>salads、lettuce、salad、cabbage</td>
+<td>J-share 中等的例子</td>
+</tr>
+<tr>
+<td>第 20 层 2287 号，取负方向</td>
+<td>Tesla、Musk、Elon、SpaceX，以及 Translate、Translation、Protein、protein</td>
+<td>少见的反例：同时写"马斯克"和"蛋白质翻译"两个无关概念</td>
+</tr>
+</tbody>
+</table>
+<p>第一行最能说明"从输出端读"的好处：这些词放在输入端看是一堆杂乱的上下文，从写入方向看，却都指向同一个概念。</p>
 <p><strong>② 回应抛弃神经元的三条理由（Part 1）</strong></p>
 <table>
 <thead>
@@ -10294,6 +10549,28 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 </tr>
 </tbody>
 </table>
+<p><strong>表里前两个数怎么来的</strong>（2026-12-07 核对博客附录 B、C）：</p>
+<ul>
+<li><strong>"约 1% 或更少"</strong>：<ul>
+<li><strong>抽样</strong>：每个模型随机抽中间层的神经元，直到攒够约 1000 个"有效果的带符号方向"（$+w$ 或 $-w$ 分开算）。</li>
+<li><strong>四项检查</strong>，筛出"同时写两个无关概念"的方向：<ol>
+<li>在两个话题的文档上都强激活；</li>
+<li>置零后，另一个话题的词概率下降得比置零随机方向更多；</li>
+<li>效果只针对这两个话题，不是它们共同所属的大类；</li>
+<li>作用在整词上，不是词的碎片。</li>
+</ol>
+</li>
+<li><strong>结果</strong>：每个模型只有 0–2 个方向通过。</li>
+<li><strong>按召回率校正</strong>：四项检查会漏判。作者把一个神经元的输出向量换成两个无关话题神经元的输出向量之和，人工造出"两概念神经元"，测得检查只能找回其中 62–81%。按这个召回率放大后，上限是 0.4–1.1%。</li>
+</ul>
+</li>
+<li><strong>"大致是一套固定的基"</strong>：<ul>
+<li><strong>做法</strong>：把神经元的输出向量按固定大小加到<strong>别的层</strong>的残差流上，看它对应的概念词 logit 涨了多少，再和加同样大小的随机方向比。</li>
+<li><strong>结果</strong>：在模型最后十分之一之前的各层，"间接型"神经元在 90–98% 的"概念 × 层"组合上胜过随机方向。间接型是指概念词在直接乘 $W_U$ 的读出里排不进前 500，只出现在 J-lens 读出的前 10。"直接型"（直接乘 $W_U$ 就排进前 6）是 93–99.6%。</li>
+<li><strong>含义</strong>：一个神经元写的方向，拿到别的层去用，大体还是同一个意思。</li>
+</ul>
+</li>
+</ul>
 <p><strong>输入端多义和输出端单义可以同时成立</strong>：很多看起来无关的上下文，可能都需要往残差流里写同一个概念，于是输入端看着杂乱，输出端却很干净。这是笔者对两者为何不矛盾的理解，原文的完整论证没有读全。这也把 3.2 和 8.3 对上了：叠加说的是残差流里的方向比维数多，并不要求每个神经元写的东西都杂。</p>
 <p><strong>③ 不训练 SAE 能做什么（Part 2）</strong></p>
 <table>
@@ -10340,7 +10617,18 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p><strong>① 找方向：差均值往往就够</strong></p>
 <p>最简单的办法：收集两组激活，一组有某种性质、一组没有，取均值相减：</p>
 <p>$$v = \bar h^{+} - \bar h^{-}, \qquad \text{检测：} \langle h, v\rangle, \qquad \text{控制：} h_\ell \leftarrow h_\ell + \alpha\, v_\ell$$</p>
-<p>内积大说明当前激活带有这种性质；加上 $\alpha v$ 就往这个方向推（$\alpha&lt;0$ 则是抑制）。AxBench 里概念检测最好的就是这种方法。几个代表工作：</p>
+<ul>
+<li><strong>$\bar h^{+}$、$\bar h^{-}$</strong>：两组激活各自的平均值。$v$ 不用训练，只是两次求平均再做一次减法。</li>
+<li><strong>检测</strong>：$\langle h, v\rangle$ 是把 $h$ 投影到 $v$ 上（差一个常数 $\|v\|$）。分数大，说明当前激活带有这种性质。</li>
+<li><strong>控制</strong>：在第 $\ell$ 层的残差流上加 $\alpha v$，就把模型往这个方向推；$\alpha&lt;0$ 则是抑制。</li>
+</ul>
+<figure><img src="interp-diffmeans.png" alt="差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变"><figcaption>差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变</figcaption></figure>
+<ul>
+<li><strong>图 ①</strong>：两团点的均值相减，就是 $v$。绿色虚线把一个灰点沿 $v$ 平移，它就进了橙色区域。</li>
+<li><strong>图 ②</strong>：所有点投影到 $v$ 上，两组分数大部分分开，AUROC 为 0.94。</li>
+<li><strong>图 ③</strong>：下面要讲的 activation capping，只动低于门槛的那一部分。</li>
+</ul>
+<p>AxBench 里概念检测最好的就是这种方法。几个代表工作：</p>
 <table>
 <thead>
 <tr>
@@ -10377,7 +10665,7 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <ul>
 <li><strong>投影已经 ≥ τ</strong>：min 取 0，激活不变。</li>
 <li><strong>投影 &lt; τ</strong>：减去一个负数，等于沿 $v$ 补上 $\tau - \langle h, v\rangle$，把投影抬回 τ。所以这是<strong>单边的下限</strong>：只防止激活漂离助手角色太远，不限制它更像助手。</li>
-<li><strong>τ 怎么定</strong>：取校准对话里投影的第 25 百分位。</li>
+<li><strong>τ 怎么定</strong>：取校准对话里投影的第 25 百分位。上图 ③ 是它在玩具分布上的效果：最低的那 25% 都被抬到 τ，堆成一根尖峰。</li>
 <li><strong>作用在哪</strong>：MLP 之后的残差流，一次作用多层。Qwen3-32B 是 64 层中的第 46–53 层，Llama-3.3-70B 是 80 层中的第 56–71 层。</li>
 <li><strong>效果</strong>：针对角色扮演类越狱，有害回答减少约 60%；IFEval、MMLU-Pro、GSM8k、EQ-Bench 上没有下降。</li>
 </ul>
@@ -10415,6 +10703,13 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <ul>
 <li><strong>稀疏到什么程度</strong>：最稀疏的模型约 1/1000 的权重非零，约 1/4 的激活非零。</li>
 <li><strong>电路更小</strong>：在预训练 loss 相同时，完成同一任务的电路比稠密模型小约 16 倍。例如判断 Python 字符串该用单引号还是双引号闭合，只用 2 个神经元加 1 个注意力头；类似的还有括号计数、判断该用 <code>.add</code> 还是 <code>+=</code>。</li>
+<li><strong>引号电路具体怎么工作</strong>（原文 §3.2.1，2026-12-07 核对）：<ul>
+<li><strong>第 0 层 MLP 的两个神经元</strong>：一个是"引号检测器"（985 号），在 <code>"</code> 和 <code>'</code> 开头的字符串上都为正；另一个是"引号类型分类器"（460 号），遇到双引号为正，遇到单引号为负。</li>
+<li><strong>第 10 层的一个注意力头</strong>（82 号）：拿"引号检测器"当 key，拿"引号类型分类器"当 value。最后一个 token 的 query 是一个常数正值。</li>
+<li><strong>合起来</strong>：后面的 token 都去注意开头那个引号，把它的类型抄过来，于是知道该用哪种引号闭合。整张电路只有 12 个节点、9 条边。</li>
+<li>用 3.2 和第 2 章的语言说：第 0 层把"是不是引号"和"哪种引号"写成两个干净的方向，attention 再用前者定位、用后者搬运。</li>
+</ul>
+</li>
 <li><strong>代价</strong>：越稀疏能力越差；模型做大能改善这个权衡，但非零参数很难超过几千万，训练算力要多 100–1000 倍。</li>
 <li><strong>桥接</strong>：他们还试了用逐层的线性映射把稀疏模型和稠密模型"桥接"起来，把稀疏模型上的编辑搬到稠密模型上，在两个任务上部分成功。</li>
 </ul>
@@ -10423,18 +10718,56 @@ DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
 <p>SAE 和 transcoder 拆的是激活，相当于程序运行时的变量；这条路线拆的是权重，相当于源代码。</p>
 <p><strong>APD</strong>（Braun et al. 2025，Apollo Research，arXiv 2501.14926）把参数拆成若干组件 $P_c$，要求三件事：</p>
 <ul>
-<li><strong>忠实</strong>：$\sum_c P_c$ 等于原权重；</li>
-<li><strong>最小</strong>：按梯度归因挑出的少数几个组件就能还原输出；</li>
-<li><strong>简单</strong>：每个组件是低秩的，用 Schatten-p 范数惩罚。</li>
+<li><strong>忠实</strong>：$\sum_c P_c$ 等于原权重。</li>
+<li><strong>最小</strong>：对每个输入，按梯度归因给组件打分，只把分数最高的几个加起来（实际按 batch 取 top-k），也要能还原输出。</li>
+<li><strong>简单</strong>：每个组件跨的秩越少越好。做法是惩罚组件里各个矩阵奇异值的 $L_p$ 范数之和，这叫 Schatten-p 范数。$p \le 1$ 时，它可以看成"所有活跃组件的秩之和"的一个可导替身。$p$ 是超参数，论文实验里取 1 或 0.9。</li>
 </ul>
+<p>APD 的麻烦是要对每个输入算梯度归因、再挑 top-k，成本高，而且对超参数敏感。SPD 是同一批作者的后续工作，换了一种判断"哪些组件重要"的办法。</p>
 <p><strong>SPD</strong>（Bushnaq, Braun &amp; Sharkey 2025，arXiv 2506.20790）把每个权重矩阵拆成很多<strong>秩一</strong>的子组件：</p>
 <p>$$W^l \approx \sum_{c=1}^{C} U^l_{:,c}\, V^l_{c,:}, \qquad m_c = g_c(x) + \big(1 - g_c(x)\big)\, r_c,\quad r_c \sim U(0, 1)$$</p>
+<p>逐项看：</p>
 <ul>
-<li><strong>$g_c(x)$</strong>：学出来的"因果重要性"，取值在 0 到 1 之间。</li>
-<li><strong>随机掩码 $m_c$</strong>：$g_c = 1$ 的子组件总是完整保留（$m_c = 1$）；$g_c = 0$ 的子组件被乘上一个随机数，强度随机缩放。</li>
-<li><strong>思路</strong>：如果随机缩放某些子组件后输出不变，它们就确实不重要。训练同时要求重要的子组件尽量少。</li>
-<li><strong>规模</strong>：这条路线目前能扩展到多大的模型，本文没有核对。</li>
+<li><strong>秩一子组件 $U^l_{:,c}\,V^l_{c,:}$</strong>：一列乘一行，得到一个和 $W^l$ 一样大、但秩只有 1 的矩阵。按列向量写法，$W^l a = \sum_c U^l_{:,c}\,(V^l_{c,:}\cdot a)$：$V$ 的第 c 行负责"读"输入，$U$ 的第 c 列负责"写"输出。这和 3.2 里 FFN 神经元的 key / value 是同一个形状。</li>
+<li><strong>$C$</strong>：子组件的个数，可以比矩阵的秩还大，和 SAE 的字典比维数宽是一个道理。偏置不参与拆分。</li>
+<li><strong>$g_c(x)$，因果重要性</strong>：取值在 0 到 1 之间。每个子组件配一个很小的 MLP，输入是这个子组件"读到的量" $V^l_{c,:}\cdot a$（一个标量），经过一层 GELU 隐层，再过一个硬 sigmoid 截到 [0, 1]。用硬 sigmoid 是为了让重要性能真的等于 0 或 1。</li>
+<li><strong>随机掩码 $m_c$</strong>：$g_c = 1$ 时 $m_c = 1$，子组件完整保留；$g_c = 0$ 时 $m_c = r_c$，强度随机缩放。一般情况下，$m_c$ 在 $g_c$ 和 1 之间均匀取值。</li>
 </ul>
+<p><strong>训练时同时要求四件事</strong>（原文式 8）：</p>
+<table>
+<thead>
+<tr>
+<th>损失</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>忠实（faithfulness）</td>
+<td>所有子组件加起来等于原权重</td>
+</tr>
+<tr>
+<td>随机重建（stochastic reconstruction）</td>
+<td>按 $m_c$ 随机缩放各子组件后，模型输出仍和原模型一样（语言模型用 KL，其他用 MSE）</td>
+</tr>
+<tr>
+<td>逐层随机重建</td>
+<td>同上，但一次只替换一层，用来降低训练噪声</td>
+</tr>
+<tr>
+<td>重要性最小（importance minimality）</td>
+<td>$\sum_c |g_c(x)|^p$ 尽量小，即被判为重要的子组件越少越好</td>
+</tr>
+</tbody>
+</table>
+<p>第二项和第四项互相拉扯：把重要性压低，子组件就会被随机缩放；如果这样输出变了，重建损失就会把重要性拉回来。最后只有真正必要的那几个子组件，重要性会留在 1 附近。</p>
+<p><strong>手算例子</strong>：把一个 2×2 矩阵拆成两个秩一子组件。</p>
+<figure><img src="spd-toy.png" alt="SPD 的玩具例子。原权重 W = [[1, 0], [1, 1]]，拆成子组件 1 = [[1, 0], [1, 0]]（U 的第 1 列 (1, 1)，V 的第 1 行 (1, 0)）加子组件 2 = [[0, 0], [0, 1]]（U 的第 2 列 (0, 1)，V 的第 2 行 (0, 1)）。输入 x = (1, 0) 时两个子组件读到 (1, 0)，因果重要性 (1, 0)，输出 (1, 1)；输入 x = (0, 1) 时读到 (0, 1)，重要性 (0, 1)，输出 (0, 1)。不重要的子组件被乘上任意随机数，输出都不变"><figcaption>SPD 的玩具例子。原权重 W = [[1, 0], [1, 1]]，拆成子组件 1 = [[1, 0], [1, 0]]（U 的第 1 列 (1, 1)，V 的第 1 行 (1, 0)）加子组件 2 = [[0, 0], [0, 1]]（U 的第 2 列 (0, 1)，V 的第 2 行 (0, 1)）。输入 x = (1, 0) 时两个子组件读到 (1, 0)，因果重要性 (1, 0)，输出 (1, 1)；输入 x = (0, 1) 时读到 (0, 1)，重要性 (0, 1)，输出 (0, 1)。不重要的子组件被乘上任意随机数，输出都不变</figcaption></figure>
+<ul>
+<li><strong>子组件 1</strong> 读 $x$ 的第 1 维，写到 $(1, 1)$；<strong>子组件 2</strong> 读第 2 维，写到 $(0, 1)$。</li>
+<li>输入 $x = (1, 0)$ 时，子组件 2 读到的是 0，不管把它缩放成多少，输出都还是 $(1, 1)$，所以它的重要性是 0，只有子组件 1 重要。$x = (0, 1)$ 时正好反过来。</li>
+<li>每个输入只用到 1 个子组件，这正是 SPD 想要的"少数几个组件就能解释"。图里的 $g$ 是按定义手算的，真实的 SPD 里 $g$ 由上面那个小 MLP 学出来。</li>
+</ul>
+<p><strong>规模</strong>：论文只在已知真实机制的玩具模型上做了实验，包括叠加玩具模型、一层残差 MLP（用 50 个神经元计算 100 个特征的函数）、把 51 个神经元分散在 3 层 MLP 里计算 102 个输入特征的模型。原文说 APD 拆不动超过两层的模型，SPD 可以。<strong>还没有用在语言模型上</strong>，作者把扩展到更大模型列为后续工作。</p>
 <p><strong>⑤ 方向转变和现实检验</strong></p>
 <ul>
 <li><strong>Google DeepMind 的"务实"转向</strong>（Nanda et al.，<em>A Pragmatic Vision for Interpretability</em>，2025-12-01）：不再追求把整个模型彻底逆向工程，改为围绕安全上的具体问题，用代理任务衡量进展。提倡"方法极简主义"：先试写 prompt、steering、探针、读思维链这些简单办法，能用就行。</li>
