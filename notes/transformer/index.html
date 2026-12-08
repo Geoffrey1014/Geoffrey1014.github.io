@@ -10168,7 +10168,13 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li>对每个 $x$，要求用字典里<strong>很少几个方向</strong>的加权和把它拼回来。</li>
 <li>字典本身，以及每个 $x$ 查哪几个方向、各查多少，都是从模型在大量文本上的激活里学出来的。</li>
 </ul>
-<p>这在机器学习里叫字典学习（dictionary learning）。SAE 的做法是用一个只有一层隐层的网络来近似它：编码器负责"查哪几个、查多少"，解码器的权重就是字典。</p>
+<p>这在机器学习里叫字典学习（dictionary learning）。传统做法是对每个 $x$ 单独解一个优化问题，才知道该查哪几个词。SAE 改用一个只有一层隐层的小网络，一步算出来：编码器负责"查哪几个、查多少"，解码器的权重就是字典。</p>
+<p><strong>SAE 和原模型是什么关系</strong>：</p>
+<ul>
+<li>"一层隐层"说的是 SAE 自己的结构，不是拿一层去近似整个 46 层的 Transformer。</li>
+<li>一个 SAE 只对应原模型的<strong>某一个位置</strong>，比如第 20 层的残差流，或者某一层 MLP 的激活。想拆别的层，就得在那一层另训一个。</li>
+<li>训练和分析时原模型不动：先跑原模型，把那个位置的激活 $x$ 存下来，SAE 只拿这些 $x$ 来学。</li>
+</ul>
 <p><strong>公式：编码、解码、损失三步</strong></p>
 <p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat{x} = \sum_j f_j\, d_j + b_{\text{dec}}$$</p>
 <p>$$\mathcal{L} = \|x - \hat{x}\|^2 + \lambda \|f\|_1$$</p>
@@ -10179,8 +10185,16 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li>得到的 $f$ 有 $m$ 维，大多数项<strong>正好是 0</strong>。非零的那几项，就是这个位置上亮着的特征和它们的强度。</li>
 </ul>
 </li>
-<li><strong>解码：用亮着的特征拼回 $x$。</strong> 每个特征有一个方向 $d_j$，按亮度 $f_j$ 加权求和，再加偏置 $b_{\text{dec}}$，得到还原结果 $\hat x$。因为 $f$ 大多是 0，实际上只是几个方向相加。</li>
-<li><strong>损失：两项互相拉扯。</strong> 第一项是还原误差，要求拼回来的 $\hat x$ 要像原来的 $x$。第二项 $\|f\|_1 = \sum_j |f_j|$ 是所有亮度之和，要求尽量少开灯。$\lambda$ 决定两边谁更重要。</li>
+<li><strong>解码：用亮着的特征拼回 $x$。</strong> 每个特征有一个方向 $d_j$，按亮度 $f_j$ 加权求和，再加偏置 $b_{\text{dec}}$，得到还原结果 $\hat x$。因为 $f$ 大多是 0，实际上只是几个方向相加。<ul>
+<li><strong>形状</strong>：$f_j$ 是一个数，$d_j$ 是一个 $d_{\text{model}}$ 维的向量，和 $x$ 一样长。$m$ 个 $d_j$ 并排放，就是 $d_{\text{model}} \times m$ 的矩阵 $W_{\text{dec}}$；$W_{\text{enc}}$ 反过来是 $m \times d_{\text{model}}$。</li>
+<li><strong>举个数</strong>（假设的规模）：在 Gemma 2 27B（$d_{\text{model}} = 4608$）的某层上训一个 $m = 65536$ 的 SAE，字典就是 65536 个 4608 维的向量，$W_{\text{dec}}$ 约 3.0 亿个参数，$W_{\text{enc}}$ 也一样。</li>
+</ul>
+</li>
+<li><strong>损失：两项互相拉扯。</strong> 第一项是还原误差，要求拼回来的 $\hat x$ 要像原来的 $x$。第二项 $\|f\|_1 = \sum_j |f_j|$ 是所有亮度之和，要求尽量少开灯。$\lambda$ 决定两边谁更重要。<ul>
+<li>可以把第二项想成按亮度收电费：开的灯越多、越亮，交的钱越多。</li>
+<li>两项缺一不可。只有第一项，同一个 $x$ 有无数种拼法，混在一起的概念不会被拆开（下面的玩具例子会算给你看）；只有第二项，全部关灯最省钱，但什么也还原不出来。两项绑在一起，模型才被逼着用尽量少、尽量单一的特征去拼。</li>
+</ul>
+</li>
 </ol>
 <p>训练完后，每个 $f_j$ 连同它的方向 $d_j$，就是一个候选"特征"。逐个符号看：</p>
 <table>
@@ -10245,7 +10259,10 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 <p><strong>玩具例子：3 个特征挤在 2 维里</strong></p>
 <p>设 $d_{\text{model}} = 2$，字典里有 $m = 3$ 个单位方向，两两相隔 120°。方向比维数多，这正是 8.3 说的叠加。</p>
-<p>为了好算，编码器的 3 行直接取这 3 个方向，两个偏置都取 0。输入 $x = (2, 0)$，意思是"只有特征 A 亮，强度 2"。</p>
+<p>为了好算，编码器的 3 行直接取这 3 个方向，两个偏置都取 0。写成矩阵：</p>
+<p>$$W_{\text{enc}} = \begin{pmatrix} 1 & 0 \\ -0.5 & 0.87 \\ -0.5 & -0.87 \end{pmatrix} \begin{matrix} \leftarrow d_A \\ \leftarrow d_B \\ \leftarrow d_C \end{matrix},\qquad W_{\text{dec}} = W_{\text{enc}}^{\top} = \begin{pmatrix} d_A & d_B & d_C \end{pmatrix}$$</p>
+<p>$W_{\text{enc}}$ 是 $3 \times 2$，每行一个探测器；$W_{\text{dec}}$ 是 $2 \times 3$，每列一个字典方向。编码器和解码器共用同一组方向，只是这个例子为了好算；真实的 SAE 两边分开学。</p>
+<p>输入 $x = (2, 0)$，意思是"只有特征 A 亮，强度 2"。编码就是 $W_{\text{enc}}x$，即拿 $x$ 和每一行做内积：</p>
 <table>
 <thead>
 <tr>
@@ -10283,11 +10300,15 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 <p><strong>第二项为什么不能少</strong></p>
 <p>换一组 $f = (3, 1, 1)$：$3\,d_A + d_B + d_C = (3, 0) + (-1, 0) = (2, 0)$，同样完美还原，但 $\|f\|_1 = 5$。</p>
+<p>注意，上面写死的编码器（偏置为 0）算不出 $(3, 1, 1)$，它只会给出 $(2, 0, 0)$。这里是从<strong>训练</strong>的角度说的：训练时 $W_{\text{enc}}$ 和 $b_{\text{enc}}$ 都是自由学的，比如把偏置学成 $b_{\text{enc}} = (1, 2, 2)$，这个输入就会编码成 $(3, 1, 1)$。问题是训练会把编码器推向哪一种。</p>
 <p>只要 $m &gt; d_{\text{model}}$，同一个 $x$ 就有<strong>无数种拼法</strong>。只看还原误差，没法从中挑出一种。L1 会挑总亮度最小的那种，也就是"这是特征 A，强度 2"，可解释的结论就来自这里。</p>
 <figure><img src="sae-toy.png" alt="SAE 的玩具例子。左图：2 维平面上有 3 个相隔 120° 的特征方向 d_A、d_B、d_C。x = (2, 0) 可以直接用 2·d_A 到达（蓝色实线，L1 = 2），也可以绕路 d_B + 3·d_A + d_C 到达（橙色虚线，L1 = 5），两种还原误差都是 0。右图：编码时 3 个探测器的内积是 2、−1、−1，过 ReLU 得到 f = (2, 0, 0)，解码得到 2·d_A = (2, 0)，损失为 0 + 2λ"><figcaption>SAE 的玩具例子。左图：2 维平面上有 3 个相隔 120° 的特征方向 d_A、d_B、d_C。x = (2, 0) 可以直接用 2·d_A 到达（蓝色实线，L1 = 2），也可以绕路 d_B + 3·d_A + d_C 到达（橙色虚线，L1 = 5），两种还原误差都是 0。右图：编码时 3 个探测器的内积是 2、−1、−1，过 ReLU 得到 f = (2, 0, 0)，解码得到 2·d_A = (2, 0)，损失为 0 + 2λ</figcaption></figure>
 <p><strong>两个训练细节，这个例子里都能看到</strong></p>
 <ol>
-<li><strong>L1 会把亮着的特征往小压（shrinkage）。</strong> 只亮 A 时，损失是 $(2 - f_A)^2 + \lambda f_A$，最小点在 $f_A = 2 - \lambda/2$。取 $\lambda = 0.4$，$f_A$ 被压到 1.8，还原只有原来的 90%。下文的三个变体就是为了绕开这一点。</li>
+<li><strong>L1 会把亮着的特征往小压（shrinkage）。</strong> 只亮 A 时，损失是 $(2 - f_A)^2 + \lambda f_A$，最小点在 $f_A = 2 - \lambda/2$。取 $\lambda = 0.4$，$f_A$ 被压到 1.8，还原只有原来的 90%。下文的三个变体就是为了绕开这一点。<ul>
+<li><strong>为什么优化器愿意少还原一点</strong>：把 $f_A$ 从 2 往下压一点点 $\delta$，还原误差是平方项，只多出 $\delta^2$；L1 是线性项，实打实省下 $\lambda\delta$。$\delta$ 很小时 $\delta^2$ 远小于 $\lambda\delta$，压是划算的。一直压到"再压一点多出的误差"追上"省下的电费"才停：前者的增速是 $2\delta$，后者是 $\lambda$，所以停在 $\delta = \lambda/2$。</li>
+</ul>
+</li>
 <li><strong>不管住 $d_j$ 的长度，L1 可以被"钻空子"。</strong> 把 $f_A$ 缩小 10 倍到 0.2，同时把 $d_A$ 放大 10 倍到 $(10, 0)$，还原结果不变，L1 却从 2 降到 0.2。所以实际训练都会约束方向的长度：<ul>
 <li>Bricken et al. 2023 规定 $W_{\text{dec}}$ 的每一列都是单位长度。</li>
 <li>Templeton et al. 2024 把惩罚改成 $\lambda \sum_j f_j \|d_j\|_2$。原文说明这样做正是为了防止 SAE 用"$f$ 变小、解码向量变大"的方式绕过 L1。</li>
@@ -10298,10 +10319,11 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <ul>
 <li><strong>小模型上的"阿拉伯文字"特征</strong>（Bricken et al. 2023）<ul>
 <li>实验设置：模型是单层 Transformer，MLP 只有 512 个神经元。SAE 拆的就是这 512 维的 MLP 激活。字典大小从 512（1 倍）试到 131072（256 倍），详细分析的是 4096 个特征（8 倍）的那一版。</li>
-<li>特征本身：其中 A/1/3450 号特征对用阿拉伯字母书写的文字（阿拉伯语、波斯语、乌尔都语）有反应。阿拉伯文字只占训练 token 的 0.13%，却占这个特征亮起时的 81%；激活值超过 5 时，这一比例升到 98%。</li>
+<li>特征本身：编号 A/1/3450 是论文的命名，A 指模型（他们训了 A、B 两个单层 Transformer），1 指第几次字典学习运行（A/1 就是上面 4096 个特征的那一版），3450 是特征序号。这个特征对用阿拉伯字母书写的文字（阿拉伯语、波斯语、乌尔都语）有反应。阿拉伯文字只占训练 token 的 0.13%，却占这个特征亮起时的 81%；激活值超过 5 时，这一比例升到 98%。</li>
 <li>在神经元里找不到它：<ul>
 <li>前 20 个最强样例里出现阿拉伯文字的神经元只有一个，而且只有一条样例。</li>
 <li>把这个特征的方向写成神经元的组合，有 27 个神经元的系数绝对值不小于 0.1，绝对值最大的三个还都是负的。</li>
+<li>为什么这说明它"藏"在神经元里（笔者的理解）：如果有一个神经元就是这个特征，应该看到一个很大的正系数。实际看到的是贡献摊在二十多个神经元上，分量最大的三个还是反方向的。没有哪个神经元单独代表它，所以逐个翻神经元的最强样例，基本看不到阿拉伯文字。</li>
 <li>和它最相关的 489 号神经元，对一堆非英语语言都亮。作者的解释是：不同语言很少同时出现，正适合叠放在同一批神经元里（8.3）。</li>
 </ul>
 </li>
@@ -10315,11 +10337,27 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 </li>
 </ul>
+<p><strong>上面的"固定在某个值"具体怎么做</strong>（Templeton et al. 2024 的 Feature Steering 一节）：</p>
+<ol>
+<li><strong>不删原层，只在那个位置拦一下</strong>：原模型照常跑到 SAE 所在的位置，拿到激活 $x$。</li>
+<li><strong>拆成两部分</strong>：$x = \hat x + (x - \hat x)$，前一项是 SAE 的还原，后一项是还原误差。</li>
+<li><strong>改特征，误差原样留着</strong>：把目标特征 $f_j$ 改成 $c$，重新解码得到 $\hat x'$，再把误差加回去：</li>
+</ol>
+<p>$$x_{\text{new}} = \hat x' + (x - \hat x) = x + (c - f_j)\,d_j$$</p>
+<ol start="4">
+<li><strong>用 $x_{\text{new}}$ 接着跑后面的层</strong>，每个 token 位置都这样改。</li>
+</ol>
+<ul>
+<li>右边那个等式是因为解码是线性的：$\hat x'$ 和 $\hat x$ 只差第 j 项，$\hat x' - \hat x = (c - f_j)\,d_j$。所以这种干预等于沿 $d_j$ 方向推一把，其他部分一点不动；不改特征时（$c = f_j$），$x_{\text{new}}$ 就是原来的 $x$。</li>
+<li>为什么不直接拿 $\hat x'$ 塞回去（笔者的解释）：SAE 的还原并不完整，前面说过 Templeton 的 SAE 只保证解释至少 65% 的方差。直接用 $\hat x'$，等于把 SAE 没还原出的那部分也一起扔掉，模型行为的变化就分不清是改特征造成的，还是丢信息造成的。</li>
+<li>原文还提到两点：固定的值可以是负数（就是往 $d_j$ 的反方向推）；想看到明显效果，往往要把特征固定到训练数据里从没出现过的大小。</li>
+</ul>
 <p><strong>为什么 L1 不理想</strong></p>
+<p>这一小节先把 L1 + ReLU 的毛病诊断清楚，解决办法在后面的三个变体里。</p>
 <p>真正想要的是"非零的个数少"，也就是 L0 范数 $\|f\|_0$（数一数 $f$ 里有几个非零）。但 L0 是个计数，不可导，所以最早用 L1 代替。</p>
 <p>L1 有个副作用：它惩罚的是数值大小，会把亮着的特征也往小压（shrinkage），还原结果就系统性偏小。上面例子里，2 就被压成了 1.8。</p>
 <p>从激活函数的形状也能看出这个问题。ReLU 版的 SAE 要过滤掉微弱的噪声，只能靠一个负偏置当门槛。可同一个偏置也会把过了门槛的值整体减小，"亮不亮"和"亮多少"被绑在了一起（下图 ①，这是笔者从函数形状上的解读）。</p>
-<p>后来的三个主流变体都在绕开这一点。下面依次看。</p>
+<p>诊断到此为止。后来的三个主流变体都在绕开这一点，下面依次看。</p>
 <figure><img src="sae-variants.png" alt="三种激活方式的对比。① ReLU 加偏置 −0.2：低于 0.2 输出 0，高于 0.2 的输出比输入整体少 0.2，预激活 2 变成 1.8。② JumpReLU 门槛 θ = 0.5：低于门槛输出 0，高于门槛原样输出，预激活 2 仍是 2。③ TopK，k = 2：8 个特征的预激活是 2、0.3、−0.6、1.1、0.45、−0.2、0.15、0.7，只保留最大的 2 和 1.1，其余置 0"><figcaption>三种激活方式的对比。① ReLU 加偏置 −0.2：低于 0.2 输出 0，高于 0.2 的输出比输入整体少 0.2，预激活 2 变成 1.8。② JumpReLU 门槛 θ = 0.5：低于门槛输出 0，高于门槛原样输出，预激活 2 仍是 2。③ TopK，k = 2：8 个特征的预激活是 2、0.3、−0.6、1.1、0.45、−0.2、0.15、0.7，只保留最大的 2 和 1.1，其余置 0</figcaption></figure>
 <p><strong>① TopK</strong>（Gao et al. 2024，OpenAI）</p>
 <p>$$z = \text{TopK}\big(W_{\text{enc}}(x - b_{\text{pre}})\big),\qquad \hat x = W_{\text{dec}}\,z + b_{\text{pre}},\qquad \mathcal{L} = \|x - \hat x\|^2$$</p>
@@ -10410,6 +10448,8 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层：</p>
 <p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat y = W_{\text{dec}} f + b_{\text{dec}},\qquad \mathcal{L} = \|\text{MLP}(x) - \hat y\|^2 + \lambda\|f\|_1$$</p>
 <p>和 SAE 的公式只差一处：SAE 的目标是还原<strong>输入</strong> $x$，transcoder 的目标是还原 MLP 的<strong>输出</strong>。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。</p>
+<figure><img src="sae-vs-transcoder.png" alt="SAE 和 transcoder 并排对比。两者结构相同：输入 x（d_model 维）经编码器 W_enc（m × d_model）和 ReLU 得到 m 维、只亮几个的特征 f，再经解码器 W_dec（d_model × m）输出。SAE 的输出是 x̂ ≈ x，损失是 ‖x − x̂‖² + λ‖f‖₁。transcoder 的输入是 MLP 的输入，原 MLP 只用来给出训练目标，输出 ŷ ≈ MLP(x)，损失是 ‖MLP(x) − ŷ‖² + λ‖f‖₁。SAE 的输出不送回模型；transcoder 的输出可以顶替原 MLP，加回残差流"><figcaption>SAE 和 transcoder 并排对比。两者结构相同：输入 x（d_model 维）经编码器 W_enc（m × d_model）和 ReLU 得到 m 维、只亮几个的特征 f，再经解码器 W_dec（d_model × m）输出。SAE 的输出是 x̂ ≈ x，损失是 ‖x − x̂‖² + λ‖f‖₁。transcoder 的输入是 MLP 的输入，原 MLP 只用来给出训练目标，输出 ŷ ≈ MLP(x)，损失是 ‖MLP(x) − ŷ‖² + λ‖f‖₁。SAE 的输出不送回模型；transcoder 的输出可以顶替原 MLP，加回残差流</figcaption></figure>
+<p>上图看结构，下图看它们各自在模型里读哪里、写到哪里，再加上跨层的版本：</p>
 <figure><img src="sae-transcoder.png" alt="SAE、transcoder、跨层 transcoder 的对比。① SAE 从残差流读出激活 x，经过很宽很稀疏的特征层，还原出 x̂ ≈ x，还原结果不送回模型。② transcoder 读 MLP 的输入 x，输出模仿 MLP(x) 并加回残差流，原来的 MLP 被替换掉。③ 跨层 transcoder 的一个特征在某一层从残差流读入，同时写到第 ℓ、ℓ+1、ℓ+2 层 MLP 的输出上"><figcaption>SAE、transcoder、跨层 transcoder 的对比。① SAE 从残差流读出激活 x，经过很宽很稀疏的特征层，还原出 x̂ ≈ x，还原结果不送回模型。② transcoder 读 MLP 的输入 x，输出模仿 MLP(x) 并加回残差流，原来的 MLP 被替换掉。③ 跨层 transcoder 的一个特征在某一层从残差流读入，同时写到第 ℓ、ℓ+1、ℓ+2 层 MLP 的输出上</figcaption></figure>
 <p><strong>跨层 transcoder（cross-layer transcoder，CLT）</strong>：Anthropic 2025 年的电路追踪（Ameisen et al. 2025，<em>Circuit Tracing</em>；Lindsey et al. 2025，<em>On the Biology of a Large Language Model</em>）用的是这个版本。原文的定义是：每个特征从<strong>某一层</strong>的残差流读入，然后写到<strong>之后所有层</strong> MLP 的输出上。</p>
 <p>为什么要跨层：同一个概念可能被好几层 MLP 一点点地写进残差流。单层 transcoder 得在每一层各学一份；跨层版本让一个特征一次写完，电路图里的节点就少了很多。这是笔者对动机的概括。</p>
