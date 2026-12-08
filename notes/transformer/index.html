@@ -2623,6 +2623,13 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </blockquote>
 <hr />
 <h2 id="3-ffn" class="anchored" data-num="3"><span class="clause">3</span><span class="htext">FFN</span><button class="cite" type="button" data-ref="3" aria-label="复制章节引用">§</button></h2>
+<p><strong>FFN 和 MLP 指的是同一块</strong>：</p>
+<ul>
+<li><strong>FFN</strong>（feed-forward network，前馈网络）是原始论文的叫法，<em>Attention Is All You Need</em> 3.3 节标题就是 "Position-wise Feed-Forward Networks"。</li>
+<li><strong>MLP</strong>（multilayer perceptron，多层感知机）说的是它的结构：几层"矩阵乘 + 非线性"叠在一起，层数不限。Transformer 每层里的这一块是只有一个隐藏层的 MLP：先把 4608 维升到 36864 维、过非线性，再降回 4608 维，一共两次矩阵乘，所以也常说"两层 MLP"。这里的"两层"数的是权重矩阵，不是两个 Transformer 层：Gemma 2 27B 有 46 个 Transformer 层，每层各有一块这样的 MLP。GeGLU 有三个矩阵，但 $W_{gate}$ 和 $W_{up}$ 是并排的两个升维矩阵（结果逐元素相乘），仍算一步，所以还是"升一次、降一次"。</li>
+<li><strong>position-wise</strong> 的意思是它对每个 token 单独作用，token 之间不交换信息；交换信息是 attention 的事（<a href="#24-token-mixing-vs-channel-mixing">2.4</a>）。</li>
+<li>两个名字都常见：Hugging Face 的 Gemma 2 代码里，这一块的类名是 <code>Gemma2MLP</code>，三个矩阵叫 <code>gate_proj</code>、<code>up_proj</code>、<code>down_proj</code>（对应下面的 $W_{gate}$、$W_{up}$、$W_{down}$）。第 8、13 章的可解释性文献习惯说"MLP 层""MLP 神经元"，指的都是这一块；"神经元"就是中间那 36864 维里的一维。</li>
+</ul>
 <h3 id="31-geglu-的三个矩阵" class="anchored" data-num="3.1"><span class="clause">3.1</span><span class="htext">GeGLU 的三个矩阵</span><button class="cite" type="button" data-ref="3.1" aria-label="复制章节引用">§</button></h3>
 <p>原始 Transformer（2017）：</p>
 <p>$$\text{FFN}(x) = \text{ReLU}(xW_1)\,W_2 \qquad \text{两个矩阵}$$</p>
@@ -2943,7 +2950,7 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 </tr>
 </tbody>
 </table>
-<p>FFN : Attention ≈ <strong>9 : 1</strong>。Transformer 论文叫《Attention Is All You Need》，但真正装参数的是那个平平无奇的 MLP。</p>
+<p>FFN : Attention ≈ <strong>9 : 1</strong>。Transformer 论文叫《Attention Is All You Need》，但真正装参数的是那个平平无奇的 FFN（也就是 MLP，见第 3 章开头）。</p>
 <p><strong>逐个矩阵算一遍</strong>（Gemma 2 27B 一层，配置见 <a href="#01-架构参数">0.1</a>：d_model = 4608，32 个 Q 头、16 个 KV 头，head_dim = 128，FFN 中间宽度 36864）。一个 $n_{in} \times n_{out}$ 的矩阵有 $n_{in} \times n_{out}$ 个参数（Gemma 2 的线性层没有 bias）：</p>
 <table>
 <thead>
