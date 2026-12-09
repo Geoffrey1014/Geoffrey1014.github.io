@@ -10445,9 +10445,45 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>Gemma Scope</strong>（Lieberum et al. 2024，Google DeepMind）为 Gemma 2 2B 和 9B 的所有层、所有子层都训练了 SAE（JumpReLU 变体），<strong>27B 只覆盖了部分层</strong>。本文的主角也有现成的 SAE 可以用</li>
 <li><strong>Gemma Scope 2</strong>（Google DeepMind，2025-12-19）覆盖 Gemma 3 全部尺寸（270M–27B）及其对话版：每一层都有 SAE 和 transcoder，另有 skip-transcoder 和跨层 transcoder。官方说用 Matryoshka 训练修掉了第一版的一些缺陷</li>
 </ul>
-<p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层：</p>
+<p><strong>Transcoder</strong>（Dunefsky et al. 2024）：SAE 只是给某一层的激活做分解，不说明这一层<strong>算</strong>了什么。Transcoder 改为直接<strong>替换整个 MLP</strong>：输入是 MLP 的输入，输出要模仿 MLP 的输出，中间是一个更宽、更稀疏的隐藏层。</p>
+<ul>
+<li><strong>直觉</strong>（类比）：可以把它看成对<strong>单个 MLP 层</strong>做蒸馏。老师是原来的 MLP，中间层 36864 维，激活不算稀疏；学生也是一个 MLP，中间层宽得多，每次只亮几十个。学生只学老师这一层"输入 → 输出"的映射，不管模型的其他部分。</li>
+<li><strong>和 SAE 的结构差别</strong>：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>SAE</th>
+<th>transcoder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>读什么</td>
+<td>某个位置的激活 $x$，比如残差流</td>
+<td>MLP 的输入 $x$</td>
+</tr>
+<tr>
+<td>要还原什么</td>
+<td>$x$ <strong>自己</strong>，原地重建</td>
+<td>$\text{MLP}(x)$，即 MLP 的<strong>输出</strong></td>
+</tr>
+<tr>
+<td>输入和目标</td>
+<td>同一个向量</td>
+<td>两个不同的向量，学的是一个映射</td>
+</tr>
+<tr>
+<td>能不能顶替一步计算</td>
+<td>不能：它还原的是某个中间值，不对应哪一步计算</td>
+<td>能：可以替换那一层 MLP，拼成下文的替换模型</td>
+</tr>
+</tbody>
+</table>
+<p>公式：</p>
 <p>$$f = \text{ReLU}(W_{\text{enc}}x + b_{\text{enc}}),\qquad \hat y = W_{\text{dec}} f + b_{\text{dec}},\qquad \mathcal{L} = \|\text{MLP}(x) - \hat y\|^2 + \lambda\|f\|_1$$</p>
-<p>和 SAE 的公式只差一处：SAE 的目标是还原<strong>输入</strong> $x$，transcoder 的目标是还原 MLP 的<strong>输出</strong>。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>。</p>
+<p>和 SAE 的公式只差一处：SAE 的目标是还原<strong>输入</strong> $x$，transcoder 的目标是还原 MLP 的<strong>输出</strong>。这样就能顺着"输入 → 特征 → 输出"追踪计算，拼出<strong>电路</strong>（circuit）：模型完成某个具体任务时，真正起作用的那一小组部件（特征、神经元、注意力头）以及它们之间谁影响谁。</p>
 <figure><img src="sae-vs-transcoder.png" alt="SAE 和 transcoder 并排对比。两者结构相同：输入 x（d_model 维）经编码器 W_enc（m × d_model）和 ReLU 得到 m 维、只亮几个的特征 f，再经解码器 W_dec（d_model × m）输出。SAE 的输出是 x̂ ≈ x，损失是 ‖x − x̂‖² + λ‖f‖₁。transcoder 的输入是 MLP 的输入，原 MLP 只用来给出训练目标，输出 ŷ ≈ MLP(x)，损失是 ‖MLP(x) − ŷ‖² + λ‖f‖₁。SAE 的输出不送回模型；transcoder 的输出可以顶替原 MLP，加回残差流"><figcaption>SAE 和 transcoder 并排对比。两者结构相同：输入 x（d_model 维）经编码器 W_enc（m × d_model）和 ReLU 得到 m 维、只亮几个的特征 f，再经解码器 W_dec（d_model × m）输出。SAE 的输出是 x̂ ≈ x，损失是 ‖x − x̂‖² + λ‖f‖₁。transcoder 的输入是 MLP 的输入，原 MLP 只用来给出训练目标，输出 ŷ ≈ MLP(x)，损失是 ‖MLP(x) − ŷ‖² + λ‖f‖₁。SAE 的输出不送回模型；transcoder 的输出可以顶替原 MLP，加回残差流</figcaption></figure>
 <p>上图看结构，下图看它们各自在模型里读哪里、写到哪里，再加上跨层的版本：</p>
 <figure><img src="sae-transcoder.png" alt="SAE、transcoder、跨层 transcoder 的对比。① SAE 从残差流读出激活 x，经过很宽很稀疏的特征层，还原出 x̂ ≈ x，还原结果不送回模型。② transcoder 读 MLP 的输入 x，输出模仿 MLP(x) 并加回残差流，原来的 MLP 被替换掉。③ 跨层 transcoder 的一个特征在某一层从残差流读入，同时写到第 ℓ、ℓ+1、ℓ+2 层 MLP 的输出上"><figcaption>SAE、transcoder、跨层 transcoder 的对比。① SAE 从残差流读出激活 x，经过很宽很稀疏的特征层，还原出 x̂ ≈ x，还原结果不送回模型。② transcoder 读 MLP 的输入 x，输出模仿 MLP(x) 并加回残差流，原来的 MLP 被替换掉。③ 跨层 transcoder 的一个特征在某一层从残差流读入，同时写到第 ℓ、ℓ+1、ℓ+2 层 MLP 的输出上</figcaption></figure>
@@ -10526,31 +10562,226 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </table>
 <h3 id="133-20252026-年的反转神经元本身没那么糟" class="anchored" data-num="13.3"><span class="clause">13.3</span><span class="htext">2025–2026 年的反转：神经元本身没那么糟</span><button class="cite" type="button" data-ref="13.3" aria-label="复制章节引用">§</button></h3>
 <p>前几年的主流做法是：神经元多义、不好读，所以先用 SAE 拆开，再分析拆出来的特征。2025–2026 年的一批工作从两个方向动摇了这个前提。</p>
-<p>下面反复出现两个评测用的术语，先说明：</p>
+<p><strong>先认识四个工具</strong></p>
+<p>后面的证据都用这几样东西来衡量，先说它们是什么、为什么这样设计。</p>
+<p><strong>① 线性探针：只读不改的诊断针</strong></p>
 <ul>
-<li><strong>线性探针（linear probe）</strong>：在激活 $h$ 上训练一个逻辑回归 $\sigma(w\cdot h + b)$，判断某种性质有没有，比如"这句话有没有恶意"。<strong>稠密探针</strong>用激活的全部维度当输入；用 SAE 特征的<strong>稀疏探针</strong>只允许挑其中几个特征当输入。13.6 ① 的差均值方向也可以看成一种不用训练的探针，直接取 $w = v$。</li>
-<li><strong>AUROC</strong>：探针给每个样本打一个分。任取一个正例和一个负例，正例得分更高的概率就是 AUROC。0.5 等于瞎猜，1 是完全分开。它不需要先选门槛。13.6 ① 的图里有一个 0.94 的例子。</li>
+<li><strong>直觉</strong>：想知道某一层的激活里"有没有"某个信息，比如"这句话带不带恶意"，就在这一层接一根诊断针，看能不能从激活里读出这个信息。Alain &amp; Bengio 2016 提出时的比喻是温度计：同时插在很多位置上量温度，但不改变被测的东西。</li>
+<li><strong>结构</strong>：输入是某层的激活 $h$，输出是一个概率。它就是一个逻辑回归：</li>
+</ul>
+<p>$$p(y = 1 \mid h) = \sigma(w \cdot h + b)$$</p>
+<ul>
+<li><strong>只读不改</strong>：训练时只更新 $w$ 和 $b$，梯度不往模型里传（原文的做法是 stop-gradient），模型本身一点不动。</li>
+<li><strong>为什么非要线性</strong>：探针越强，越可能是它<strong>自己学会了</strong>这个任务，而不是激活里本来就写着答案。Hewitt &amp; Liang 2019 用"控制任务"检验这一点：给每个词随机分配一个标签，这种标签在激活里不可能有，只能靠探针死记。<ul>
+<li>词性标注上，线性探针的真实任务准确率 97.2%，控制任务 71.2%；一层 MLP 探针是 97.3% 和 92.8%。</li>
+<li>两者在真实任务上几乎一样，但 MLP 探针连随机标签都能学到九成以上。所以 MLP 多出来的那 0.1 个点，很可能来自探针本身的表达能力。他们把"真实任务准确率减控制任务准确率"叫作<strong>选择性</strong>（selectivity），线性探针是 26.0，MLP 只有 4.5。</li>
+<li>原始的 Alain &amp; Bengio 给出的理由是另一条：线性探针的训练是凸问题，不会卡在局部最优；多层探针会丢掉这个性质。</li>
+</ul>
+</li>
+<li><strong>稠密探针 vs 稀疏探针</strong>：<ul>
+<li><strong>稠密探针</strong>：$h$ 的所有维度都能用，比如残差流的几千维。</li>
+<li><strong>稀疏探针</strong>：只允许用 $k$ 个维度。常见的挑法是：算每一维在正例和反例上的平均激活差，挑差得最多的 $k$ 维，再只在这 $k$ 维上训练逻辑回归。下面几篇论文都这么挑。维度可以是 SAE 特征，也可以是神经元。</li>
+<li>稀疏探针有两种用法：用 SAE 特征做，是看"几个特征能不能顶替整个激活"；用神经元做、取 $k = 1$，是看"有没有哪个神经元单独就代表这个概念"，这正好可以用来量多义性。</li>
+</ul>
+</li>
+<li><strong>不用训练的探针</strong>：13.6 ① 的差均值方向 $v = \bar h^{+} - \bar h^{-}$，直接拿 $w = v$ 当探针，那里解释了为什么不训练也行、为什么可以不要 $b$。</li>
+</ul>
+<p><strong>② AUROC：只看排序的打分</strong></p>
+<p>探针给每个样本打一个分。任取一个正例和一个负例，正例得分更高的概率就是 AUROC。0.5 等于瞎猜，1 是完全分开。它不需要先选门槛，也不受所有分数整体平移或按正数缩放的影响。13.6 ① 的图里有一个 0.94 的例子。</p>
+<p><strong>③ 可解释性基准：为什么要分代理指标和实际任务</strong></p>
+<ul>
+<li><strong>代理指标</strong>（proxy metric）：训练时就能算的数，主要是稀疏度（平均亮几个特征，L0）和还原得好不好（重建误差，或者把激活换成还原结果后语言模型的 loss 损失了多少）。SAE 训练本来就在优化这两样，所以它们一定会越来越好看。</li>
+<li><strong>实际任务</strong>：拿特征去做真正想做的事，比如探测概念、删除某类知识、去掉虚假相关。</li>
+<li><strong>为什么要分开</strong>：代理指标好看，不代表特征更好用；两者脱节时，只报代理指标会让人高估进展。SAEBench（Karvonen et al. 2025）的摘要原话是"代理指标上的进步不能可靠地转化为更好的实际表现"。</li>
+<li><strong>SAEBench 的 8 项指标</strong>：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>量什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Loss Recovered</td>
+<td>把激活换成 SAE 的还原结果后，语言模型的交叉熵恢复了多少（相对于把激活清零）</td>
+</tr>
+<tr>
+<td>自动解释</td>
+<td>让大模型给特征写一句描述，再只凭描述预测哪些句子会让它亮，按预测准确率打分</td>
+</tr>
+<tr>
+<td>稀疏探针</td>
+<td>上面 ① 的稀疏探针，主要看 $k = 1$</td>
+</tr>
+<tr>
+<td>特征吸收</td>
+<td>13.2 讲的吸收现象有多严重（首字母任务）</td>
+</tr>
+<tr>
+<td>RAVEL</td>
+<td>改特征能不能只改实体的某一个属性，而不影响其他属性</td>
+</tr>
+<tr>
+<td>遗忘</td>
+<td>压住某些特征能不能删掉生物安全知识（WMDP-bio），又不伤 MMLU</td>
+</tr>
+<tr>
+<td>SCR</td>
+<td>去掉少数几个特征，能不能把探针里的虚假相关（比如性别）去掉</td>
+</tr>
+<tr>
+<td>TPP</td>
+<td>去掉某一类的特征，是不是只影响这一类的探针</td>
+</tr>
+</tbody>
+</table>
+<p>论文明确叫"代理"的只有稀疏度和还原质量这类无监督指标；其余几项里，作者说稀疏探针和特征吸收偏诊断性质，遗忘、SCR、TPP 更接近实际应用。</p>
+<p><strong>④ 基于梯度的归因：一次反向传播给所有部件打分</strong></p>
+<ul>
+<li><strong>要回答的问题</strong>：在一条具体的 prompt 上，哪些神经元对答案贡献最大。最可靠的办法是把每个神经元改掉、重跑一遍（激活修补），但部件成千上万，跑不起。</li>
+<li><strong>做法</strong>：选一个标量指标 $m$，比如正确词和错误词的 logit 差。把神经元的激活从对照输入上的 $a'$ 换成当前输入上的 $a$，指标的变化用一阶近似估计：</li>
+</ul>
+<p>$$\Delta m \approx \frac{\partial m}{\partial a}\,(a - a')$$</p>
+<p>一次反向传播就得到所有神经元的偏导，所有分数一起算出来。</p>
+<ul>
+<li><strong>怎么验证找到的电路</strong>：只保留分数最高的那批神经元，其余的换成平均值（mean ablation），看模型行为还剩多少。<strong>忠实度</strong>（faithfulness）= 只留电路时指标保住的比例，理想是 1；<strong>完整度</strong>（completeness）= 把电路本身去掉后指标还剩的比例，理想是 0。</li>
+<li>它和 13.4 的 Jacobian lens 是同一种数学工具（一阶泰勒展开），13.4 ② 末尾有对照。</li>
 </ul>
 <p><strong>SAE 那一侧：拆出来的特征不稳定，也不一定更有用</strong></p>
 <ul>
-<li><strong>换个随机种子，特征就不一样了</strong>（Paulo &amp; Belrose 2025）：同一个模型、同一批数据，只改 SAE 的初始化种子。在 Llama 3 8B 一个 FFN 上训练的 13.1 万特征 SAE，<strong>只有约 30% 的特征在不同种子之间是共享的</strong>。作者的结论是：SAE 特征是激活空间的一种"实用的分解"，不是模型"真正在用"的那份特征清单<ul>
-<li><strong>"共享"怎么判定</strong>：把两次训练得到的特征分别按编码器方向、解码器方向做一一配对（匈牙利算法）。只有在两种配对里都配到同一个伙伴，而且两边的余弦都不低于 0.7，才算共享</li>
-<li><strong>对照</strong>：Pythia-160M 一个 32K 特征的 SAE 上是 42%。论文还发现，TopK SAE 比 L1 ReLU SAE 更依赖种子</li>
-<li>原文没有说明用的是 Llama 3 8B 的哪一层</li>
+<li><strong>换个随机种子，特征就不一样了</strong>（Paulo &amp; Belrose 2025）：同一个模型、同一批数据，只改 SAE 的初始化种子。在 Llama 3 8B 一个 FFN 上训练的 13.1 万特征 SAE，<strong>只有约 30% 的特征在不同种子之间是共享的</strong>。作者的结论是：SAE 特征是激活空间的一种"实用的分解"，不是模型"真正在用"的那份特征清单。<ul>
+<li><strong>"共享"怎么判定</strong>：把两次训练得到的特征分别按编码器方向、解码器方向做一一配对（匈牙利算法）。只有在两种配对里都配到同一个伙伴，而且两边的余弦都不低于 0.7，才算共享。</li>
+<li><strong>对照</strong>：Pythia-160M 一个 32K 特征的 SAE 上是 42%。论文还发现，TopK SAE 比 L1 ReLU SAE 更依赖种子。</li>
+<li>原文没有说明用的是 Llama 3 8B 的哪一层。</li>
 </ul>
 </li>
-<li><strong>下游任务上没有稳定优势</strong>（Kantamneni et al. 2025，Google DeepMind 等）：在数据少、类别不平衡、标签噪声、分布偏移四种情形下用 SAE 特征做探针，SAE 偶尔在个别数据集上更好，但<strong>加进 SAE 并不能稳定地胜过只用普通基线</strong></li>
-<li><strong>Google DeepMind 降低 SAE 的优先级</strong>（Smith et al.，2025-03-26，LessWrong / Alignment Forum 上的团队进展报告）：任务是检测用户的有害意图，并在训练时没见过的越狱类型上测试（分布外）。在残差流上训一个普通的稠密线性探针，训练集、验证集、分布外的 AUROC 分别是 1.0、1.0、0.999。换成 SAE 特征，只用 1 个特征的探针连训练集都拟合不了；用约 20 个特征的稀疏探针在分布内没问题，分布外明显变差；把 SAE 在对话数据上微调后，差距缩小约一半。SAE 唯一明显有用的地方是排查数据集，它找出了一个虚假的格式相关性。团队因此宣布"暂时降低 SAE 基础研究的优先级"，同时说明 SAE 不是没用，只是"短期内不太可能改变局面"</li>
-<li><strong>两个基准的横评</strong>：AxBench（Wu et al. 2025，ICML 2025，在 Gemma-2-2B 和 9B 上测）发现，<strong>控制模型行为</strong>（steering）上直接写 prompt 最好，微调其次；<strong>检测概念</strong>上差均值（difference-in-means，见 13.6 ①）这类基于表示的简单方法最好；两项任务上 SAE 都没有竞争力。SAEBench（Karvonen et al. 2025，ICML 2025）横评 8 种架构、200 多个 SAE、8 项指标，结论是"代理指标上的进步不能可靠地转化为实际任务上的进步"。所谓代理指标，是重建误差、稀疏度这类训练时就能算的数</li>
+<li><strong>拿 SAE 特征做探针，没有稳定优势</strong>（Kantamneni et al. 2025，Google DeepMind 等）：<ul>
+<li><strong>设置</strong>：Gemma-2-9B（在 Llama-3.1-8B 上复核），113 个二分类数据集，用 AUC 评分。SAE 探针按 ① 的办法挑 $k$ 个特征，可解释的版本 $k = 16$，追求性能的版本 $k = 128$。和直接在激活上训练的逻辑回归比。</li>
+<li><strong>四种困难情形</strong>：数据少、类别不平衡、标签有噪声、分布偏移。设想是 SAE 特征更"干净"，在这些情形下应该更占优。</li>
+<li><strong>结果</strong>：按数据集平均，SAE 探针在每种情形下都不如逻辑回归基线；正常条件下，把 SAE 探针加进候选也只让 AUC 变化 −0.003 ± 0.002。偶尔在个别数据集上更好，但不稳定。</li>
+</ul>
+</li>
+<li><strong>Google DeepMind 降低 SAE 的优先级</strong>（Smith et al.，2025-03-26，LessWrong / Alignment Forum 上的团队进展报告）：任务是检测用户的有害意图，并在训练时没见过的越狱类型上测试（分布外）。在残差流上训一个普通的稠密线性探针，训练集、验证集、分布外的 AUROC 分别是 1.0、1.0、0.999。换成 SAE 特征，只用 1 个特征的探针连训练集都拟合不了；用约 20 个特征的稀疏探针在分布内没问题，分布外明显变差；把 SAE 在对话数据上微调后，差距缩小约一半。SAE 唯一明显有用的地方是排查数据集，它找出了一个虚假的格式相关性。团队因此宣布"暂时降低 SAE 基础研究的优先级"，同时说明 SAE 不是没用，只是"短期内不太可能改变局面"。</li>
+<li><strong>两个基准的横评</strong>：<ul>
+<li><strong>AxBench</strong>（Wu et al. 2025，ICML 2025，Gemma-2-2B 和 9B，500 个概念）：<strong>控制模型行为</strong>（steering）上，直接写 prompt 最好，微调其次。<strong>检测概念</strong>用 AUROC 评，差均值 0.942、逻辑回归探针 0.940、ReFT-r1 0.938，三者没有统计显著差别；SAE 只有 0.695。两项任务上 SAE 都没有竞争力。</li>
+<li><strong>SAEBench</strong>（Karvonen et al. 2025，ICML 2025）：8 种架构、200 多个 SAE、上面 ③ 的 8 项指标。核心发现就是 ③ 引的那句：稀疏度和还原质量上的进步，不能可靠地变成实际任务上的进步。</li>
+</ul>
+</li>
 </ul>
 <p><strong>神经元那一侧：直接用神经元也能做得很好</strong></p>
+<p><strong>① 原始 FFN 的可解释性和 SAE 差不多</strong>（Ye et al. 2025，NeurIPS 2025，2026-12-09 核对全文）</p>
 <ul>
-<li><strong>可解释性和 SAE 差不多</strong>（Ye et al. 2025，NeurIPS 2025）：直接用 3.2 的 key-value 视角，拿现代可解释性基准去评测原始 FFN 的 key/value 向量。SAE 只带来"可观察但很小"的提升，有些方面原始 FFN 反而更好。作者称 FFN 是一个<strong>很强的基线</strong></li>
-<li><strong>电路在神经元基底上就是稀疏的</strong>（Arora et al. 2026，ICML 2026）：直接在 MLP 神经元上做基于梯度的归因和电路追踪。在主谓一致任务上，<strong>约 10² 个 MLP 神经元</strong>组成的电路就足以控制模型行为。在"某城市所在州的首府"这类两跳推理任务上，少量神经元编码了中间推理步骤，干预它们能改变输出。作者的结论是：<strong>MLP 神经元作为特征基底，和 SAE 一样稀疏</strong></li>
-<li><strong>很多 transcoder 特征其实就是神经元</strong>（Shabalin &amp; Piotrowski 2026，NeurIPS 2026 workshop）：分析 13 个公开的 transcoder，发现有一类特征的权重几乎和单个 MLP 神经元对齐，作者叫它"神经元特征"。在靠后的层，这类特征占了活跃特征的相当一部分。而且<strong>只有这类特征和原 MLP 有稳定的对应关系</strong>，其他特征换一次训练变化更大，也更接近随机初始化</li>
+<li><strong>设置</strong>：把 3.2 的 key-value 视角直接拿来当"特征"：神经元在激活函数（含门控）之后的值当特征激活，<code>W_down</code> 的对应行当特征方向，然后用 SAEBench 的指标给它打分，和同一位置上训练的 SAE、transcoder 比。看了 Gemma-2-2B、Gemma-2-9B、Llama-3.1-8B、GPT-2、Pythia-70M 的所有层；随机初始化的 Transformer 当下限。</li>
+<li><strong>对比</strong>（Gemma-2-2B 第 13 层，SAE / transcoder / 原始 FFN）：</li>
 </ul>
-<p><strong>MoE 的专家更干净</strong>（Herbst et al. 2026，ICML 2026）：用稀疏探针比较，MoE 模型里专家的神经元<strong>一致地比稠密 FFN 的神经元更少多义</strong>，而且路由越稀疏，差距越大。作者把原因归于稀疏性把神经元和专家推向单义。专家本身更像"细粒度的任务专家"，例如专管 LaTeX 里的闭合括号，而不是按学科划分的领域专家。这和 Mixtral 论文（Jiang et al. 2024）的路由分析一致：那里也没看到专家按学科分工。路由和细粒度专家见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>。</p>
-<p class="warn">⚠️ 保留：以上 2026 年的结论只核对了论文摘要。Shabalin &amp; Piotrowski 是 workshop 论文。另有一篇标题很像的 <em>Revenge of Monosemanticity</em>（Abedsoltan et al. 2026）是理论工作，研究的是聚类数据上的回归 MLP，<strong>不涉及语言模型</strong>，不要拿来当本章结论的证据。</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th style="text-align: right;">SAE</th>
+<th style="text-align: right;">transcoder</th>
+<th style="text-align: right;">原始 FFN</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>稀疏探针</td>
+<td style="text-align: right;">0.846</td>
+<td style="text-align: right;">0.854</td>
+<td style="text-align: right;">0.827</td>
+</tr>
+<tr>
+<td>自动解释</td>
+<td style="text-align: right;">0.782</td>
+<td style="text-align: right;">0.790</td>
+<td style="text-align: right;">0.710</td>
+</tr>
+<tr>
+<td>特征吸收（越低越好）</td>
+<td style="text-align: right;">0.087</td>
+<td style="text-align: right;">0.025</td>
+<td style="text-align: right;">0.000</td>
+</tr>
+<tr>
+<td>SCR</td>
+<td style="text-align: right;">0.170</td>
+<td style="text-align: right;">0.104</td>
+<td style="text-align: right;">0.041</td>
+</tr>
+</tbody>
+</table>
+<p>随机初始化的模型在稀疏探针和自动解释上是 0.798 和 0.679。</p>
+<ul>
+<li><strong>怎么读</strong>：SAE 在自动解释和 SCR 上稳定地好一点，原始 FFN 在特征吸收上更好（一个简单概念不会被拆成好几个特征）。人工标注 50 个特征，"概念性"特征的个数四种方法几乎一样（FFN 8 个，SAE 9 个，transcoder 11 个）。两边都做不好的是 RAVEL 的因果一项：改特征很难准确改掉目标属性。</li>
+<li><strong>结论</strong>：作者说 SAE 只带来"可观察但很小"的提升，有些方面原始 FFN 反而更好，FFN 是一个<strong>很强的基线</strong>，以后评测新的特征发现方法应该把它带上。</li>
+</ul>
+<p><strong>② 电路在神经元基底上就是稀疏的</strong>（Arora et al. 2026，ICML 2026，Transluce；2026-12-09 核对全文）</p>
+<ul>
+<li><strong>要挑战的共识</strong>：原文的说法是，"一般认为神经元本身不构成可解释的分析基底"，特征散在很多神经元上，所以电路追踪要先换到 SAE 特征上做。</li>
+<li><strong>关键设计</strong>：<ul>
+<li>用的是 MLP <strong>降维之前</strong>的激活（门控相乘之后、乘 <code>W_down</code> 之前），也就是 3.2 里 FFN 中间那一层（Gemma 2 27B 是 36864 维，Llama 3.1 8B 是 14336 维）。以前拿来和 SAE 比的常是 MLP 的<strong>输出</strong>（乘完 <code>W_down</code> 之后），那里没有特权基（13.1）。</li>
+<li>归因用 ④ 的梯度乘激活差，算在一个线性化的"替换模型"上（把归一化分母、门控里的 sigmoid 和 attention 模式冻住，前向不变，只改反向），一次反向传播就够；最后的忠实度都在原模型上验证。</li>
+</ul>
+</li>
+<li><strong>实验一：主谓一致</strong>（Llama 3.1 8B）：<ul>
+<li><strong>任务</strong>：给 "The parents" 要接 are，给 "The parent" 要接 is；还有带从句、带介词短语的变体。指标是动词单复数两个形式的 logit 差，300 对训练、40 对测试。</li>
+<li><strong>对比</strong>：MLP 降维前的激活，电路比用 MLP 输出小约 100 倍；约 200 个神经元就达到接近完美的忠实度和完整度。和 Llama Scope 的 SAE 特征比，同样稀疏程度下表现相当。</li>
+</ul>
+</li>
+<li><strong>实验二：两跳推理</strong>（Llama 3.1 8B Instruct）：<ul>
+<li><strong>任务</strong>：50 道题，形如 "What is the capital of the state containing Dallas?"，正确答案 Austin，要先想到 Texas 再想到首府。</li>
+<li><strong>找电路</strong>：追踪出 257 个高分神经元，作者人工挑出 23 个，分成 6 组：Dallas、Texas、"州"、"首府"、"说一个首府"、"说 Austin"。和 13.2 里 Lindsey et al. 2025 在 Claude 3.5 Haiku 上用 CLT 找到的那几类节点一一对应。</li>
+<li><strong>干预</strong>：把某一组神经元的激活乘一个系数（−4 到 4 之间）。除了"州"这一组，动其他任何一组都会改变排第一的输出。据论文图 6a：压低 Texas 组（×−4），模型改答别的州的首府（Columbus、Hartford）；把"说一个首府"组关掉（×0），模型改答 "Texas"（约 71%）。</li>
+<li><strong>单个神经元</strong>：只调第 23 层的一个"说首府"神经元，在 50 道题的多数题上，能把第一名在"首府"和"州名"之间来回切换。</li>
+<li><strong>说明什么</strong>：中间那一跳（Texas）确实由少数几个神经元承载，而且是因果上起作用的。这和 13.2 用 CLT 特征得到的电路结构一样，但没有训练任何字典。</li>
+</ul>
+</li>
+<li><strong>结论</strong>：原文称"首次在实验上表明，MLP 神经元作为特征基底，和 SAE 一样稀疏"，并建议新的字典学习方法都应该和神经元做对比。</li>
+<li><strong>局限</strong>（原文）：一个像样的电路里神经元还是太多，人很难逐个读，需要更好的分组和自动描述。另外，23 个神经元是人工挑的。</li>
+</ul>
+<p><strong>③ 很多 transcoder 特征其实就是神经元</strong>（Shabalin &amp; Piotrowski 2026，NeurIPS 2026 "Interpretability as a Science" workshop；2026-12-09 核对全文）</p>
+<ul>
+<li><strong>要挑战的共识</strong>：transcoder 的出发点是"神经元多义，不能直接当分析单位"，所以要另训一个更宽、更稀疏的 MLP 来替代（13.2）。</li>
+<li><strong>先把神经元也写成"特征"</strong>：GeGLU/SwiGLU 的神经元 $a_i = \sigma(g_i)\,u_i$ 可正可负，按符号拆成两个特征，各有一个有效的编码方向和解码方向（$\pm$<code>W_down</code> 的第 i 行）。每层只保留绝对值最大的约 64 个，原来的 MLP 本身就成了一个"窄的 transcoder"。</li>
+<li><strong>什么叫"神经元特征"</strong>：一个 transcoder 特征，它的编码器方向和解码器方向，与<strong>同一个</strong>神经元的有效编码、解码方向的余弦都超过门槛（多数分析取 0.7，按 transcoder 不同在 0.6–0.9 之间）。这样定义有依据：两种余弦的联合分布是双峰的，高相似的一簇和其余的分得很开。</li>
+<li><strong>有多常见</strong>（13 个公开 transcoder：Gemma Scope 2 的 Gemma 3 1B–27B、Qwen3 1.7B–14B 的社区 transcoder、Llama 3.1 8B，以及两个跨层 transcoder）：<ul>
+<li>在字典里占比不高：Gemma Scope 2 在 66% 深度处，从 1B 的 5.9% 到 27B 的 37.1%（门槛 0.6）。</li>
+<li>但它们亮得频繁（平均十倍以上），所以在实际亮起的特征里占多数：同一组从 57.9% 到 82.8%。</li>
+<li>按层看，靠前的层很少，从模型中段开始变多。归因图里靠后三分之一的层，除了一个 transcoder，神经元特征都占节点的 40% 以上。</li>
+</ul>
+</li>
+<li><strong>对比一：换种子还在不在</strong>（作者自己在 Gemma 3 4B 第 22 层训练的 TopK transcoder，每次亮 64 个）：<ul>
+<li><strong>做法</strong>：两次训练只差初始化种子。对 A 的每个特征，看 B 里有没有编码器、解码器余弦都超过 0.7 的对应特征。</li>
+<li><strong>结果</strong>：32k 宽时，跨种子共享的特征 9.8k 个，其中 7.6k 个是神经元特征；1M 宽时共享 22.0k 个，其中 10.5k 个是神经元特征。按表里的数算（笔者的算术），神经元特征九成以上能复现，其他特征只有约 9%（32k）到约 1%（1M）。</li>
+<li><strong>一个对照数</strong>：字典从 3.2 万扩到 100 万，稳定的特征也只有约 2.2 万个，和这一层按正负号拆开后的 20480 个神经元差不多。</li>
+<li><strong>保留</strong>：JumpReLU transcoder 不一样，262k 宽时有 6.7 万个跨种子稳定的特征，其中只有 1.3 万个是神经元特征；剩下那批稳定但不是神经元的特征是什么，作者没有分析。</li>
+</ul>
+</li>
+<li><strong>对比二：训练有没有把它们动过</strong>：比较训练后的编码器方向和它自己的随机初始值的余弦。<ul>
+<li>TopK transcoder 里，神经元特征的中位数接近 0，训练把它转到了完全不同的方向；非神经元特征的中位数是 +0.48，很多超过 0.8，几乎没被训练动过。</li>
+<li>JumpReLU 里大多数活跃特征都转动明显，所以这一条主要对 TopK 成立。</li>
+</ul>
+</li>
+<li><strong>对比三：和原 MLP 的局部线性行为对不对得上</strong>：比较 transcoder 和原 MLP 的雅可比（输入挪一点，输出怎么变）。整个 transcoder 的对齐度约 0.3；只用神经元特征就能达到这个数，只用非神经元特征只有约 0.05。</li>
+<li><strong>结论</strong>：transcoder 里和原 MLP 有稳定对应的，几乎只有那些本来就是神经元的特征。作者因此怀疑"在同一层里用字典学习把 MLP 神经元的叠加拆开"是否可行，建议以后都拿"按符号拆开、每层留约 64 个的神经元"当基线。</li>
+<li><strong>反例和局限</strong>：检测二元组（两个词连着出现）时 transcoder 明显更好：字典特征在 75.6% 的目标二元组上亮，神经元接近 0%。只看了基座模型和以英文为主的数据；神经元特征的判定依赖门槛。</li>
+</ul>
+<p><strong>MoE 的专家更干净</strong>（Herbst et al. 2026，ICML 2026，2026-12-09 核对全文）</p>
+<ul>
+<li><strong>怎么量多义性</strong>：用 ① 的稀疏探针，维度取专家（或稠密 FFN）里门控相乘之后的神经元，$k$ 从 1 取到 64。如果 $k = 1$ 就能把一个概念分得很好，说明有一个神经元专门对应它；如果要很大的 $k$ 才行，说明这个概念摊在很多神经元上。58 个概念，涵盖词性、LaTeX、代码和普通文本。</li>
+<li><strong>对比</strong>：6 个 MoE 和 6 个稠密模型，按激活参数量配对，例如 OLMoE-1B-7B 对 OLMo-1B、Qwen3-30B-A3B 对 Qwen3-4B。</li>
+<li><strong>结果</strong>：<ul>
+<li>差距在 $k = 1$ 时最大：MoE 专家经常接近满分，稠密模型明显吃力。</li>
+<li>不是参数多的缘故：OLMoE-1B-7B 每个 token 只激活约 1B 参数，却比激活 7B 的稠密 OLMo-7B 更不多义。</li>
+<li>路由越稀疏（激活专家数占总专家数的比例越小）越干净：Qwen3-30B-A3B（约 6%）好于最稠密的 Mixtral-8x7B（25%），后者仍好于对应的稠密模型。</li>
+</ul>
+</li>
+<li><strong>专家管什么</strong>：专家更像"细粒度的任务专家"，不是按学科分的领域专家。例子是 OLMoE 第 15 层 17 号专家，在 LaTeX 格式块里亮，专门推高 <code>}}</code> 这类闭合符号。这和 Mixtral 论文（Jiang et al. 2024）的路由分析一致：那里也没看到专家按学科分工。路由和细粒度专家见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>。</li>
+<li><strong>作者的保留</strong>：不主张专家完全单义；没有测 DeepSeek-V3 这类特别大的 MoE。</li>
+</ul>
+<p class="warn">⚠️ 保留：Arora et al.、Shabalin &amp; Piotrowski、Ye et al.、Herbst et al. 2026-12-09 读了全文；Arora 两跳实验里的百分比是从论文图上读的，正文没有列出。Shabalin &amp; Piotrowski 是 workshop 论文。另有一篇标题很像的 <em>Revenge of Monosemanticity</em>（Abedsoltan et al. 2026）是理论工作，研究的是聚类数据上的回归 MLP，<strong>不涉及语言模型</strong>，不要拿来当本章结论的证据。</p>
 <p><strong>旁支：怎么比较两个网络的"表征"</strong></p>
 <p>上面换种子的实验，比的是一个个特征。另一类方法不拆特征，直接问：两个网络（或同一网络的两层）对同一批输入的整体表征像不像。</p>
 <ul>
@@ -10616,6 +10847,46 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>为什么要算之后的位置</strong>：中间层写下的内容不一定是为了预测<strong>下一个</strong>词，也可能是在为后面几个词做准备，比如写诗时提前想好的韵脚。把未来位置都算进去，读出来的就是"迟早要说出口的东西"。论文也试了只看当前位置的版本，定性结论不变。</li>
 <li><strong>为什么可以用 $J_\ell h_\ell$ 去近似最终层</strong>：把第 ℓ 层之后的所有层看成一个整体函数 $F$，$h_{\text{final}} = F(h_\ell)$。在 $h_\ell$ 附近做一阶展开，$h_\ell$ 上的一个小变化 $\delta$ 会让 $h_{\text{final}}$ 变化约 $J\,\delta$。J-lens 把这个线性关系直接用到整个 $h_\ell$ 上，读出的是"$h_\ell$ 里的内容经过后面的加工，大致会变成什么"。这一步是近似，下面的玩具实验里 J-lens 也到不了 1，原因之一就在这里。</li>
 <li><strong>和 logit lens 的关系</strong>：logit lens 相当于 $J_\ell = I$，而且只看当前位置。越靠后的层，后面剩的层越少，$J_\ell$ 越接近 $I$，两者差别越小。</li>
+</ul>
+<p><strong>和"基于梯度的归因"是同一个工具</strong>（笔者的对照）</p>
+<p>13.3 的电路追踪和 13.6 ④ 的 APD 都用到梯度归因。它和 J-lens 在数学上是一回事：都把后面那一大段非线性网络，在当前点附近做一阶泰勒展开，当成线性的来用：</p>
+<p>$$F(h + \delta) \approx F(h) + \frac{\partial F}{\partial h}\,\delta$$</p>
+<p>区别在于对谁求导、在哪些输入上求、拿结果做什么：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>梯度归因</th>
+<th>Jacobian lens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>求导的对象</td>
+<td>一个<strong>标量</strong>指标 $m$，比如正确答案和错误答案的 logit 差</td>
+<td>最终层的<strong>整个</strong>残差流向量，$d$ 维</td>
+</tr>
+<tr>
+<td>导数的形状</td>
+<td>一个梯度向量：$m$ 对每个分量的偏导</td>
+<td>一个 $d \times d$ 的雅可比矩阵</td>
+</tr>
+<tr>
+<td>在哪些输入上求</td>
+<td><strong>一条</strong>具体的 prompt</td>
+<td>约 1000 条 prompt、所有位置<strong>取平均</strong></td>
+</tr>
+<tr>
+<td>拿来做什么</td>
+<td>估计"把这个神经元从 $a$ 改成 $a'$，指标变多少"：$\Delta m \approx \frac{\partial m}{\partial a}(a' - a)$，一次反向传播就能给所有神经元打分，用来找这条 prompt 上的电路</td>
+<td>得到一个和具体上下文无关的"翻译器"，把中间层的内容译成迟早要说出口的词</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>梯度归因为什么省事</strong>：真去改每个神经元、重跑一遍模型（激活修补，activation patching）最可靠，但有几万个神经元就要跑几万遍。一阶近似只要一次前向加一次反向。</li>
+<li><strong>J-lens 为什么要取平均</strong>：单条 prompt 的雅可比带着这条上下文的细节，取平均后留下的是后面各层"通常怎么加工"这个方向，读出来的东西更稳定。</li>
+<li><strong>共同的弱点</strong>：都是一阶近似。改动很大，或者网络在那一点附近很弯（比如激活函数饱和），近似就会偏。上面玩具实验里 J-lens 到不了 1，梯度归因的打分要拿真正的修补去抽查，都是这个原因。</li>
 </ul>
 <p>下面这个玩具实验演示这一点。12 层随机残差网络，在第 ℓ 层往残差流写入一个方向 $v$，比较两种预测和"最终 logit 实际变化"的余弦相似度：logit lens 预测为 $W_U v$，J-lens 预测为 $W_U J_\ell v$。</p>
 <figure><img src="interp-lens-toy.png" alt="玩具实验：12 层随机残差网络中，logit lens 与 Jacobian lens 预测最终 logit 变化的准确度。横轴是写入方向的层号 0 到 11，纵轴是预测与真实变化的余弦相似度。J-lens 从第 0 层的 0.61 升到最后一层的 0.96，logit lens 从 0.26 升到 0.93；每一层都是 J-lens 更高，越靠前的层差距越大"><figcaption>玩具实验：12 层随机残差网络中，logit lens 与 Jacobian lens 预测最终 logit 变化的准确度。横轴是写入方向的层号 0 到 11，纵轴是预测与真实变化的余弦相似度。J-lens 从第 0 层的 0.61 升到最后一层的 0.96，logit lens 从 0.26 升到 0.93；每一层都是 J-lens 更高，越靠前的层差距越大</figcaption></figure>
@@ -10827,6 +11098,12 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>检测</strong>：$\langle h, v\rangle$ 是把 $h$ 投影到 $v$ 上（差一个常数 $\|v\|$）。分数大，说明当前激活带有这种性质。</li>
 <li><strong>控制</strong>：在第 $\ell$ 层的残差流上加 $\alpha v$，就把模型往这个方向推；$\alpha&lt;0$ 则是抑制。</li>
 </ul>
+<p><strong>为什么不训练也能用</strong></p>
+<ul>
+<li><strong>方向从哪来</strong>：$v$ 就是两团点中心的连线。如果两组激活的散布形状相同、而且各个方向一样宽（协方差相同且各向同性），这条连线正好是最优的线性分类方向：Fisher 线性判别的方向是 $\Sigma^{-1}(\bar h^{+} - \bar h^{-})$，$\Sigma$ 是各向同性时就退化成 $v$。真实激活并不各向同性，所以 $v$ 不一定最优；好处是只算两个平均，没有要拟合的参数，样本少时也不容易学到偶然的规律（后半句是笔者的理解）。</li>
+<li><strong>检测时为什么可以没有偏置 $b$</strong>：普通探针是 $\sigma(w\cdot h + b)$。如果用 AUROC 评估，只看分数的<strong>排序</strong>：所有样本的分数加同一个 $b$，或乘同一个正数，谁高谁低都不变，AUROC 也不变。所以拿差均值当探针时只需要方向；要真的给每个样本判"是/否"、必须定一个门槛时，才需要 $b$。</li>
+<li><strong>控制时为什么加 $v$ 就有效</strong>：取 $\alpha = 1$，"没有"那组的平均激活加上 $v$，正好等于"有"那组的平均激活，$\bar h^{-} + v = \bar h^{+}$。所以加 $v$ 是把激活往"有这种性质"的那一团平移；$\alpha$ 调大调小，就是推多远。</li>
+</ul>
 <figure><img src="interp-diffmeans.png" alt="差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变"><figcaption>差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变</figcaption></figure>
 <ul>
 <li><strong>图 ①</strong>：两团点的均值相减，就是 $v$。绿色虚线把一个灰点沿 $v$ 平移，它就进了橙色区域。</li>
@@ -10924,7 +11201,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p><strong>APD</strong>（Braun et al. 2025，Apollo Research，arXiv 2501.14926）把参数拆成若干组件 $P_c$，要求三件事：</p>
 <ul>
 <li><strong>忠实</strong>：$\sum_c P_c$ 等于原权重。</li>
-<li><strong>最小</strong>：对每个输入，按梯度归因给组件打分，只把分数最高的几个加起来（实际按 batch 取 top-k），也要能还原输出。</li>
+<li><strong>最小</strong>：对每个输入，按梯度归因（13.3 的工具 ④）给组件打分，只把分数最高的几个加起来（实际按 batch 取 top-k），也要能还原输出。</li>
 <li><strong>简单</strong>：每个组件跨的秩越少越好。做法是惩罚组件里各个矩阵奇异值的 $L_p$ 范数之和，这叫 Schatten-p 范数。$p \le 1$ 时，它可以看成"所有活跃组件的秩之和"的一个可导替身。$p$ 是超参数，论文实验里取 1 或 0.9。</li>
 </ul>
 <p>APD 的麻烦是要对每个输入算梯度归因、再挑 top-k，成本高，而且对超参数敏感。SPD 是同一批作者的后续工作，换了一种判断"哪些组件重要"的办法。</p>
@@ -11002,7 +11279,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </tr>
 <tr>
 <td>SAE 拆出的是模型<strong>真正使用</strong>的单义特征</td>
-<td>⚠️ 存疑。换种子只有约 30% 特征共享；transcoder 中最稳定的那部分恰恰就是神经元；还有特征吸收这种悄悄失效的情况</td>
+<td>⚠️ 存疑。换种子只有约 30% 特征共享；TopK transcoder 中跨种子稳定的那部分大多就是神经元（JumpReLU 另有一批稳定但不是神经元的特征）；还有特征吸收这种悄悄失效的情况</td>
 </tr>
 <tr>
 <td>SAE 在下游任务上更好用</td>
@@ -11649,6 +11926,10 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <tr>
 <td>表征相似度（几何视角）</td>
 <td>Cayco-Gajic &amp; Pellegrino 2026, <em>Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds</em>（arXiv 2603.28764），定义 2.1、2.3，附录 A1.5、A1.7</td>
+</tr>
+<tr>
+<td>线性探针</td>
+<td>Alain &amp; Bengio 2016, <em>Understanding intermediate layers using linear classifier probes</em>（arXiv 1610.01644）；Hewitt &amp; Liang 2019, <em>Designing and Interpreting Probes with Control Tasks</em>（arXiv 1909.03368，EMNLP 2019）</td>
 </tr>
 <tr>
 <td>SAE 做探针的效果</td>
