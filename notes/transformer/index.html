@@ -118,6 +118,7 @@ th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft)
 thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
   text-transform:uppercase;color:var(--ink-3);font-weight:500;
   border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
 tbody tr:hover{background:var(--panel)}
 tbody tr:last-child td{border-bottom:none}
 th[style*="text-align: right"],td[style*="text-align: right"]{
@@ -10810,7 +10811,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 <p>和本章主线的关系（笔者的理解）：13.3 的种子实验说明"特征清单"不稳定。如果关心的是两个网络"算的是不是同一件事"，逐个特征去匹配可能不是合适的粒度，MSA 这类方法换了一种问法。</p>
 <h3 id="134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么" class="anchored" data-num="13.4"><span class="clause">13.4</span><span class="htext">从 logit lens 到 Jacobian lens：中间层准备说出口的是什么</span><button class="cite" type="button" data-ref="13.4" aria-label="复制章节引用">§</button></h3>
-<p><strong>一句话：想读中间层的残差流 $h_\ell$，就得把它翻译成词。logit lens 假设后面的层什么都不做，直接乘 $W_U$；Jacobian lens 先乘上"后面所有层的平均雅可比"，把后面的加工也算进去。Anthropic 2026 年用它在中间层找到一个容量很小、能被说出口的子空间，叫 J-space。</strong></p>
+<p><strong>一句话：想读中间层的残差流 $h_\ell$，就得把它翻译成词。logit lens 假设后面的层什么都不做，直接乘 $W_U$；Jacobian lens 先乘上"后面所有层的平均雅可比"，把后面的加工也算进去。Anthropic 2026 年用它在中间层找到一块容量很小、能被说出口的区域，叫 J-space（严格说它不是线性子空间，见 ③）。</strong></p>
 <p><strong>① 三种"镜头"</strong></p>
 <table>
 <thead>
@@ -10840,12 +10841,19 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </table>
 <p>logit lens 的公式按 Belrose et al. 2023 的写法，2020 年原帖里 LayerNorm 的具体位置没核对。</p>
 <p><strong>② $J_\ell$ 是什么</strong></p>
-<p>$$J_\ell = \mathbb{E}\left[\frac{\partial h_{\text{final},\,t'}}{\partial h_{\ell,\,t}}\right], \qquad t' \ge t$$</p>
+<p>$$J_\ell = \mathbb{E}_{\,t,\;t' \ge t,\;\text{prompt}}\left[\frac{\partial h_{\text{final},\,t'}}{\partial h_{\ell,\,t}}\right]$$</p>
 <ul>
-<li><strong>逐个元素看</strong>：$J_\ell$ 是 $d \times d$ 矩阵，第 $(a, b)$ 个元素的意思是"第 ℓ 层位置 t 的第 b 维加一点点，最终层位置 t' 的第 a 维平均跟着变多少"。雅可比的定义见 <a href="#44-雅可比与-0-次齐次">4.4</a>，链式法则见 <a href="#52-链式法则斜率相乘">5.2</a>。</li>
-<li><strong>期望对什么取</strong>：三样东西。一是源位置 t；二是 t 及其之后的所有位置 t'；三是约 1000 条类似预训练数据的 prompt。</li>
-<li><strong>为什么要算之后的位置</strong>：中间层写下的内容不一定是为了预测<strong>下一个</strong>词，也可能是在为后面几个词做准备，比如写诗时提前想好的韵脚。把未来位置都算进去，读出来的就是"迟早要说出口的东西"。论文也试了只看当前位置的版本，定性结论不变。</li>
-<li><strong>为什么可以用 $J_\ell h_\ell$ 去近似最终层</strong>：把第 ℓ 层之后的所有层看成一个整体函数 $F$，$h_{\text{final}} = F(h_\ell)$。在 $h_\ell$ 附近做一阶展开，$h_\ell$ 上的一个小变化 $\delta$ 会让 $h_{\text{final}}$ 变化约 $J\,\delta$。J-lens 把这个线性关系直接用到整个 $h_\ell$ 上，读出的是"$h_\ell$ 里的内容经过后面的加工，大致会变成什么"。这一步是近似，下面的玩具实验里 J-lens 也到不了 1，原因之一就在这里。</li>
+<li><strong>逐个元素看</strong>：$J_\ell$ 是 $d \times d$ 矩阵。按张量下标写，第 $(a, b)$ 个元素是 $\partial\,h[\text{final}, t', a] \,/\, \partial\,h[\ell, t, b]$，意思是"第 ℓ 层位置 t 的第 b 维加一点点，最终层位置 t' 的第 a 维平均跟着变多少"。雅可比的定义见 <a href="#44-雅可比与-0-次齐次">4.4</a>，链式法则见 <a href="#52-链式法则斜率相乘">5.2</a>。</li>
+<li><strong>期望对什么取</strong>：三样东西。一是源位置 t；二是 t 及其之后的所有位置 t'；三是 1000 条类似预训练数据的 prompt（论文附录：每条 128 个 token）。结果是每层一个固定的 $d \times d$ 矩阵。</li>
+<li><strong>为什么只看 $t' \ge t$</strong>：位置 t' 只能通过注意力看到它自己和之前的位置（因果掩码），所以 $t' &lt; t$ 时这个导数恒为 0，算进去也只是加零。</li>
+<li><strong>为什么还要看 $t' &gt; t$</strong>：中间层写下的内容不一定是为了预测<strong>下一个</strong>词，也可能是在为后面几个词做准备，比如写诗时提前想好的韵脚、心算的中间结果。论文的说法是，这样量的是这个向量"对当前和未来输出"可能产生的影响。只看未来位置、只看当前位置等变体，论文报告结果"相当一致"。</li>
+<li><strong>为什么要对很多 prompt 取平均</strong>：论文的原话是，单条 prompt 上的雅可比把两样东西混在一起：模型说出某个概念的<strong>一般倾向</strong>，和这个概念在<strong>当前上下文里的特定用途</strong>。平均掉后者，留下的就是不依赖具体任务的"翻译器"。所以论文选的是覆盖面宽、不针对任何任务的预训练式文本；附录还说，只用 10 条 prompt 算出来的 J-lens 就已经胜过 logit lens 和 tuned lens。</li>
+<li><strong>两个实现细节</strong>（论文附录 A.7）：Sonnet 4.5 上默认的目标层其实是<strong>倒数第二层</strong>，因为把最后一层也算进去有时会带来更多噪声；伪代码里对 t' 是先求和、再对 t 取平均。正文公式写的是最终层和期望，这里照正文写。</li>
+<li><strong>为什么可以用 $J_\ell h_\ell$ 去近似最终层</strong>（笔者的推导，论文没有展开）：把第 ℓ 层之后的所有层看成一个整体函数 $F$，$h_{\text{final}} = F(h_\ell)$。一阶展开说的是：在某个点 $h_0$ 附近加一个<strong>小</strong>扰动 $\delta$，$F(h_0 + \delta) \approx F(h_0) + J(h_0)\,\delta$。J-lens 把整个 $h_\ell$ 代进去，算 $J_\ell h_\ell$，这里藏着两层近似：<ol>
+<li><strong>把整个激活当成"小扰动"</strong>：相当于从原点展开、丢掉常数项 $F(0)$ 和所有高阶项。$h_\ell$ 并不小，所以这一步只能给出"大致方向"。读出时先做 norm、再过 softmax，整体缩放不影响排序，论文也只说 logit "在相差一个依赖数据的归一化因子的意义下"近似成立。</li>
+<li><strong>用平均雅可比代替当前输入自己的雅可比</strong>：$J_\ell$ 是很多 prompt 上的平均，不是这条 prompt 在这一点上的真实导数。论文自己的说法是"用单条 prompt 上的精确性，换一个固定的、与上下文无关的映射"。</li>
+</ol>
+</li>
 <li><strong>和 logit lens 的关系</strong>：logit lens 相当于 $J_\ell = I$，而且只看当前位置。越靠后的层，后面剩的层越少，$J_\ell$ 越接近 $I$，两者差别越小。</li>
 </ul>
 <p><strong>和"基于梯度的归因"是同一个工具</strong>（笔者的对照）</p>
@@ -10885,7 +10893,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </table>
 <ul>
 <li><strong>梯度归因为什么省事</strong>：真去改每个神经元、重跑一遍模型（激活修补，activation patching）最可靠，但有几万个神经元就要跑几万遍。一阶近似只要一次前向加一次反向。</li>
-<li><strong>J-lens 为什么要取平均</strong>：单条 prompt 的雅可比带着这条上下文的细节，取平均后留下的是后面各层"通常怎么加工"这个方向，读出来的东西更稳定。</li>
+<li><strong>J-lens 为什么要取平均</strong>：单条 prompt 的雅可比带着这条上下文的细节，取平均后留下的是后面各层"通常怎么加工"这个方向，读出来的东西更稳定（论文的理由见上面 ②）。</li>
 <li><strong>共同的弱点</strong>：都是一阶近似。改动很大，或者网络在那一点附近很弯（比如激活函数饱和），近似就会偏。上面玩具实验里 J-lens 到不了 1，梯度归因的打分要拿真正的修补去抽查，都是这个原因。</li>
 </ul>
 <p>下面这个玩具实验演示这一点。12 层随机残差网络，在第 ℓ 层往残差流写入一个方向 $v$，比较两种预测和"最终 logit 实际变化"的余弦相似度：logit lens 预测为 $W_U v$，J-lens 预测为 $W_U J_\ell v$。</p>
@@ -10897,52 +10905,288 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 <p>这只是机制演示，数字不代表真实模型；脚本 <code>fig_interp.py</code> 里有 assert 检查。</p>
 <p><strong>③ J-space：中间层的"全局工作空间"</strong></p>
-<p>Gurnee et al. 2026（<em>Verbalizable Representations Form a Global Workspace in Language Models</em>，Anthropic，arXiv 2607.15495）主要研究 Claude Sonnet 4.5，并在 Haiku 4.5 和 Opus 4.5 上复核。核心定义：</p>
+<p>Gurnee et al. 2026（<em>Verbalizable Representations Form a Global Workspace in Language Models</em>，Anthropic，arXiv 2607.15495，2026-12-11 核对全文）主要研究 Claude Sonnet 4.5，并在 Haiku 4.5 和 Opus 4.5 上复核。层号统一换算成 0–100 的相对深度。</p>
+<p><strong>定义：一块固定的公共白板</strong></p>
 <ul>
-<li><strong>J-lens 向量</strong>：把 $W_U J_\ell$ 的每一行（对应一个词）当成一个方向。</li>
-<li><strong>J-space</strong>：这些方向的<strong>稀疏非负组合</strong>，一次通常不超过 25 个。几何上，它是很多个 k 维锥体的并集。<ul>
-<li><strong>"锥体的并集"怎么理解</strong>：固定挑出 k 个词方向，只用非负系数组合它们，能到达的点构成一个以原点为顶点的锥。k = 2 时，就是两条射线夹着的一个扇形。每换一组词就得到另一个锥，J-space 就是所有这些锥合在一起。</li>
-<li><strong>它不是一个线性子空间</strong>：两个锥里的点相加，可能需要超过 25 个词方向才能表示，就不一定还在 J-space 里。</li>
+<li><strong>J-lens 向量</strong>：$W_U J_\ell$ 的每一行对应词表里的一个词 $q$，是第 ℓ 层残差流里的一个方向。直觉上，它是"往这个方向推一下，模型现在或稍后说出 $q$ 的倾向就会变大"的方向。词表有十几万个词，残差流只有几千维，所以这些方向远多于维数，是<strong>过完备</strong>的。</li>
+<li><strong>J-space</strong>：这些方向的<strong>稀疏非负组合</strong>能到达的点。论文说稀疏度 k 的取法"有些随意"，通常不超过 25。</li>
+<li><strong>"k 维锥体的并集"怎么理解</strong>：固定挑出 k 个词方向，只用非负系数组合它们，能到达的点构成一个以原点为顶点的锥。k = 2 时，就是两条射线夹着的一个扇形。每换一组词就得到另一个锥，J-space 就是所有这些锥合在一起。</li>
+<li><strong>它不是线性子空间</strong>：两个锥里的点相加，可能需要超过 k 个词方向才能表示，就不在 J-space 里了。所以本节说"区域"而不说"子空间"。</li>
+<li><strong>白板固定，写的内容在变</strong>：每层的 $J_\ell$ 是一个固定矩阵，所以这套方向（白板的格子）对所有 prompt 都一样；不同 prompt 只是在上面点亮不同的几个词。</li>
+<li><strong>怎么分解</strong>：给一个激活，用梯度追踪（gradient pursuit）找 J-space 里离它最近的点，这是 <strong>J-space 分量</strong>；剩下的差是<strong>非 J-space 分量</strong>。</li>
 </ul>
-</li>
-</ul>
-<p>主要发现：</p>
+<p><strong>几个例子：J-lens 读出了什么</strong></p>
 <table>
 <thead>
 <tr>
-<th>发现</th>
-<th>具体内容</th>
+<th>任务</th>
+<th>读到的东西</th>
+<th>出处</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>容量很小</td>
-<td>同一时刻大约只装得下<strong>几十个概念</strong>；它只占激活方差的不到 10%（用 k = 16 拼概念向量时，中位数是 6–7%）</td>
+<td>心算 <code>( 4 + 17 ) * 2 + 7 =</code>（Opus 4.5）</td>
+<td>约第 71 层开始分开：21 先排到第 1，约 8 层后 42 排到第 1，49 到最后几层才登顶</td>
+<td>§3.3</td>
 </tr>
 <tr>
-<td>只在中间一段出现</td>
-<td>按 0–100 的相对深度算，从约三分之一（约 38）到快到输出之前（约 92）才有连贯内容</td>
+<td>"离太阳第四近的行星的颜色是"</td>
+<td>先出现"颜色"，再出现 Mars，再出现 red</td>
+<td>附录 §A.5–A.6</td>
 </tr>
 <tr>
-<td>能说出口、能被操控</td>
-<td>论文设计了五项检验：口头报告、定向调制、内部推理、灵活泛化、选择性</td>
+<td>原样抄写 "The old painting hung crookedly on the wall"，同时被要求"想着柑橘类水果"</td>
+<td>跨多层读到 orange 排第一，而输出分布里看不出来</td>
+<td>§3.2</td>
 </tr>
 <tr>
-<td>承载不说出来的推理</td>
-<td>写诗时提前想好的韵脚 "fight" 能在 J-space 里读到，把它换成 "light"，模型写出的那一行会跟着变；心算多步算术时，中间结果依次在越来越深的层出现</td>
+<td>同一个抄写任务，被要求"心里算 3^2 - 2"</td>
+<td>较深的层先出现中间值 nine，再到答案 seven</td>
+<td>§3.2</td>
 </tr>
 <tr>
-<td>广播</td>
-<td>J-lens 向量和下游各组件的输入权重"组合得广泛得多"，即这里的内容会被后面很多部件读取</td>
+<td>写诗，第一行以 night 结尾</td>
+<td>第二行还没写，已能读到计划的韵脚 fight；把它换成 light，模型把 "coming fight" 改写成 "morning light"</td>
+<td>§3.3</td>
+</tr>
+<tr>
+<td>把 France 的 J-space 向量换成 China</td>
+<td>首都 paris→beijing，语言 french→chinese，大洲 europe→asia，货币 euro→yuan；全网格里首都和大洲 12/12 次成功，货币 8/12</td>
+<td>§3.4</td>
+</tr>
+<tr>
+<td>安全审计：勒索场景的对齐评测（Sonnet 4.5）</td>
+<td>中间层出现 fake、fictional，即模型意识到"这是测试"；消融这些词后，口头说出"这是评测"的比例从 71% 降到 3%，勒索从 0/180 升到 13/180</td>
+<td>§5.1</td>
+</tr>
+<tr>
+<td>安全审计：会钻奖励漏洞的模型样本（MacDiarmid et al.）</td>
+<td>读出被 fake、secretly、fraud、trick、hidden、deliberately 占据</td>
+<td>§5.4</td>
 </tr>
 </tbody>
 </table>
-<p>作者把它类比为认知科学里的<strong>全局工作空间理论</strong>（Global Workspace Theory）：大脑里有一个容量有限的"舞台"，上面的内容能被报告、并广播给各个模块。论文对这个类比加了很多保留，<strong>不是在主张模型有意识</strong>。</p>
+<p>最后一行来自专门训练出来的"模型样本"（model organism），不是正式发布的模型。</p>
+<p><strong>容量：方差占比很小，因果作用很大</strong></p>
+<p>论文里有两个数，量的东西不同，不要混在一起：</p>
+<ul>
+<li><strong>整个激活</strong>：J-space 分量只占激活方差的一小部分，"随层变化，但从不超过 10%"。这是超出同样大小的随机对照的部分，稀疏度取中位数占用量（约 25 个词）。</li>
+<li><strong>概念向量</strong>：中位数只有 6–7%。做法是：<ol>
+<li>让模型回答 "Tell me about {concept}"，取 Assistant 回复开始前那个位置的残差流；</li>
+<li>减去另外 100 个概念的平均，去掉提示模板本身的背景；</li>
+<li>用梯度追踪找它最主要的 k = 16 个 J-lens 向量的非负组合，作为 J-space 分量，剩下约 93% 是非 J-space 分量。</li>
+</ol>
+</li>
+<li><strong>为什么用"方差"衡量</strong>（笔者的解释，论文没说明）：减过均值后，"方差占比"就是平方范数的占比。J-space 分量是离原向量最近的点，残差和它垂直，所以两部分的平方范数正好相加等于总量，占比加起来是 100%。</li>
+<li><strong>因果检验</strong>：把三种向量缩放到相同大小后注入，看谁更能起作用。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>注入什么</th>
+<th style="text-align: right;">换概念实验：目标词进前 5</th>
+<th style="text-align: right;">注入实验：模型报告出这个概念</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>纯 J-lens 向量</td>
+<td style="text-align: right;">88%</td>
+<td style="text-align: right;">约 89%</td>
+</tr>
+<tr>
+<td>概念向量的 J-space 分量（约 6–7% 方差）</td>
+<td style="text-align: right;">59%</td>
+<td style="text-align: right;">约 79%</td>
+</tr>
+<tr>
+<td>非 J-space 分量（约 93% 方差）</td>
+<td style="text-align: right;">5%</td>
+<td style="text-align: right;">约 12%</td>
+</tr>
+<tr>
+<td>非 J-space 分量，同时把 J-space 坐标锁回原值</td>
+<td style="text-align: right;">降到 0</td>
+<td style="text-align: right;">约 3%</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>注入实验那一列和各自的最佳注入强度是从论文图 8 上读的：纯 J-lens 向量 0.02，J-space 分量 0.04，非 J-space 分量 0.16，锁定后 0.32。正文只说非 J-space 分量"即使注入强度大好几倍"也很少被报告出来。</li>
+<li><strong>说明什么</strong>：只占几个百分点方差的 J-space 分量，承担了模型"知道并说出这个概念"的几乎全部作用；占九成多方差的其余部分，单独注入几乎没用。锁住 J-space 坐标后它的作用降到零或接近零，笔者的理解是：J-space 不是附带的影子，而且非 J-space 分量那一点残余作用，也是通过改动 J-space 坐标实现的。</li>
+</ul>
+<p><strong>深度：三段</strong>（图 27 的标注）</p>
+<table>
+<thead>
+<tr>
+<th>相对深度</th>
+<th>论文的叫法</th>
+<th>读出来是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 到约 38</td>
+<td>感觉（sensory）</td>
+<td>读出很嘈杂，基本读不懂。论文明说分不清是 J-lens 在这些层退化了，还是这里真的没有能线性读出、又有因果作用的可说内容；"这里在做词法、句法处理"只是作者列出的一种可能</td>
+</tr>
+<tr>
+<td>约 38 到约 92</td>
+<td>工作空间（workspace）</td>
+<td>连贯的概念，上面的例子都在这一段</td>
+</tr>
+<tr>
+<td>约 92 到 100</td>
+<td>运动（motor）</td>
+<td>读出翻转成接下来要输出的那个词，驱动即将到来的输出</td>
+</tr>
+</tbody>
+</table>
+<p>论文承认这两个边界的划分"有些事后"，中间段有时也会读到下一个词。</p>
+<p><strong>五项检验：凭什么叫它"工作空间"</strong></p>
+<table>
+<thead>
+<tr>
+<th>检验</th>
+<th>要求</th>
+<th>关键实验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>口头报告</td>
+<td>问模型在想什么，它说出的就是这里的概念</td>
+<td>"想一种运动"时把 Soccer 换成 Rugby，模型说自己在想 Rugby；往用户那一轮注入"闪电"向量，模型也能报告出来</td>
+</tr>
+<tr>
+<td>定向调制</td>
+<td>被要求"心里想着"或"心算"时，能在这里放上、算出东西，而不影响输出</td>
+<td>上表的柑橘和 3^2 - 2；被要求"别想 X"时 X 反而出现（白熊效应）</td>
+</tr>
+<tr>
+<td>内部推理</td>
+<td>改这里的中间结果，结论跟着变</td>
+<td>两跳问题里把 spider 换成 ant，答案从 8 条腿变成 6 条；成功率 Haiku 54%、Sonnet 70%、Opus 70%</td>
+</tr>
+<tr>
+<td>灵活泛化</td>
+<td>从一个上下文取出的向量，放进另一个上下文，会被新上下文的"函数"正确使用</td>
+<td>上表的 France→China；192 个组合里，注入强度 1 倍时 76 个成功，2 倍时 101 个</td>
+</tr>
+<tr>
+<td>选择性</td>
+<td>不参与解析文本、保持语法通顺这类例行处理</td>
+<td>见下</td>
+</tr>
+</tbody>
+</table>
+<p>选择性是唯一一项要证明"它<strong>不</strong>做什么"的检验，论文用了两组实验：</p>
+<ul>
+<li><strong>换语言</strong>：把 Spanish 换成 French 后，问"这是什么语言"、"代表作家"、"怎么说你好"、"欧元之前的货币"，答案都翻成法语那一边（Hugo、Bonjour、Franc）；但接着写的文字仍是通顺的西班牙语，问"这段话有没有异常"仍回答 Yes。换行计数这类处理根本不在 J-space 里，也不受影响。</li>
+<li><strong>整段消融</strong>：在一段层里去掉每个位置读数最高的 10 个 J-lens 向量（排除干净运行时输出的那 10 个词）。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>消融范围</th>
+<th>层</th>
+<th style="text-align: right;">多跳问题准确率（干净时 98%）</th>
+<th style="text-align: right;">预训练文本 top-1 一致率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>轻</td>
+<td>62–71</td>
+<td style="text-align: right;">68%</td>
+<td style="text-align: right;">87%</td>
+</tr>
+<tr>
+<td>中</td>
+<td>54–79</td>
+<td style="text-align: right;">26%</td>
+<td style="text-align: right;">75%</td>
+</tr>
+<tr>
+<td>重</td>
+<td>42–88</td>
+<td style="text-align: right;">6%</td>
+<td style="text-align: right;">65%</td>
+</tr>
+<tr>
+<td>随机方向对照</td>
+<td>54–79</td>
+<td style="text-align: right;">98%</td>
+<td style="text-align: right;">96%</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>即使重度消融，MMLU、找不同、SQuAD、情感分类和语法可接受性（CoLA）都"基本不受影响"；凯撒密码、类比、摘要、TriviaQA、多跳问答、翻译和写十四行诗掉到比没消融的 Haiku 4.5 还低。</li>
+<li>论文的总结：J-space 被压住时，模型仍能解析、分类文本，从中摘取片段，但失去了"拼出对上下文的抽象刻画"的能力。</li>
+</ul>
+<p><strong>广播：为什么写上去的东西别处都能读到</strong></p>
+<p>打个比方：工作空间像一个公共广播频道，其余大部分计算像点对点私聊。论文从权重上找到了"广播"的证据：</p>
+<ul>
+<li><strong>下游读取</strong>：MLP 对 J-lens 方向的放大倍数，在工作空间开始之前约为 1，进入这一段后升到约 10 倍；对神经元自己的输出方向一直约为 1。最匹配 J-lens 向量的神经元比例，从工作空间之前的约 15% 升到这一段里的 60–65%。</li>
+<li><strong>上游写入</strong>：同样的规律也在写入一侧，但峰值在工作空间靠后的层。论文的说法是："很多处理单元在工作空间一形成就从里面读，而往里写最多发生在靠后的层。"</li>
+<li><strong>注意力</strong>：取注意力头里最强的 1% 当"广播头"。消融它们后，J-lens 读数的 recall@25 从对照的 0.86 降到 0.67；对注入"念头"的报告率从 0.54 降到 0.09；但只有 5% 的位置输出的第一名词变了（对照 2%）。也就是说，它们主要负责把工作空间的内容传到别的位置，不太影响眼前这一个词。</li>
+</ul>
+<p><strong>为什么只找得到这么小的一块</strong></p>
+<p>论文没有给出解释，只说"还没有弄清什么让一个表示进入工作空间"。能说的有两方面：</p>
+<ul>
+<li><strong>方法这一侧</strong>（有依据）：<ul>
+<li>取平均本身就会滤掉依赖上下文的成分，见下面 ④ 的 Ostrow et al.；他们还证明，J-lens 选出的方向可以只占任意小的方差，所以"方差占比小"不能说明"不重要"。</li>
+<li>J-lens 只能读出<strong>单个词</strong>能表达的概念，论文称之为"一袋概念"式的视图，承认它只是近似、不完整地刻画了工作空间。</li>
+</ul>
+</li>
+<li><strong>模型这一侧</strong>（论文只描述，不解释）：论文说激活的主体是 J-space 之外的信息，"模型的大部分计算在 J-space 之外进行"；J-space 之外有很多处理文本必需、但不对应可命名概念的低层特征，它们"没有理由被广泛广播"。至于"留一条低容量的公共通道是为了避免互相干扰"这类说法，论文里没有，是推测。</li>
+</ul>
+<p><strong>类比与保留</strong></p>
+<p>作者把它类比为认知科学里的<strong>全局工作空间理论</strong>（Global Workspace Theory）：大脑里有一个容量有限的"舞台"，上面的内容能被报告、并广播给各个模块。论文对这个类比加了很多保留：</p>
+<ul>
+<li>对现象意识"不持立场"，<strong>不是在主张模型有意识</strong>；</li>
+<li>不主张模型复现了这个理论描述的全部结构：没有明显分开的输入模块，广播发生在一次前向传播里，而不是靠循环；</li>
+<li>没有证据表明 J-space 之外的处理由彼此封闭的模块组成；</li>
+<li>这个类比"在实现层面最弱"。</li>
+</ul>
 <p><strong>④ 工具与后续工作</strong></p>
 <ul>
 <li><strong>代码与现成的镜头</strong>：参考实现在 GitHub <code>anthropics/jacobian-lens</code>，README 说明不再维护。第三方的 Neuronpedia 在 Hugging Face 上放了 64 个预先算好的镜头，覆盖约 30 个开源模型，包括 Gemma 2/3/4、Qwen 2.5–3.6、Llama 3.1-8B 和 3.3-70B、OLMo-3、gpt-oss-20b、DeepSeek-V4-Flash，<strong>本文的主角 Gemma 2 也在里面</strong>。除了标准的 <code>jlens</code>，还有两个变体：<code>jpp</code>（J++ lens，Ayonrinde &amp; Lindsey 2026，在靠前的层更连贯）和 <code>rlens</code>（Blank, Bhatia &amp; Nanda 2026，改了反向传播的拟合方式）。</li>
-<li><strong>理论</strong>：Ostrow et al. 2026（arXiv 2610.31955，Fiete 组）证明 J-lens 偏向捕捉"主导的、空间上连贯的有限时间 Lyapunov 模态"，验证用的是贝叶斯滤波器和一个在 HMM 数据上训练的玩具 Transformer。通俗地说，Lyapunov 模态就是那些经过很多层传递后被放大得最多、而且一路保持方向的扰动。作者明确<strong>不</strong>主张它和全局工作空间有关。</li>
-<li><strong>循环模型</strong>（接 <a href="#39-循环-transformer反过来少参数多计算">3.9</a>）：Wang &amp; Reid 2026（arXiv 2609.01924）用 J-lens 看了两个循环模型，两者走了不同的路。Ouro-2.6B（循环 4 遍）<strong>每一遍都重建</strong>工作空间里的内容，线性传递跨不过两遍之间的边界。Huginn-0125（4 层核心循环 16 遍）的内容能一直带过全部 16 遍，但读、写和消融的作用只在大约 2 遍的滑动窗口里。</li>
+</ul>
+<p><strong>理论：J-lens 为什么偏爱这些方向</strong>（Ostrow, Qian, Liu &amp; Fiete 2026，arXiv 2610.31955，2026-12-11 核对全文）</p>
+<ul>
+<li><strong>主要结论</strong>：J-lens 偏向选出"有限时间 Lyapunov 模态"那样的方向。沿这些方向的小扰动，会跨层放大、在各个 token 位置上大致不变、在不同上下文里表现一致。论文把这三点量化成三个因子：跨层的<strong>幅度</strong>（放大或衰减得慢）、跨位置的<strong>滞后一致性</strong>、跨上下文的<strong>上下文一致性</strong>，J-lens 选出的是三者乘积最大的方向。</li>
+<li><strong>机制主要来自"取平均"</strong>：<ul>
+<li>对未来位置取平均，相当于一个低通滤波器：快速变化的响应互相抵消，只留下慢变化、跨位置稳定的成分。</li>
+<li>对很多上下文取平均，不一致的响应被压低，各上下文共有的响应保留下来。</li>
+<li>跨层的放大也有作用，但论文说"不一定很强"，尤其靠近输出时雅可比越来越接近单位阵。</li>
+</ul>
+</li>
+<li><strong>一个推论</strong>：被 J-lens 选中的方向，可以只占任意少的激活方差，也可以占任意多。所以上面"J-space 从不超过 10% 方差"并不奇怪。</li>
+<li><strong>验证</strong>：在 4 个开源模型（gemma-2-2b、Llama-3.2-3B、Qwen3.5-9B、Qwen3-14B）上，J-lens 方向比 PCA、慢特征分析（SFA）、DCA 和随机方向更能找到"慢变化、和输出相连"的特征。另外在可解析求解的贝叶斯滤波器和一个两层玩具 Transformer（隐马尔可夫数据，8 个种子）上，分别只改变幅度、滞后一致性、上下文一致性，J-lens 对隐变量的排序都和理论预测一致。</li>
+<li><strong>和 Gurnee et al. 的关系</strong>：方差占比低、"写抄写句子时心里想着别的"、读出的是"普遍能说出口"而不是"只在这条 prompt 里出现"的概念，论文说这三个现象都能用上面的三个因子解释。</li>
+<li><strong>立场</strong>：作者说对这些性质是否必然对应"全局工作空间"保持<strong>不可知</strong>，强调目的是说明这个方法本来就会捕捉什么，而不是论证它<strong>没有</strong>找到全局工作空间。</li>
+<li><strong>局限</strong>：开源模型上只用了一个数据集、一层和一个滞后窗口；分析用的是 J-lens 的奇异值分解，而 Gurnee et al. 的 J-space 来自稀疏非负分解，两者只是近似对应。</li>
+</ul>
+<p><strong>循环模型上的 J-lens</strong>（Wang &amp; Reid 2026，arXiv 2609.01924，2026-12-11 核对全文；接 <a href="#39-循环-transformer反过来少参数多计算">3.9</a>）</p>
+<ul>
+<li><strong>研究对象</strong>：Ouro-2.6B 把全部 48 层重复 4 遍，每一遍末尾都算损失；Huginn-0125（3.5B）把一个 4 层核心重复 16 遍，前面 2 层、后面 2 层，并且每一遍都把前面那 2 层的输出重新注入。对照用了 Qwen3.6-27B、Gemma 3 12B、Llama-3.2-3B 三个普通 Transformer。</li>
+<li><strong>Ouro：每一遍都把工作空间推倒重建</strong><ul>
+<li><strong>先抵消</strong>：每一遍的前三层写入的内容，几乎正好是传进来的状态的相反数（余弦 −0.99），只剩下约二十分之一。81 道两跳题里，每一遍都 81 道全部掉到一半以下。对照的 Qwen 在相同位置切开，后面的层是"几乎垂直地"往上加，最多 3/82 道题掉到一半以下。</li>
+<li><strong>再写回</strong>：第 12–47 层的变化和第一遍的相关系数在 0.82 以上。每一遍还会重新经历一次"诱人的错误答案排在正确答案前面"的阶段。</li>
+<li><strong>改动会被替换</strong>：往第 2 遍里写入一个错误答案，最后仍输出它的只有 18.7%，Gemma 是 56.1%，Llama 是 74.4%；写入正确答案也一样，只保留 17.6%，对照是 68.9% 和 65.4%。作者的解读：后面的循环不是因为答案对就留下、错就扔掉，而是从拿到的状态重新算一遍自己的答案。</li>
+</ul>
+</li>
+<li><strong>线性镜头跨不过循环边界</strong>：这是另一项结果。在同一遍循环内，平均雅可比能把中间概念带到目标、并排第一的比例是 90%；跨过第 2→3 遍的边界只有 19%。换成非线性映射跨同一边界是 86%。作者的结论是"问题出在镜头上"：边界处的状态里有这个概念，只是平均雅可比带不过去。论文没有把这一点和上面的"重建"直接联系起来。</li>
+<li><strong>Huginn：答案每一遍都从输入重新算</strong><ul>
+<li>原文："Huginn 在每一遍都从重新注入的输入重新计算答案"，循环状态并不把答案从一遍带到下一遍。从第 8 遍起去掉重新注入的输入，下一遍答案的中位排名就从 11 掉到 2749；把注入的输入换成只差一个词的另一条 prompt，模型给出的都是新 prompt 的答案，即使到第 12 遍才换。</li>
+<li><strong>"约 2 遍"指什么</strong>：每个镜头都对准某一遍的末尾，只能在以这个目标结尾的那两遍里读出答案；能编辑的也只有最后那个窗口，改更早的窗口和不改差不多。也就是说，能不能读到答案，取决于镜头的目标离得多远。</li>
+<li>也有东西会弱弱地延续：一遍里读得到的概念，82.0% 在下一遍也读得到，对照概念是 52.1%。</li>
+</ul>
+</li>
+<li><strong>作者的结论与保留</strong>：Ouro 和普通 Transformer 差别最大的地方，在于一遍循环怎么处理拿到的状态：它会抵消、写回、替换掉被编辑进去的答案；测过的普通 Transformer 都没有这种重建，原因还不清楚。每种循环设计只看了一个模型，作者不把两个模型的差别归到某一个设计选择上；"抵消"是镜头上的读数，不是干预，不等于信息被毁掉。标题问"全局工作空间能否在循环中存活"，但论文只是在 Gurnee et al. 的操作意义上（能读出、能编辑的那一段）使用"工作空间"这个词，没有正面回答这个问题。</li>
 </ul>
 <h3 id="135-回到神经元看它写什么不看它什么时候亮" class="anchored" data-num="13.5"><span class="clause">13.5</span><span class="htext">回到神经元：看它写什么，不看它什么时候亮</span><button class="cite" type="button" data-ref="13.5" aria-label="复制章节引用">§</button></h3>
 <p><strong>一句话：13.1 说神经元多义，证据全部来自输入端（什么让它亮）。Shone &amp; Dunlap 2026 用 J-lens 改看输出端（它往残差流写了什么），发现同时写两个无关概念的神经元只有约 1% 或更少。</strong></p>
