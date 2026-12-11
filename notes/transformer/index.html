@@ -179,7 +179,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 128 节</p>
+    <p class="rail-meta">Gemma 2 27B · 130 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -195,6 +195,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#13-embedding查表不是矩阵乘"><span class="nav-num">1.3</span><span class="nav-txt">Embedding：查表，不是矩阵乘</span></a>
 <a class="nav-sec" href="#14-tied-embedding"><span class="nav-num">1.4</span><span class="nav-txt">tied embedding</span></a>
 <a class="nav-sec" href="#15-输入输出词表能不能不同"><span class="nav-num">1.5</span><span class="nav-txt">输入输出词表能不能不同</span></a>
+<a class="nav-sec" href="#16-从-logits-到-token采样"><span class="nav-num">1.6</span><span class="nav-txt">从 logits 到 token：采样</span></a>
 <a class="nav-ch" href="#2-attention"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
 <a class="nav-sec" href="#20-基础attentionsoftmax-与位置编码"><span class="nav-num">2.0</span><span class="nav-txt">基础：attention、softmax 与位置编码</span></a>
 <a class="nav-sec" href="#21-head_dim-与-d_model-已经解耦"><span class="nav-num">2.1</span><span class="nav-txt">head_dim 与 d_model 已经解耦</span></a>
@@ -270,6 +271,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#98-flashattention-2把外层循环换到-q"><span class="nav-num">9.8</span><span class="nav-txt">FlashAttention-2：把外层循环换到 Q</span></a>
 <a class="nav-sec" href="#99-量化gptqawqsmoothquant"><span class="nav-num">9.9</span><span class="nav-txt">量化：GPTQ、AWQ、SmoothQuant</span></a>
 <a class="nav-sec" href="#910-量化与2-bit--参数那个上限"><span class="nav-num">9.10</span><span class="nav-txt">量化与&quot;2 bit / 参数&quot;那个上限</span></a>
+<a class="nav-sec" href="#911-采样截掉分布的尾巴保证输出的格式"><span class="nav-num">9.11</span><span class="nav-txt">采样：截掉分布的尾巴，保证输出的格式</span></a>
 <div class="nav-part">第五部分：对齐</div>
 <a class="nav-ch" href="#10-预训练之后"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
 <a class="nav-sec" href="#101-三段现在是四段"><span class="nav-num">10.1</span><span class="nav-txt">三段（现在是四段）</span></a>
@@ -1193,6 +1195,14 @@ q₄  ■  ■  ■  ■            q₄  ■  ■  ■  ■
 <p><strong>反例很有启发</strong>：Chameleon、Emu3 把图像量化后塞进<strong>同一个词表</strong>——正因为统一了，才能像输出文字一样输出图像。<strong>想让模型生成某模态，该模态必须在输出词表里。</strong></p>
 <p><strong>伪 B</strong>：logit masking。有些 token 只能进不能出（<code>&lt;bos&gt;</code>、Gemma 那 128 个占位符、约束解码），做法是把 logit 设成 −∞，词表还是同一套。</p>
 <p><strong>实际后果</strong>：投机解码（<a href="#95-投机解码">9.5</a>）要求草稿模型和目标模型词表严格一致，所以各家会发布同词表的大小配对。<strong>词表是模型家族的接口标准，换掉它的代价远比换权重大。</strong></p>
+<h3 id="16-从-logits-到-token采样" class="anchored" data-num="1.6"><span class="clause">1.6</span><span class="htext">从 logits 到 token：采样</span><button class="cite" type="button" data-ref="1.6" aria-label="复制章节引用">§</button></h3>
+<p>前面几节讲了模型的两端：入口查 embedding 表，出口乘同一张表得到 logits。但模型最后输出的是 <strong>256000 个 logits</strong>，不是一个词。从 logits 变成下一个 token，还要一步"解码"：</p>
+<ul>
+<li><strong>贪心</strong>：直接取 logit 最大的词。确定、可复现，但容易重复、单调。</li>
+<li><strong>采样</strong>：先把 logits 软截断到 ±30（Gemma 2 固定的做法），除以温度 T，截掉概率极小的尾巴（top-k、top-p、min-p 等），softmax 变成概率，再按概率抽一个词。</li>
+</ul>
+<p>抽出来的 token 会接到输入末尾，模型再跑一遍，算下一个。这就是自回归生成；为了不让前面的 token 每次重算，要用 KV cache（<a href="#91-kv-cache">9.1</a>、<a href="#92-为什么必须缓存">9.2</a>）。</p>
+<p>用哪种解码、温度和截断参数取多少，不在模型参数里，由调用方决定。这里只需要知道这一步存在；一步解码的完整过程和每一步的数字见 <a href="#90-走一遍生成第-100-个-token">9.0</a>，几种截尾巴方法的区别、以及怎样用 logit mask 保证输出格式见 <a href="#911-采样截掉分布的尾巴保证输出的格式">9.11</a>。</p>
 <hr />
 <hr />
 <h2 id="2-attention" class="anchored" data-num="2"><span class="clause">2</span><span class="htext">Attention</span><button class="cite" type="button" data-ref="2" aria-label="复制章节引用">§</button></h2>
@@ -7072,7 +7082,7 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <tr>
 <td>知道为什么还说错</td>
 <td>解码的随机性</td>
-<td>Lee et al. 2022：top-p 采样每一步引入的随机性会伤害开放式生成的事实性，他们提出随生成推进逐步降低随机性的 factual-nucleus 采样</td>
+<td>Lee et al. 2022：top-p 采样每一步引入的随机性会伤害开放式生成的事实性，他们提出随生成推进逐步降低随机性的 factual-nucleus 采样（算法见 <a href="#911-采样截掉分布的尾巴保证输出的格式">9.11</a> ④）</td>
 </tr>
 <tr>
 <td>知道为什么还说错</td>
@@ -7731,7 +7741,7 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <li><strong>softmax</strong>：把剩下的分数变成概率，总和为 1。</li>
 <li><strong>抽签</strong>：生成一个 0 到 1 之间的随机数 u，从第一个词开始累加概率，累加值第一次超过 u 的那个词就是结果。例如三个词的概率是 0.5、0.3、0.2，抽到 u = 0.65：累加到 0.5 还没超过，累加到 0.8 超过了，选第 2 个词。</li>
 </ol>
-<p><strong>贪心解码</strong>是 T → 0 的特例：直接取分数最高的词，不抽签，每次输出都一样。用哪种组合、T/k/p 取多少由调用方决定，不是模型的一部分。抽出来的是 token 编号，由分词器查词表变回文字；抽到结束符（EOS）就停止生成。</p>
+<p><strong>贪心解码</strong>是 T → 0 的特例：直接取分数最高的词，不抽签，每次输出都一样。用哪种组合、T/k/p 取多少由调用方决定，不是模型的一部分；几种截尾巴方法的区别见 <a href="#911-采样截掉分布的尾巴保证输出的格式">9.11</a>。抽出来的是 token 编号，由分词器查词表变回文字；抽到结束符（EOS）就停止生成。</p>
 <p><strong>⑤ 汇总：</strong></p>
 <table>
 <thead>
@@ -8847,6 +8857,71 @@ v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收
 <blockquote>
 <p><strong>2 bit/参数 给的是"最少需要多少信息"，不是"每个参数最少要几位"。两者之间的差距，就是量化方法还能继续进步的空间；而模型训练得越充分，这个差距越小。</strong></p>
 </blockquote>
+<h3 id="911-采样截掉分布的尾巴保证输出的格式" class="anchored" data-num="9.11"><span class="clause">9.11</span><span class="htext">采样：截掉分布的尾巴，保证输出的格式</span><button class="cite" type="button" data-ref="9.11" aria-label="复制章节引用">§</button></h3>
+<p><a href="#90-走一遍生成第-100-个-token">9.0</a> ④ 走过一遍从 logits 到 token 的流程：软截断、除以温度、截尾巴、softmax、抽签。这一节讲两件那里没展开的事：几种"截尾巴"的方法到底有什么区别，以及怎样保证输出一定符合某种格式（比如合法的 JSON）。</p>
+<p><strong>① 为什么要截尾巴。</strong> Gemma 2 的词表有 256000 个词，每一步绝大多数词的概率都极小。单个看可以忽略，但个数太多，加起来不小。温度又会放大这个问题：$p_i \propto p_i^{1/T}$ 在 T &gt; 1 时把小概率抬得比大概率多，尾巴的总份额随之暴涨。不截掉，就有相当大的概率抽到一个毫不相干的词。</p>
+<p><strong>② 四种方法：</strong></p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>怎么做</th>
+<th>固定的是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>温度 T</strong></td>
+<td>所有 logits 除以 T</td>
+<td>不删词，只把分布拉平（T &gt; 1）或压尖（T &lt; 1）</td>
+</tr>
+<tr>
+<td><strong>top-k</strong>（Fan et al. 2018，生成故事时用 k = 10）</td>
+<td>只留概率最高的 k 个</td>
+<td>留下的<strong>个数</strong></td>
+</tr>
+<tr>
+<td><strong>top-p</strong>，又叫 nucleus 采样（Holtzman et al.，ICLR 2020）</td>
+<td>从高到低排序，留下累计概率刚达到 p 的最小集合</td>
+<td>留下的<strong>总概率</strong></td>
+</tr>
+<tr>
+<td><strong>min-p</strong>（Nguyen et al.，ICLR 2025）</td>
+<td>阈值 $= p_{base} \times p_{max}$，概率不低于阈值的都留下</td>
+<td>每个词相对于<strong>最大那个词</strong>的比例</td>
+</tr>
+</tbody>
+</table>
+<p>截断之后再 softmax，只在留下的词里重新分配概率。下面的例子都按"先温度、后截断"计算；min-p 论文说 HF Transformers 和 vLLM 里也是这个顺序。</p>
+<figure><img src="figures/sampling-truncation.png" alt="截尾巴的三种办法。左：「埃菲尔铁塔位于」在温度 1.5 下，巴黎 19.2%、法国 5.4%、罗马 1.6%，1 万个尾巴词每个只有 0.0074%、合起来 73.7%。不截断时抽到尾巴的概率 73.7%；top-k = 3 保留前 3 个，抽到尾巴 0%；top-p = 0.9 要凑够 90% 只能把 8644 个尾巴词也放进来，共保留 8647 个，抽到尾巴 70.8%；min-p = 0.1 的阈值是 1.92%，只保留巴黎和法国。右：「我最喜欢的水果是」在温度 1 下，苹果、香蕉、橙子、葡萄都是合理答案；top-k = 3 把葡萄截掉了，top-p = 0.9 和 min-p = 0.1 都保留 4 个水果。"><figcaption>截尾巴的三种办法。左：「埃菲尔铁塔位于」在温度 1.5 下，巴黎 19.2%、法国 5.4%、罗马 1.6%，1 万个尾巴词每个只有 0.0074%、合起来 73.7%。不截断时抽到尾巴的概率 73.7%；top-k = 3 保留前 3 个，抽到尾巴 0%；top-p = 0.9 要凑够 90% 只能把 8644 个尾巴词也放进来，共保留 8647 个，抽到尾巴 70.8%；min-p = 0.1 的阈值是 1.92%，只保留巴黎和法国。右：「我最喜欢的水果是」在温度 1 下，苹果、香蕉、橙子、葡萄都是合理答案；top-k = 3 把葡萄截掉了，top-p = 0.9 和 min-p = 0.1 都保留 4 个水果。</figcaption></figure>
+<p>（分布是示意值，尾巴简化成 1 万个等概率词。图和下面的数由 <code>fig_sampling.py</code> 生成并检查。）</p>
+<p><strong>例 1：模型很确定，但温度高。</strong> 上文「埃菲尔铁塔位于」，T = 1 时巴黎 80%、法国 12%、罗马 2%，1 万个尾巴词合计 6%。此时三种截断都只留头部，不会抽到尾巴。温度升到 1.5 后，巴黎降到 19.2%，尾巴合计涨到 <strong>73.7%</strong>：</p>
+<ul>
+<li><strong>top-p = 0.9</strong> 要凑够 90% 的总概率，头部只有 26.2%，只好把 8644 个尾巴词也放进来，抽到尾巴的概率是 <strong>70.8%</strong>。</li>
+<li><strong>min-p = 0.1</strong> 的阈值是 0.1 × 19.2% = 1.92%，每个尾巴词只有 0.0074%，全部挡掉。</li>
+<li><strong>top-k = 3</strong> 也挡住了尾巴。</li>
+</ul>
+<p><strong>例 2：模型不确定。</strong> 上文「我最喜欢的水果是」，苹果 30%、香蕉 25%、橙子 20%、葡萄 15%，四个都合理。top-k = 3 固定只留 3 个，把同样合理的葡萄截掉了；而在例 1 里，它又把不太对的罗马留了下来。min-p 的阈值是 3%，四个水果都保留。</p>
+<p>所以三者的差别在于<strong>谁来决定留多少</strong>：top-k 不管模型多确定都留 k 个；top-p 看总概率，尾巴一厚就被拖下水；min-p 让阈值跟着 $p_{max}$ 走，模型确定时阈值高、留得少，不确定时阈值低、留得多。</p>
+<p><strong>③ min-p 的证据与争议。</strong></p>
+<ul>
+<li><strong>设置</strong>：Mistral 7B，在 GPQA 和 GSM8K 上比较各种采样方法的准确率。min-p 取 $p_{base} = 0.1$，top-p 取 0.9，温度从 0.7 扫到 3。</li>
+<li><strong>关键对比</strong>（论文表 2，GPQA）：T = 1 时两者差不多（min-p 25.89%，top-p 25.00%）；温度越高差距越大，T = 2 时 26.34% 对 6.47%，T = 3 时 24.55% 对 0.46%。作者据此主张 min-p 在高温下仍能保持连贯，可以同时兼顾质量和多样性。</li>
+<li><strong>反驳</strong>：Schaeffer、Kazdan、Denisov-Blanch 2025（<em>Min-p, Max Exaggeration</em>）重新检验了原论文的证据：人工评测有遗漏数据、统计检验用错；在超参数个数相同的条件下扫一遍，min-p 不优于基线；LLM 评委部分的方法说明不清。他们的结论是，原论文的证据不足以支持"min-p 改善质量、多样性或两者的权衡"。（只核对了这篇的摘要。）</li>
+<li><strong>笔者的理解</strong>："阈值随 $p_{max}$ 变、挡住单个很小的尾巴词"这个机制是成立的，例 1 就能算出来；但"在实际任务上更好"有争议。表 2 只比了一组固定超参数，这正是反驳论文指出的问题。</li>
+</ul>
+<p><strong>④ 随机性和事实性。</strong> <a href="#84-幻觉是解压伪影">8.4</a> 的表里提到，Lee et al.（NeurIPS 2022）发现 top-p 每一步引入的随机性会伤害事实性。他们的理由是：一句话开头时说什么都可以，越往后可选的正确说法越少，随机性的危害越大。他们提出 factual-nucleus 采样，让句内第 t 个 token 的 p 逐步衰减：</p>
+<p>$$p_t = \max\{\omega,\ p \cdot \lambda^{t-1}\}$$</p>
+<p>λ 是衰减系数，ω 是下限，每开始一句新话就把 p 重置。在 1.3B 模型上取 p = 0.9、λ = 0.9、ω = 0.3 时，事实性接近贪心解码，多样性是贪心的 11 倍、重复度改善 4.6 倍，但多样性仍不如 top-p 0.9。</p>
+<p><strong>⑤ 结构化输出：把格式规则变成 logit mask。</strong> 要让输出一定是合法 JSON，或者一定匹配某个正则（比如年龄字段只能是数字），办法是每一步把不合法的 token 的 logit 设成 $-\infty$，也就是 <a href="#15-输入输出词表能不能不同">1.5</a> 提到的 logit mask。难点在于"哪些 token 合法"：朴素做法是每一步把 256000 个词逐个检查一遍，每生成一个 token 都要花 $O(N)$。</p>
+<p>Willard &amp; Louf 2023（开源库 Outlines）的做法：</p>
+<ol>
+<li>把正则表达式转成有限状态机（FSM），状态表示"规则已经匹配到哪一步"。</li>
+<li><strong>生成之前</strong>，为每个状态建一张表：词表里哪些 token 的整个字符串能从这个状态被状态机吃下去。token 可能是多个字符，比如在"只能是数字"的状态下，"12" 可以，"1a" 不行。</li>
+<li>生成时查当前状态的表，表外的 token 全部 mask 掉，正常采样，再让状态机前进。</li>
+</ol>
+<p>表在生成前一次建好，之后每一步只是一次哈希查表，平均 $O(1)$。论文还用下推自动机把同样的思路推广到上下文无关文法，所以 JSON 这种有嵌套的结构也能处理。mask 发生在 softmax 之前，可以和 top-p、min-p 叠加：格式规则决定哪些词能选，截断方法决定在能选的词里有多随机。</p>
+<p>（本节的五篇论文读过全文：Fan et al. 2018、Holtzman et al. 2020、Nguyen et al. 2025、Lee et al. 2022、Willard &amp; Louf 2023。）</p>
 <hr />
 <h1 class="part">第五部分：对齐</h1>
 <h2 id="10-预训练之后" class="anchored" data-num="10"><span class="clause">10</span><span class="htext">预训练之后</span><button class="cite" type="button" data-ref="10" aria-label="复制章节引用">§</button></h2>
@@ -12613,6 +12688,26 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <td>Lee et al. 2022, <em>Factuality Enhanced Language Models for Open-Ended Text Generation</em>（NeurIPS 2022，arXiv 2206.04624）</td>
 </tr>
 <tr>
+<td>top-k 采样</td>
+<td>Fan, Lewis, Dauphin 2018, <em>Hierarchical Neural Story Generation</em>（ACL 2018，arXiv 1805.04833；生成时用 k = 10）</td>
+</tr>
+<tr>
+<td>top-p（nucleus）采样</td>
+<td>Holtzman et al. 2020, <em>The Curious Case of Neural Text Degeneration</em>（ICLR 2020，arXiv 1904.09751）</td>
+</tr>
+<tr>
+<td>min-p 采样</td>
+<td>Nguyen et al. 2025, <em>Turning Up the Heat: Min-p Sampling for Creative and Coherent LLM Outputs</em>（ICLR 2025 oral，arXiv 2407.01082；9.11 的数字见表 2）</td>
+</tr>
+<tr>
+<td>对 min-p 的再检验</td>
+<td>Schaeffer, Kazdan, Denisov-Blanch 2025, <em>Min-p, Max Exaggeration: A Critical Analysis of Min-p Sampling in Language Models</em>（arXiv 2506.13681；只核对了摘要）</td>
+</tr>
+<tr>
+<td>结构化输出</td>
+<td>Willard &amp; Louf 2023, <em>Efficient Guided Generation for Large Language Models</em>（arXiv 2307.09702；开源库 Outlines）</td>
+</tr>
+<tr>
 <td>幻觉滚雪球</td>
 <td>Zhang et al. 2023, <em>How Language Model Hallucinations Can Snowball</em>（arXiv 2305.13534）</td>
 </tr>
@@ -13319,8 +13414,9 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="#13-可解释性神经元能不能当解释单位">13</a> 章；2026-12-01 又补入 SAE 变体与特征吸收、Jacobian lens（13.4）、从输出端读神经元（13.5）、SAE 之外的路线与审计（13.6）</p>
 </li>
 <li>
-<p>✅ <strong>知识定位与编辑、幻觉的成因与治理</strong>（2026-12 补入）：ROME 的因果追踪与秩 1 改写 → <a href="#81-为什么是-ffn">8.1</a>；幻觉的其他视角 → <a href="#84-幻觉是解压伪影">8.4</a>；推理时计算、弃权、往模型里加知识 → <a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a></p>
+<p>✅ <strong>采样与解码</strong>（2026-12 补入）：temperature、top-k、top-p、min-p 怎么改分布的尾巴，factual-nucleus 采样，结构化输出（Outlines 的 FSM 索引）→ <a href="#911-采样截掉分布的尾巴保证输出的格式">9.11</a>；第 1 章的概述 → <a href="#16-从-logits-到-token采样">1.6</a></p>
 </li>
+<li>✅ <strong>知识定位与编辑、幻觉的成因与治理</strong>（2026-12 补入）：ROME 的因果追踪与秩 1 改写 → <a href="#81-为什么是-ffn">8.1</a>；幻觉的其他视角 → <a href="#84-幻觉是解压伪影">8.4</a>；推理时计算、弃权、往模型里加知识 → <a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a></li>
 </ul>
 <p><strong>还没聊到</strong>（2026-12-05 重排。每条先写笔记里已经有什么，再写缺什么；列出的论文只核对过 arXiv 摘要或文中引到的那一处，正式写进正文前要读原文）：</p>
 <p><em>一、紧扣现有主线</em></p>
@@ -13332,7 +13428,6 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 </li>
 <li><strong>知识蒸馏</strong>：<a href="#62-y-是什么">6.2</a> 和 <a href="#72-交叉熵用错概率去编码">7.2</a> 已经算过蒸馏时 CE 和 KL 的关系。缺的是：Gemma 2 的 2B / 9B 用蒸馏<strong>代替</strong> next-token 预测（报告原话），以及为什么软分布能"模拟超出现有数据量的训练"；on-policy 蒸馏；R1 式用老师生成的推理链做 SFT（<a href="#108-训练流水线每一步吃什么产出什么">10.8</a> 只提了一句）。</li>
-<li><strong>采样与解码</strong>：<a href="#90-走一遍生成第-100-个-token">9.0</a> ④ 已经写了从 logits 到 token 的基本流程（软截断、温度、top-k / top-p、抽签、贪心）。缺的是：temperature、top-k、top-p、min-p（Nguyen et al.，ICLR 2025）各自怎么改分布的尾巴（top-p 和事实性的关系见 <a href="#84-幻觉是解压伪影">8.4</a> 的表）。结构化输出：Willard &amp; Louf 2023（Outlines）把生成写成有限状态机的状态转移，每一步屏蔽不合法的 token，保证输出符合正则或上下文无关文法，正好接 <a href="#15-输入输出词表能不能不同">1.5</a> 的 logit mask。</li>
 </ul>
 <p><em>二、架构变体</em></p>
 <ul>
