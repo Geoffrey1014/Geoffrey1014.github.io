@@ -393,7 +393,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <tr>
 <td>词表</td>
 <td style="text-align: right;">256000</td>
-<td>公开权重的实际行数；论文报 256128</td>
+<td>分词器的 token 数，也是 HF 权重的 embedding 行数；官方 JAX 实现和论文是 256128 行，多出的 128 行没有对应 token</td>
 <td><a href="#12-词表256128-的含义">1.2</a></td>
 </tr>
 <tr>
@@ -471,7 +471,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 </tr>
 </tbody>
 </table>
-<p>官方口径：non-embedding = 26,047,480,320，embedding = 1,180,237,824。</p>
+<p>官方口径：non-embedding = 26,047,480,320，embedding = 1,180,237,824（= 256128 × 4608，按原始模型的 256128 行算，见 <a href="#12-词表256128-的含义">1.2</a>）。</p>
 <p>单层明细：</p>
 <table>
 <thead>
@@ -901,7 +901,55 @@ q₄  ■  ■  ■  ■            q₄  ■  ■  ■  ■
 &quot;asdkjfh&quot;          → 一堆字节碎片（兜底）
 </code></pre>
 <p><strong>词表里装了什么</strong>：完整常用词、词片（<code>ing</code>/<code>tion</code>）、单字符（汉字/假名/西里尔）、标点空格、256 个字节兜底、特殊控制符（<code>&lt;bos&gt;</code>/<code>&lt;eos&gt;</code>/<code>&lt;start_of_turn&gt;</code>）。</p>
-<p><strong>256128 还是 256000</strong>：Gemma 2 论文的参数表写的是 256128，但公开权重的 <code>config.json</code>（<code>vocab_size</code>）和官方博客打印出的 <code>Embedding(256000, 4608)</code> 都是 256000。256000 本身就能被 128 整除（= 2000 × 128），所以多出的 128 并不是为了对齐；它是什么，论文没有说明，<strong>待核实</strong>。下文公式里的词表大小沿用论文的 256128，换成 256000 后所有数字在文中保留的精度下都不变（例如 ln 256000 与 ln 256128 都是 12.45）。</p>
+<p><strong>词表不是 embedding</strong>：两者一一对应，但是两样东西。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>词表（vocabulary）</th>
+<th>embedding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是什么</td>
+<td>一份清单：哪些字符串算一个 token，每个分到一个编号</td>
+<td>一个矩阵：每个编号对应一行向量</td>
+</tr>
+<tr>
+<td>归谁管</td>
+<td>分词器（tokenizer）</td>
+<td>模型的权重</td>
+</tr>
+<tr>
+<td>怎么来的</td>
+<td>训练模型<strong>之前</strong>用 BPE/SentencePiece 在语料上统计出来，之后固定</td>
+<td>随机初始化，<strong>和模型一起训练</strong></td>
+</tr>
+<tr>
+<td>有没有参数</td>
+<td>没有，只是字符串到编号的映射</td>
+<td>有，Gemma 2 27B 是 256000 × 4608 ≈ 11.8 亿个</td>
+</tr>
+</tbody>
+</table>
+<p>一个 token 进模型要走两步：</p>
+<pre><code>&quot;猫&quot; ──分词器查词表──▶ 编号 12345 ──取 embedding 矩阵第 12345 行──▶ 4608 维向量
+</code></pre>
+<ul>
+<li><strong>词表决定矩阵的行数</strong>：词表有 V 个条目，embedding 就有 V 行，参数量是 $V \times d_{model}$。下面说"词表大，embedding 就贵"，指的是这层因果关系。</li>
+<li><strong>输出端也要一个 $V \times d$ 的矩阵</strong>：最后一层要给词表里每个词打分。Gemma 2 让它和输入 embedding 共用同一个矩阵（<a href="#14-tied-embedding">1.4</a>），所以 <a href="#02-参数拆解">0.2</a> 的参数表只算一次 1.18B。可解释性文献把输出端这个矩阵记作 $W_U$（unembedding，第 13 章）。</li>
+<li><strong>只换一个不行</strong>：换了词表，编号的含义就变了，embedding 必须重新训练；词表不变时，embedding 随模型一起继续训练。</li>
+</ul>
+<p><strong>256128 还是 256000</strong>（2026-12-11 核实）：两个数都对，说的是不同的东西。</p>
+<ul>
+<li><strong>分词器只有 256000 个 token</strong>：Gemma 2 的 <code>tokenizer.json</code> 里编号是 0–255999，<code>config.json</code> 的 <code>vocab_size</code> 是 256000。</li>
+<li><strong>原始模型的 embedding 矩阵是 256128 行</strong>：Google DeepMind 官方 JAX 实现（<code>google-deepmind/gemma</code> 的 <code>gemma/gm/nn/_gemma.py</code>）里，<code>Gemma2_2B</code>、<code>Gemma2_9B</code>、<code>Gemma2_27B</code> 都写 <code>num_embed=256128</code>。论文参数表里的 embedding 参数量也正好是 256128 × d：2B 是 590,118,912 = 256128 × 2304，9B 是 917,962,752 = 256128 × 3584，27B 是 1,180,237,824 = 256128 × 4608。</li>
+<li><strong>Hugging Face 上的权重删掉了多出的 128 行</strong>：safetensors 文件头里 <code>model.embed_tokens.weight</code> 的形状是 <code>[256000, 4608]</code>。这是从 unsloth 的镜像读的；官方仓库需要登录，没有直接读。</li>
+<li><strong>多出的 128 行没有任何 token 对应</strong>，输入时永远查不到。256000 本身能被 128 整除（= 2000 × 128），所以它们也不是为了把行数补成 128 的倍数。为什么多留这 128 行，论文和代码都没有说明。</li>
+<li><strong>笔者的推断</strong>：tied embedding 下，这 128 行在训练时也参与输出端的 softmax，模型会学会给它们几乎为零的概率，所以发布时删掉，对输出分布几乎没有影响。</li>
+</ul>
+<p>下文公式里的词表大小沿用论文的 256128，也就是原始模型输出 softmax 的实际宽度；换成 256000 后，所有数字在文中保留的精度下都不变（例如 ln 256000 与 ln 256128 都是 12.45）。</p>
 <p><strong>大词表的权衡</strong>：</p>
 <table>
 <thead>
@@ -912,7 +960,11 @@ q₄  ■  ■  ■  ■            q₄  ■  ■  ■  ■
 </thead>
 <tbody>
 <tr>
-<td>Llama 2 / Mistral</td>
+<td>GPT-2</td>
+<td style="text-align: right;">50,257</td>
+</tr>
+<tr>
+<td>Llama 2 / Mistral 7B</td>
 <td style="text-align: right;">32,000</td>
 </tr>
 <tr>
@@ -921,14 +973,35 @@ q₄  ■  ■  ■  ■            q₄  ■  ■  ■  ■
 </tr>
 <tr>
 <td>Llama 3</td>
-<td style="text-align: right;">128,256</td>
+<td style="text-align: right;">128,256（128,000 + 256 个保留特殊符）</td>
+</tr>
+<tr>
+<td>DeepSeek-V3</td>
+<td style="text-align: right;">129,280</td>
+</tr>
+<tr>
+<td>Mistral NeMo（Tekken）</td>
+<td style="text-align: right;">131,072</td>
+</tr>
+<tr>
+<td>Qwen2.5 / Qwen3</td>
+<td style="text-align: right;">实际 151,665 / 151,669 个 token；<code>config.json</code> 写 151,936 或 152,064，多出的是空位</td>
+</tr>
+<tr>
+<td>GPT-4o（o200k_base）</td>
+<td style="text-align: right;">约 200,000</td>
 </tr>
 <tr>
 <td><strong>Gemma 2</strong></td>
 <td style="text-align: right;"><strong>256,000</strong>（论文报 256,128）</td>
 </tr>
+<tr>
+<td>Gemma 3</td>
+<td style="text-align: right;">262,144（HF 的 <code>config.json</code> 补到 262,208）</td>
+</tr>
 </tbody>
 </table>
+<p>（2026-12-11 对照官方 <code>config.json</code>、tiktoken 源码和 Meta/Google 的 GitHub 仓库核实。）</p>
 <p>好处是同样文本切出的 token 更少（对中日阿等非英语尤其明显）→ 序列短、KV cache 省、8192 上下文装得下更多真实内容。</p>
 <p>代价对小模型特别残酷：</p>
 <table>
@@ -957,6 +1030,16 @@ q₄  ■  ■  ■  ■            q₄  ■  ■  ■  ■
 </tr>
 </tbody>
 </table>
+<p><strong>词表该多大</strong>：没有通用答案，要看模型多大、算力多少、覆盖哪些语言。Tao et al. 2024（<em>Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies</em>，NeurIPS 2024）用三种方法拟合（等算力曲线、对 FLOPs 求导、参数化的 loss 公式），结论一致：</p>
+<ul>
+<li><strong>最优词表随算力增长，但比模型本身长得慢</strong>：词表参数 $N_v$ 和非词表参数 $N_{nv}$ 近似满足 $N_v^{\text{opt}} \propto N_{nv}^{0.83}$。指数小于 1，所以模型越大，词表在总参数里的<strong>占比</strong>应该越小，但绝对值要越来越大。</li>
+<li><strong>多数模型的词表偏小</strong>：按他们的估计，Llama2-70B 的词表"至少应该是 216K"，约为它实际用的 32K 的 7 倍。</li>
+<li><strong>小算力反而该用小词表</strong>：3B 规模、训练数据充足（过度训练）时，词表从 32K 换成 43K，同样 2.3e21 FLOPs 下 ARC-Challenge 从 29.1 升到 32.0；但在算力最优的预算下，预测的最优值只有 35K；训练不足时最优值低于 32K（24K）。</li>
+<li><strong>比较时要换一种 loss</strong>：词表越大，每个 token 的交叉熵天然越高（可选的词更多），不代表模型更差。论文用按词频归一化的 loss（unigram-normalized loss）比较不同词表的模型。</li>
+<li><strong>过大的风险</strong>：论文提了一句，词表越大，罕见 token 越容易欠拟合，数据少时尤甚，但没有专门测。实际中确实存在"训练不足的 token"：Land &amp; Bartolo 2024（<em>Fishing for Magikarp</em>，EMNLP 2024）在很多模型里找到了词表里有、训练时几乎没见过的 token；他们把原因归到分词器和模型训练脱节，而不是词表大小本身。</li>
+</ul>
+<p>落到 Gemma 2 上：27B 用 256K，embedding 只占 4.3%，按上面的规律不算大，还对多语言有利；2B 用同一张词表就很贵（22.6%）。同一系列各尺寸共用一张词表，一个现实原因是投机解码要求草稿模型和目标模型词表完全一致（<a href="#15-输入输出词表能不能不同">1.5</a>）。</p>
+<p><strong>笔者的粗略经验</strong>（不是论文结论）：几 B 以内、以英文为主的模型，32K–64K 就够；更大的模型或多语言模型，128K–256K 是 2024 年以来的常见选择。</p>
 <h3 id="13-embedding查表不是矩阵乘" class="anchored" data-num="1.3"><span class="clause">1.3</span><span class="htext">Embedding：查表，不是矩阵乘</span><button class="cite" type="button" data-ref="1.3" aria-label="复制章节引用">§</button></h3>
 <pre><code>&quot;猫 在 睡觉&quot;
    ↓ tokenizer（字符串 → 整数）
@@ -10039,7 +10122,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li>13.7 汇总。</li>
 </ul>
 <p>读的时候可以抓一条线：过去从<strong>输入端</strong>（什么让它亮）看，神经元显得多义、难读，于是转向 SAE（13.1–13.2）；2025–2026 年的新证据说，问题有一部分出在看的方向上，从<strong>输出端</strong>（它写什么）看，神经元比原先以为的干净得多（13.3–13.5）。</p>
-<p>下图把这些方法放在模型上，标出各自在哪里下手。图里和 13.4 起沿用可解释性文献的写法，把输出词表矩阵记作 $W_U$（unembedding）；Gemma 2 是 tied embedding，$W_U$ 就是 <a href="#14-tied-embedding">1.4</a> 的 $E$，输入时查它的行，输出时乘它的转置。</p>
+<p>下图把这些方法放在模型上，标出各自在哪里下手。图里和 13.4 起沿用可解释性文献的写法，把输出端的 embedding 矩阵（unembedding，行数等于词表大小）记作 $W_U$；Gemma 2 是 tied embedding，$W_U$ 就是 <a href="#14-tied-embedding">1.4</a> 的 $E$，输入时查它的行，输出时乘它的转置。</p>
 <figure><img src="interp-methods-map.png" alt="可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U（即 1.4 的 E）输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）"><figcaption>可解释性方法在模型上的位置。中间是残差流，自下而上经过 Attention 和 MLP，最后经 W_U（即 1.4 的 E）输出下一个词。左侧蓝色是读残差流激活的方法：logit lens 和 Jacobian lens（13.4）、线性探针和 persona vector 等方向（13.6）、SAE（13.2）、Activation Oracle 和 NLA（13.6）。右侧橙色是读或替换 MLP 神经元的方法：神经元输入端（13.1）、神经元输出端（13.5）、transcoder（13.2）。绿色是直接动权重或训练方式的：权重分解 APD/SPD 和权重稀疏 Transformer（13.6）</figcaption></figure>
 <p class="warn">⚠️ 13.4–13.6 引用的 2025–2026 年论文和博客，2026-12-01 核对过论文页面（arXiv 摘要或 HTML、Transformer Circuits、Anthropic 博客、LessWrong），确认论文存在、作者和主要数字。但部分细节来自对长页面的摘要式读取，没有逐字读全文；没核对到的地方会单独标出。这批材料最初来自一份 AI 生成的调研，核对时发现其中有编造的数字和说错的细节，正文已全部按原文更正。</p>
 <h3 id="131-怎么解读一个神经元" class="anchored" data-num="13.1"><span class="clause">13.1</span><span class="htext">怎么"解读"一个神经元</span><button class="cite" type="button" data-ref="13.1" aria-label="复制章节引用">§</button></h3>
@@ -10070,7 +10153,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </tr>
 <tr>
 <td><strong>看输出端：投影到词表</strong></td>
-<td>把 $v_i$ 乘上输出词表矩阵，看它把哪些词的 logit 推高</td>
+<td>把 $v_i$ 乘上输出端的 embedding 矩阵，看它把哪些词的 logit 推高</td>
 <td>$v_i$ 写进去的内容最终偏向哪些词</td>
 <td>Geva et al. 2022</td>
 </tr>
@@ -10101,7 +10184,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>因果干预</strong>：同一篇论文在 GPT-2 里人工挑出 10 个推高"safe""thank"这类正面词的神经元，把它们的激活值直接设成 3。在 RealToxicityPrompts 最难的子集上，生成内容的毒性降了 47%，好过 Self-Debiasing 的 37% 和屏蔽脏词表的 20%，代价是困惑度上升得更多。这说明投影到词表读出来的意思，确实会影响输出。</li>
 </ul>
 <p><strong>"投影到词表"的公式</strong></p>
-<p>沿用 <a href="#14-tied-embedding">1.4</a> 的记号：输出时 $\text{logits} = h\,E^\top$，$E$ 的第 t 行就是词 t 的输出向量，记作 $u_t$。Gemma 2 是 tied embedding，输出词表矩阵就是 $E$，本章开头的图和 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 起写作 $W_U$，是同一个矩阵。把 $h$ 换成神经元写的 $v_i$：</p>
+<p>沿用 <a href="#14-tied-embedding">1.4</a> 的记号：输出时 $\text{logits} = h\,E^\top$，$E$ 的第 t 行就是词 t 的输出向量，记作 $u_t$。Gemma 2 是 tied embedding，输出端的 embedding 矩阵就是 $E$，本章开头的图和 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> 起写作 $W_U$，是同一个矩阵。把 $h$ 换成神经元写的 $v_i$：</p>
 <p>$$\text{score}_i = v_i\,E^\top, \qquad \text{score}_{i,t} = v_i \cdot u_t$$</p>
 <p>第 t 个分量是 $v_i$ 和词 t 的输出向量的点积。为什么这样算就能读出神经元"想说"什么，分三步看：</p>
 <ol>
@@ -11597,7 +11680,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <td>Vocab size</td>
 <td style="text-align: right;">256128</td>
 <td style="text-align: right;"><code>vocab_size</code> = 256000</td>
-<td>256000 已能被 128 整除，差出的 128 不是对齐填充；原因论文未说明，待核实（见 <a href="#12-词表256128-的含义">1.2</a>）</td>
+<td>分词器只有 256000 个 token；256128 是官方 JAX 实现里 embedding 的行数，HF 权重删掉了多出的 128 行（见 <a href="#12-词表256128-的含义">1.2</a>）</td>
 </tr>
 </tbody>
 </table>
@@ -11616,7 +11699,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <tbody>
 <tr>
 <td>"256128 = 256000 真 token + 128 个对齐用的占位"</td>
-<td>公开权重的词表是 <strong>256000</strong>，而 256000 本身已能被 128 整除；256128 是论文报的数，差值原因待核实（见 <a href="#12-词表256128-的含义">1.2</a>）</td>
+<td>前半句对：原始模型的 embedding 确实是 256128 行，其中 128 行没有对应 token。后半句不对：256000 本身已能被 128 整除，多出的 128 行不是对齐填充，原因论文和代码都没说明（见 <a href="#12-词表256128-的含义">1.2</a>）</td>
 </tr>
 <tr>
 <td>"KV cache 用 144 算多 15%"</td>
@@ -12114,6 +12197,14 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <tr>
 <td>Transformer</td>
 <td>Vaswani et al. 2017, <em>Attention Is All You Need</em></td>
+</tr>
+<tr>
+<td>词表大小的规模律</td>
+<td>Tao et al. 2024, <em>Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies</em>（arXiv 2407.13623，NeurIPS 2024）</td>
+</tr>
+<tr>
+<td>训练不足的 token</td>
+<td>Land &amp; Bartolo 2024, <em>Fishing for Magikarp: Automatically Detecting Under-trained Tokens in Large Language Models</em>（arXiv 2405.05417，EMNLP 2024）</td>
 </tr>
 <tr>
 <td>纯注意力会塌缩</td>
