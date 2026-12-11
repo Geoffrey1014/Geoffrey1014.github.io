@@ -179,7 +179,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
-    <p class="rail-meta">Gemma 2 27B · 127 节</p>
+    <p class="rail-meta">Gemma 2 27B · 128 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#0-速查表gemma-2-27b-全部关键数字"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -259,6 +259,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#86-幻觉怎么治推理时计算能做到哪一步"><span class="nav-num">8.6</span><span class="nav-txt">幻觉怎么治：推理时计算能做到哪一步</span></a>
 <div class="nav-part">第四部分：推理工程</div>
 <a class="nav-ch" href="#9-显存与算力"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<a class="nav-sec" href="#90-走一遍生成第-100-个-token"><span class="nav-num">9.0</span><span class="nav-txt">走一遍：生成第 100 个 token</span></a>
 <a class="nav-sec" href="#91-kv-cache"><span class="nav-num">9.1</span><span class="nav-txt">KV cache</span></a>
 <a class="nav-sec" href="#92-为什么必须缓存"><span class="nav-num">9.2</span><span class="nav-txt">为什么必须缓存</span></a>
 <a class="nav-sec" href="#93-为什么是-2--参数量-flops"><span class="nav-num">9.3</span><span class="nav-txt">为什么是 `2 × 参数量` FLOPs</span></a>
@@ -545,7 +546,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <tr>
 <td>FLOPs / token</td>
 <td style="text-align: right;">54.5 GFLOPs</td>
-<td><a href="#93-为什么是-2--参数量-flops">9.3</a></td>
+<td><a href="#93-为什么是-2--参数量-flops">9.3</a>；只适用于短上下文，t = 8192 时约 59.1 G（见 <a href="#90-走一遍生成第-100-个-token">9.0</a>）</td>
 </tr>
 <tr>
 <td>读权重耗时</td>
@@ -4560,13 +4561,13 @@ MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个�
 <td style="text-align: right;"><strong>18,432 B</strong></td>
 </tr>
 <tr>
-<td>平方和 + 缩放，约 3 次运算/元素</td>
-<td style="text-align: right;">~13,824 FLOPs</td>
+<td>平方、累加、乘 rsqrt、乘 $1+\gamma$，约 4 次运算/元素</td>
+<td style="text-align: right;">~18,432 FLOPs</td>
 </tr>
 </tbody>
 </table>
-<p>$$\text{算术强度} = \frac{13{,}824}{18{,}432} \approx \mathbf{0.75}$$</p>
-<p>A100 的临界点约 156，<strong>差了 200 倍</strong>——完全卡在带宽上。作为对比，同层的 FFN 矩阵乘算术强度在几百到几千，是妥妥的 compute-bound。</p>
+<p>$$\text{算术强度} = \frac{18{,}432}{18{,}432} \approx \mathbf{1}$$</p>
+<p>A100 的临界点约 156，<strong>差了约 150 倍</strong>——完全卡在带宽上。作为对比，同层的 FFN 矩阵乘算术强度在几百到几千，是妥妥的 compute-bound。</p>
 <p>所以单看 FLOPs，LN 比 RMSNorm 只多"求一次均值"，占比小到可忽略；<strong>但瓶颈根本不在 FLOPs</strong>，少读一遍数据 ≈ 省一半时间。</p>
 <p>（实际实现中 LN 常用 Welford 算法或 $E[x^2]-E[x]^2$ 技巧压成一遍，但后者数值稳定性差；即使都是一遍，LN 仍要多维护一个累加器、多做一次减法。）</p>
 <p><strong>一个反直觉的推论</strong>：norm 只占全模型 0.003% 的参数，FLOPs 占比同样微不足道，但<strong>实际耗时占比远高于此</strong>。这正是 <strong>kernel fusion</strong> 存在的理由——把 norm 和相邻矩阵乘融合进一个 kernel，让数据在 SRAM 里就地处理，省掉一次 HBM 往返。FlashAttention、Liger Kernel 这类优化的收益大量来自这里。</p>
@@ -7647,6 +7648,203 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <hr />
 <h1 class="part">第四部分：推理工程</h1>
 <h2 id="9-显存与算力" class="anchored" data-num="9"><span class="clause">9</span><span class="htext">显存与算力</span><button class="cite" type="button" data-ref="9" aria-label="复制章节引用">§</button></h2>
+<h3 id="90-走一遍生成第-100-个-token" class="anchored" data-num="9.0"><span class="clause">9.0</span><span class="htext">走一遍：生成第 100 个 token</span><button class="cite" type="button" data-ref="9.0" aria-label="复制章节引用">§</button></h3>
+<p>9.1–9.4 分别讲 KV cache、为什么要缓存、每个 token 的运算量和带宽瓶颈。这一节先用一个具体例子把它们串起来：一步解码要经过 Gemma 2 27B 的哪些结构，每一步算多少、产生什么、存下什么。</p>
+<p><strong>场景</strong>：cache 里已经有 token 1–98 的 K/V。第 99 个 token 是上一步刚采样出来的，这一步把它送进模型，算出第 100 个 token。数字按 Gemma 2 27B 的 <code>config.json</code>（HF 镜像）和 transformers 的 <code>modeling_gemma2.py</code> 计算，bf16、batch = 1。</p>
+<p>（如果这 99 个 token 是刚输入的 prompt，第 100 个 token 由 prefill 的最后一个位置直接给出。prefill 一次处理 99 个 token，运算量约是下面的 99 倍，同时把 99 个 token 的 K/V 全部写进 cache。）</p>
+<figure><img src="figures/decode-token100.png" alt="Gemma 2 27B 一步解码：第 99 个 token 经过 embedding、46 层、LM head 和采样，得到第 100 个 token。每层先做 Q/K/V 投影，把 k、v 写进 KV cache，再读 cache 里 99 组 K/V 做 attention，然后是 W_O 和 FFN。合计约 54.55 GFLOPs，其中 46 层权重 52.1 G、LM head 2.36 G、attention 0.075 G、逐元素运算 0.025 G；这一步只存下 368 KiB 的 K/V。"><figcaption>Gemma 2 27B 一步解码：第 99 个 token 经过 embedding、46 层、LM head 和采样，得到第 100 个 token。每层先做 Q/K/V 投影，把 k、v 写进 KV cache，再读 cache 里 99 组 K/V 做 attention，然后是 W_O 和 FFN。合计约 54.55 GFLOPs，其中 46 层权重 52.1 G、LM head 2.36 G、attention 0.075 G、逐元素运算 0.025 G；这一步只存下 368 KiB 的 K/V。</figcaption></figure>
+<p>（图和下面的数由 <code>fig_decode.py</code> 生成并检查。）</p>
+<p><strong>① 入口：查表。</strong> 从 256000 × 4608 的 embedding 表里取出第 99 个 token 那一行，得到 4608 维向量 x，再乘以 $\sqrt{4608} \approx 67.9$。查表不是矩阵乘（见 <a href="#13-embedding查表不是矩阵乘">1.3</a>），运算量约为 0。</p>
+<p><strong>② 每一层做同样的事，共 46 层：</strong></p>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>做什么</th>
+<th style="text-align: right;">运算量</th>
+<th>产生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RMSNorm</td>
+<td>归一化</td>
+<td style="text-align: right;">见下文"逐元素运算"</td>
+<td>4608</td>
+</tr>
+<tr>
+<td>Q/K/V 投影</td>
+<td>x 分别乘 $W_Q$、$W_K$、$W_V$</td>
+<td style="text-align: right;">37.7M + 18.9M + 18.9M</td>
+<td>q：32 头 × 128；k、v：各 16 头 × 128</td>
+</tr>
+<tr>
+<td>RoPE</td>
+<td>把位置 99 旋转进 q、k（见 <a href="#28-rope把位置写成旋转角">2.8</a>）</td>
+<td style="text-align: right;">逐元素</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>写 cache</strong></td>
+<td>把 k、v 追加进这一层的 cache</td>
+<td style="text-align: right;">0</td>
+<td><strong>8 KiB</strong>（2 × 16 × 128 × 2 字节）</td>
+</tr>
+<tr>
+<td>打分 + softmax</td>
+<td>32 个 q 头各和 99 个 k 做点积（每 2 个 q 头共用一组 k，见 <a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a>）；乘 $1/\sqrt{144}$，软截断到 ±50，再做 softmax</td>
+<td style="text-align: right;">≈ 0.8M</td>
+<td>32 × 99 个权重</td>
+</tr>
+<tr>
+<td>加权求和</td>
+<td>用这些权重把 99 个 v 加起来</td>
+<td style="text-align: right;">≈ 0.8M</td>
+<td>32 × 128 = 4096</td>
+</tr>
+<tr>
+<td>$W_O$ + RMSNorm + 残差</td>
+<td>4096 → 4608，加回残差流</td>
+<td style="text-align: right;">37.7M</td>
+<td>4608</td>
+</tr>
+<tr>
+<td>FFN</td>
+<td>先 RMSNorm；$W_{gate}$、$W_{up}$ 各把 4608 升到 36864；GELU(gate) × up；$W_{down}$ 降回 4608；再 RMSNorm，加回残差流（见 <a href="#31-geglu-的三个矩阵">3.1</a>）</td>
+<td style="text-align: right;">3 × 339.7M = 1019M</td>
+<td>中间 36864 维，输出 4608</td>
+</tr>
+<tr>
+<td><strong>单层合计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>≈ 1134M</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>③ 出口。</strong> 最后再做一次 RMSNorm，乘 4608 × 256000 的输出矩阵（和入口共用同一张表，见 <a href="#14-tied-embedding">1.4</a>），得到 256000 个 logits，运算量 <strong>2.36 G</strong>。</p>
+<p><strong>④ 采样。</strong> 拿到 256000 个 logits 之后，依次做：</p>
+<ol>
+<li><strong>软截断</strong>：$z \leftarrow 30 \cdot \tanh(z/30)$，把 logits 压到 ±30 以内。这是 Gemma 2 固定的做法（<code>final_logit_softcapping = 30</code>）。</li>
+<li><strong>除以温度 T</strong>：$z \leftarrow z / T$。T &lt; 1 让分布更尖，偏向高分词；T &gt; 1 让分布更平，更随机。</li>
+<li><strong>截掉长尾（可选）</strong>：top-k 只保留分数最高的 k 个词；top-p（nucleus）按概率从高到低排序，保留累计概率刚达到 p 的那一小撮词。其余的设为 $-\infty$。</li>
+<li><strong>softmax</strong>：把剩下的分数变成概率，总和为 1。</li>
+<li><strong>抽签</strong>：生成一个 0 到 1 之间的随机数 u，从第一个词开始累加概率，累加值第一次超过 u 的那个词就是结果。例如三个词的概率是 0.5、0.3、0.2，抽到 u = 0.65：累加到 0.5 还没超过，累加到 0.8 超过了，选第 2 个词。</li>
+</ol>
+<p><strong>贪心解码</strong>是 T → 0 的特例：直接取分数最高的词，不抽签，每次输出都一样。用哪种组合、T/k/p 取多少由调用方决定，不是模型的一部分。抽出来的是 token 编号，由分词器查词表变回文字；抽到结束符（EOS）就停止生成。</p>
+<p><strong>⑤ 汇总：</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">运算量</th>
+<th style="text-align: right;">占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>46 层的权重矩阵乘</td>
+<td style="text-align: right;">52.09 G</td>
+<td style="text-align: right;">95.5%</td>
+</tr>
+<tr>
+<td>出口 LM head</td>
+<td style="text-align: right;">2.36 G</td>
+<td style="text-align: right;">4.3%</td>
+</tr>
+<tr>
+<td>attention 打分和加权（t = 99）</td>
+<td style="text-align: right;">0.075 G</td>
+<td style="text-align: right;">0.14%</td>
+</tr>
+<tr>
+<td>逐元素运算（见下表）</td>
+<td style="text-align: right;">0.025 G</td>
+<td style="text-align: right;">0.046%</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;"><strong>≈ 54.55 GFLOPs</strong></td>
+<td style="text-align: right;"></td>
+</tr>
+</tbody>
+</table>
+<p>前两行之和 54.45 G 就是 <a href="#93-为什么是-2--参数量-flops">9.3</a> 的 $2 \times$ 参数量。</p>
+<p><strong>逐元素运算明细。</strong> 9.3 说 norm、softmax、GELU、RoPE 这些"可忽略"，这里把它们逐项数出来。约定：exp、tanh、rsqrt 各算 1 次运算。实际硬件上它们每个要好几条指令，所以这是下限。</p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th style="text-align: right;">运算量</th>
+<th>怎么数的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GELU（tanh 近似）× up</td>
+<td style="text-align: right;"><strong>16.96 M</strong></td>
+<td>36864 个数，每个：GELU 9 次 + 乘 up 1 次；× 46 层</td>
+</tr>
+<tr>
+<td>RMSNorm（每层 4 个 + 末尾 1 个，共 185 个）</td>
+<td style="text-align: right;">3.41 M</td>
+<td>每个向量 4608 × 4 次（平方、累加、乘 rsqrt、乘 $1+\gamma$）+ 3 次（求均值、加 ε、rsqrt）</td>
+</tr>
+<tr>
+<td>输出 softmax</td>
+<td style="text-align: right;">1.28 M</td>
+<td>256000 个数，每个：减最大值（2 次）、exp、求和、除</td>
+</tr>
+<tr>
+<td>RoPE</td>
+<td style="text-align: right;">0.85 M</td>
+<td>q 4096 个 + k 2048 个数，每个 3 次（$x\cos + \mathrm{rot}(x)\sin$）；× 46</td>
+</tr>
+<tr>
+<td>logits 软截断 ±30</td>
+<td style="text-align: right;">0.77 M</td>
+<td>256000 个数，每个：除以 30、tanh、乘 30</td>
+</tr>
+<tr>
+<td>attention softmax</td>
+<td style="text-align: right;">0.73 M</td>
+<td>32 × 99 个分数，每个约 5 次；× 46</td>
+</tr>
+<tr>
+<td>attention 软截断 ±50</td>
+<td style="text-align: right;">0.44 M</td>
+<td>32 × 99 个分数，每个 3 次；× 46</td>
+</tr>
+<tr>
+<td>残差相加</td>
+<td style="text-align: right;">0.42 M</td>
+<td>每层 2 次 × 4608；× 46</td>
+</tr>
+<tr>
+<td>打分缩放 $\times 1/\sqrt{144}$</td>
+<td style="text-align: right;">0.15 M</td>
+<td>32 × 99；× 46</td>
+</tr>
+<tr>
+<td>embedding × √4608</td>
+<td style="text-align: right;">0.005 M</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;"><strong>≈ 25 M</strong></td>
+<td><strong>占总量的 0.046%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>GELU 最大，因为它作用在 36864 维的 FFN 中间层，宽度是其他向量的 8 倍。采样里的 top-p 要排序，256000 个数排一次约几百万次比较，同样可以忽略。</p>
+<p>FLOPs 少不等于耗时少：这些运算每一项都要把向量从显存读出来再写回去，以 RMSNorm 为例，算术强度只有 1 左右（见 <a href="#43-rmsnorm">4.3</a>），实际耗时占比远高于 FLOPs 占比。这正是 kernel fusion 要把它们和相邻矩阵乘合在一起的原因。</p>
+<p><strong>⑥ 存下什么、读什么。</strong></p>
+<ul>
+<li><strong>存下</strong>：只有 K/V。每层 8 KiB，46 层共 <strong>368 KiB</strong>，cache 从 35.2 MiB 涨到 35.6 MiB（见 <a href="#91-kv-cache">9.1</a>）。其余中间结果在这一步结束后全部丢掉，包括 q、36864 维的 FFN 中间层和 256000 个 logits。</li>
+<li><strong>要读</strong>：54.5 GB 的权重全部读一遍，cache 只读 35.6 MiB。算只要 0.17 ms，读却要 27 ms，这就是 <a href="#94-带宽瓶颈与算术强度">9.4</a> 的带宽瓶颈。</li>
+</ul>
+<p><strong>上下文变长时</strong>：权重部分不变，attention 那一行随 t 线性增长。t = 8192 时，23 个全局层看 8192 个位置、23 个局部层只看 4096 个，attention 约 <strong>4.63 GFLOPs</strong>，相当于权重部分的 8.5%，每 token 合计约 <strong>59.1 GFLOPs</strong>。所以 <a href="#03-推理开销a100-80gbbf16">0.3</a> 的 54.5 GFLOPs 只适用于短上下文。</p>
 <h3 id="91-kv-cache" class="anchored" data-num="9.1"><span class="clause">9.1</span><span class="htext">KV cache</span><button class="cite" type="button" data-ref="9.1" aria-label="复制章节引用">§</button></h3>
 <p><strong>为什么存</strong>：自回归生成时，新 token 的 Query 要和前面所有 token 的 Key/Value 做注意力。不缓存就得每步重算一遍历史。</p>
 <p>$$\text{bytes/token} = 2_{(K,V)} \times \text{layers} \times \textbf{kv\_heads} \times \text{head\_dim} \times \text{每元素字节数}$$</p>
@@ -7745,7 +7943,7 @@ FFN 权重（54 GB，装 ~7 GB 知识）
 <p><strong>哪些没算进去</strong>：</p>
 <ul>
 <li><strong>输入 embedding 是查表</strong>，≈ 0 FLOPs（虽然 tied，但它在出口确实做了矩阵乘，所以出口要算）</li>
-<li><strong>attention 本身</strong>（<code>QKᵀ</code> 和 <code>A·V</code>）不涉及权重，量是 <code>4 × t × n_heads × d_head</code>。t = 8192 时约 0.13 GFLOPs，<strong>占 0.25%</strong>。注意这项随 t 线性增长而权重项是常数</li>
+<li><strong>attention 本身</strong>（<code>QKᵀ</code> 和 <code>A·V</code>）不涉及权重，每层的量是 <code>4 × t × n_heads × d_head</code>。t = 8192 时每层约 0.13 GFLOPs；46 层里 23 个局部层只看 4096 个位置，整个模型合计约 <strong>4.63 GFLOPs，相当于权重部分的 8.5%</strong>（不算滑动窗口是 6.17 GFLOPs，约 11%）。t = 99 时只有 0.075 GFLOPs（0.14%），见 <a href="#90-走一遍生成第-100-个-token">9.0</a>。注意这项随 t 线性增长而权重项是常数</li>
 <li><strong>softmax / RMSNorm / GeGLU / RoPE</strong> 是 O(d) 逐元素操作，FLOP 可忽略但 memory-bound，实际耗时占比远高于 FLOP 占比</li>
 </ul>
 <h3 id="94-带宽瓶颈与算术强度" class="anchored" data-num="9.4"><span class="clause">9.4</span><span class="htext">带宽瓶颈与算术强度</span><button class="cite" type="button" data-ref="9.4" aria-label="复制章节引用">§</button></h3>
@@ -11789,6 +11987,14 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <td>"MoE 在小 batch 下解码效率特别难看……这也是 MoE 主要出现在云端而非本地部署的原因"（9.4、3.6 旧版）；"显存紧张（比如本地部署）时，同尺寸的稠密模型更好"（3.8 旧版）</td>
 <td>混淆了硬件利用率和单用户速度。batch = 1 时 MoE 每个 token 只读激活参数，速度远快于同总参数的稠密模型；利用率最差的是中等 batch。本地部署要分"装不装得下"（总参数）和"跑得快不快"（激活参数）两个约束（见 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦、<a href="#94-带宽瓶颈与算术强度">9.4</a>）</td>
 </tr>
+<tr>
+<td>"attention 本身 t = 8192 时约 0.13 GFLOPs，占 0.25%"（9.3 旧版）</td>
+<td>0.13 GFLOPs 是<strong>一层</strong>的量，忘了乘层数。按 23 个全局层 + 23 个局部层（窗口 4096）算，整个模型约 <strong>4.63 GFLOPs</strong>，相当于权重部分的 <strong>8.5%</strong>；0.3 的 54.5 GFLOPs 因此只适用于短上下文（见 <a href="#93-为什么是-2--参数量-flops">9.3</a>、<a href="#90-走一遍生成第-100-个-token">9.0</a>）</td>
+</tr>
+<tr>
+<td>"RMSNorm 约 3 次运算/元素，算术强度 0.75"（4.3 旧版）</td>
+<td>按 Gemma 的实现，归一化后还要乘 $1+\gamma$，是 <strong>4 次/元素</strong>，算术强度约 <strong>1</strong>，离 A100 临界点差约 150 倍；"完全卡在带宽上"的结论不变（见 <a href="#43-rmsnorm">4.3</a>）</td>
+</tr>
 </tbody>
 </table>
 <h3 id="a5-概念上最容易混的几组" class="anchored"><span class="htext">A.5 概念上最容易混的几组</span><button class="cite" type="button" data-ref="A.5 概念上最容易混的几组" aria-label="复制章节引用">§</button></h3>
@@ -13126,7 +13332,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 </li>
 <li><strong>知识蒸馏</strong>：<a href="#62-y-是什么">6.2</a> 和 <a href="#72-交叉熵用错概率去编码">7.2</a> 已经算过蒸馏时 CE 和 KL 的关系。缺的是：Gemma 2 的 2B / 9B 用蒸馏<strong>代替</strong> next-token 预测（报告原话），以及为什么软分布能"模拟超出现有数据量的训练"；on-policy 蒸馏；R1 式用老师生成的推理链做 SFT（<a href="#108-训练流水线每一步吃什么产出什么">10.8</a> 只提了一句）。</li>
-<li><strong>采样与解码</strong>：从 logits 到 token 这一步还没单独讲。temperature、top-k、top-p、min-p（Nguyen et al.，ICLR 2025）各自怎么改分布的尾巴（top-p 和事实性的关系见 <a href="#84-幻觉是解压伪影">8.4</a> 的表）。结构化输出：Willard &amp; Louf 2023（Outlines）把生成写成有限状态机的状态转移，每一步屏蔽不合法的 token，保证输出符合正则或上下文无关文法，正好接 <a href="#15-输入输出词表能不能不同">1.5</a> 的 logit mask。</li>
+<li><strong>采样与解码</strong>：<a href="#90-走一遍生成第-100-个-token">9.0</a> ④ 已经写了从 logits 到 token 的基本流程（软截断、温度、top-k / top-p、抽签、贪心）。缺的是：temperature、top-k、top-p、min-p（Nguyen et al.，ICLR 2025）各自怎么改分布的尾巴（top-p 和事实性的关系见 <a href="#84-幻觉是解压伪影">8.4</a> 的表）。结构化输出：Willard &amp; Louf 2023（Outlines）把生成写成有限状态机的状态转移，每一步屏蔽不合法的 token，保证输出符合正则或上下文无关文法，正好接 <a href="#15-输入输出词表能不能不同">1.5</a> 的 logit mask。</li>
 </ul>
 <p><em>二、架构变体</em></p>
 <ul>
