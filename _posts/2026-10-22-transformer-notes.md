@@ -2,7 +2,6 @@
 title: 'Transformer 技术笔记：以 Gemma 2 27B 为例'
 date: 2026-10-22
 permalink: /posts/2026/10/transformer-notes/
-excerpt: '以 Gemma 2 27B 的真实参数为主线，从 KV cache、注意力和 FFN 一路讲到信息论、对齐训练和评测统计。'
 tags:
   - transformer
   - llm

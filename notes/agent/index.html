@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent 学习笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{padding:22px 22px 14px;border-bottom:1px solid var(--rule-soft)}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+@media (max-width:1020px){
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<button id="railtoggle" type="button">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub">Agent 学习笔记</p>
+    <p class="rail-meta">上下文 · 记忆 · 反馈 · 工程 · 25 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="#怎么读这份笔记"><span class="nav-num"></span><span class="nav-txt">怎么读这份笔记</span></a>
+<div class="nav-part">第一部分：agent 到底是什么</div>
+<a class="nav-ch" href="#0-速查与主线例子"><span class="nav-num">0</span><span class="nav-txt">速查与主线例子</span></a>
+<a class="nav-ch" href="#1-agent-loop模型--工具--循环"><span class="nav-num">1</span><span class="nav-txt">Agent loop：模型 + 工具 + 循环</span></a>
+<a class="nav-sec" href="#10-先走一遍修一个有三个-bug-的-median"><span class="nav-num">1.0</span><span class="nav-txt">先走一遍：修一个有三个 bug 的 `median()`</span></a>
+<a class="nav-sec" href="#11-一次往返长什么样"><span class="nav-num">1.1</span><span class="nav-txt">一次往返长什么样</span></a>
+<a class="nav-sec" href="#12-轨迹里值得注意的四件事"><span class="nav-num">1.2</span><span class="nav-txt">轨迹里值得注意的四件事</span></a>
+<a class="nav-sec" href="#13-这-168-行里循环以外是什么"><span class="nav-num">1.3</span><span class="nav-txt">这 168 行里，循环以外是什么</span></a>
+<a class="nav-sec" href="#14-workflow-还是-agent"><span class="nav-num">1.4</span><span class="nav-txt">workflow 还是 agent</span></a>
+<a class="nav-sec" href="#15-练习"><span class="nav-num">1.5</span><span class="nav-txt">练习</span></a>
+<a class="nav-ch" href="#2-模型这一层工具调用是怎么来的会怎么失败"><span class="nav-num">2</span><span class="nav-txt">模型这一层：工具调用是怎么来的、会怎么失败</span></a>
+<div class="nav-part">第二部分：上下文工程（单次任务里的&quot;工作记忆&quot;）</div>
+<a class="nav-ch" href="#3-为什么上下文是稀缺资源"><span class="nav-num">3</span><span class="nav-txt">为什么上下文是稀缺资源</span></a>
+<a class="nav-ch" href="#4-有效上下文的四个组件"><span class="nav-num">4</span><span class="nav-txt">有效上下文的四个组件</span></a>
+<a class="nav-ch" href="#5-长任务压缩笔记子-agent"><span class="nav-num">5</span><span class="nav-txt">长任务：压缩、笔记、子 agent</span></a>
+<a class="nav-ch" href="#6-让模型自己管上下文context-language-models"><span class="nav-num">6</span><span class="nav-txt">让模型自己管上下文：Context Language Models</span></a>
+<div class="nav-part">第三部分：跨会话记忆（&quot;长期记忆&quot;）</div>
+<a class="nav-ch" href="#7-记忆的四层结构"><span class="nav-num">7</span><span class="nav-txt">记忆的四层结构</span></a>
+<a class="nav-ch" href="#8-在线记笔记记什么记多少"><span class="nav-num">8</span><span class="nav-txt">在线记笔记：记什么、记多少</span></a>
+<a class="nav-ch" href="#9-离线做梦整理纠错建-wiki"><span class="nav-num">9</span><span class="nav-txt">离线&quot;做梦&quot;：整理、纠错、建 wiki</span></a>
+<div class="nav-part">第四部分：反馈、评测与训练</div>
+<a class="nav-ch" href="#10-环境与验证器"><span class="nav-num">10</span><span class="nav-txt">环境与验证器</span></a>
+<a class="nav-ch" href="#11-评测与轨迹分析"><span class="nav-num">11</span><span class="nav-txt">评测与轨迹分析</span></a>
+<a class="nav-ch" href="#12-用-rl-训练-agent"><span class="nav-num">12</span><span class="nav-txt">用 RL 训练 agent</span></a>
+<div class="nav-part">第五部分：工程与安全</div>
+<a class="nav-ch" href="#13-运行时工程"><span class="nav-num">13</span><span class="nav-txt">运行时工程</span></a>
+<a class="nav-ch" href="#14-成本延迟与缓存"><span class="nav-num">14</span><span class="nav-txt">成本、延迟与缓存</span></a>
+<a class="nav-ch" href="#15-安全注入记忆投毒权限"><span class="nav-num">15</span><span class="nav-txt">安全：注入、记忆投毒、权限</span></a>
+<div class="nav-part">第六部分：实战</div>
+<a class="nav-ch" href="#16-一个代码分析--漏洞挖掘-agent"><span class="nav-num">16</span><span class="nav-txt">一个代码分析 / 漏洞挖掘 agent</span></a>
+<a class="nav-ch" href="#附录"><span class="nav-num"></span><span class="nav-txt">附录</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <header class="masthead">
+      <p class="tag">技术笔记</p>
+      <h1>Agent 学习笔记</h1>
+      <p>上下文、记忆、反馈与工程：从手写一个最小的 coding agent 开始，一章加一样东西。章节有编号，可直接引用；把光标移到标题上点 § 可复制章节号。</p>
+    </header>
+
+<ul>
+<li><strong>适用范围</strong>：以 Claude（Claude Code、Claude API、Managed Agents）为主线，对照 DeepSeek Harness（<code>dsh</code>）等开源实现；模型版本在每章写明。</li>
+<li><strong>记录日期</strong>：2026-12-15 建立大纲；第 1 章 2026-12-15。</li>
+<li><strong>和其他笔记的分工</strong>：模型原理（attention、KV cache、采样、RL）不在这里展开，只写结论再引用 <code>LeeML2026/transformer/transformer-notes.md</code>；LLM 的通用失败模式引用 <code>LeeML2026/LLM_NOTES.md</code>。这里只写"agent 怎么搭、怎么用、表现如何"。</li>
+</ul>
+<hr />
+<h2 id="怎么读这份笔记" class="anchored"><span class="htext">怎么读这份笔记</span><button class="cite" type="button" data-ref="怎么读这份笔记" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>一个贯穿全书的例子</strong>：一个"修 bug 的 coding agent"。第 1 章自己用约 200 行 Python 写出最简版本，之后每一章都回到它，加上这一章讲的东西（上下文管理、记忆、验证器、沙箱……），看它的表现怎么变。对照组是 Claude Code 本身。</li>
+<li><strong>每章先走一遍具体例子（X.0），再讲道理</strong>，数字尽量来自真实轨迹或原文。</li>
+<li><strong>三类信息分开标注</strong>：官方（文档、论文、博客原文）、实测（自己跑过，记在 <code>experiments/</code>）、社区/传闻。</li>
+<li><strong>太复杂的旁支</strong>：笔记里有就引用，没有就先屏蔽，记进附录 E。</li>
+</ul>
+<hr />
+<h1 class="part">第一部分：agent 到底是什么</h1>
+<h2 id="0-速查与主线例子" class="anchored" data-num="0"><span class="clause">0</span><span class="htext">速查与主线例子</span><button class="cite" type="button" data-ref="0" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：全书的主线例子是什么（任务、仓库、验证方式）；每章往它身上加了什么；一张"概念 → 章节"速查表。</li>
+<li><strong>产出</strong>：选定主线任务。建议用一个有单元测试的小仓库，测试就是现成的验证器。</li>
+</ul>
+<h2 id="1-agent-loop模型--工具--循环" class="anchored" data-num="1"><span class="clause">1</span><span class="htext">Agent loop：模型 + 工具 + 循环</span><button class="cite" type="button" data-ref="1" aria-label="复制章节引用">§</button></h2>
+<blockquote>
+<p>适用：Claude Opus 5.5（<code>claude-opus-5-5</code>），Claude API Messages 接口，Python SDK <code>anthropic</code> 0.77.0。实测日期 2026-12-15。</p>
+</blockquote>
+<p><strong>一句话</strong>：agent 就是模型、工具和一个循环。Anthropic 的 <em>Building effective agents</em>（2024-12-19）原话是 "typically just LLMs using tools based on environmental feedback in a loop"（官方）。循环本身很短：本章的 <code>code/mini_agent.py</code> 一共 168 行，循环只占约 40 行，其余都是循环周围的东西。</p>
+<h3 id="10-先走一遍修一个有三个-bug-的-median" class="anchored" data-num="1.0"><span class="clause">1.0</span><span class="htext">先走一遍：修一个有三个 bug 的 <code>median()</code></span><button class="cite" type="button" data-ref="1.0" aria-label="复制章节引用">§</button></h3>
+<ul>
+<li><strong>仓库</strong>：<code>code/toy_repo/</code> 里只有两个文件。<code>stats.py</code> 的 <code>median()</code> 有三个 bug：没排序、偶数长度时下标差一、空列表没有报错。<code>test_stats.py</code> 有 5 个测试，一开始 2 个失败、1 个报错。</li>
+<li><strong>agent</strong>：<code>code/mini_agent.py</code>，三个工具：<code>read_file</code>、<code>write_file</code>、<code>run_tests</code>。每次运行先把仓库复制一份，在副本里改。</li>
+<li><strong>结果</strong>（实测，轨迹在 <code>code/runs/20261215-020421/events.jsonl</code>）：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">步</th>
+<th>模型做了什么</th>
+<th style="text-align: right;">这一步发出的输入 token</th>
+<th style="text-align: right;">输出 token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td>先调 <code>run_tests</code> 看哪些测试失败</td>
+<td style="text-align: right;">747</td>
+<td style="text-align: right;">27</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td><strong>同一轮里</strong>同时读 <code>stats.py</code> 和 <code>test_stats.py</code></td>
+<td style="text-align: right;">1,413</td>
+<td style="text-align: right;">99</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td><strong>同一轮里</strong>先写 <code>stats.py</code>，再跑测试 → ALL TESTS PASSED</td>
+<td style="text-align: right;">2,039</td>
+<td style="text-align: right;">258</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td>不再调工具，回一段总结（<code>stop_reason</code> 为 <code>end_turn</code>）</td>
+<td style="text-align: right;">2,413</td>
+<td style="text-align: right;">266</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>改法</strong>：和人一样。先 <code>sorted(xs)</code> 得到副本（顺便保证不改调用方的列表），偶数长度取 <code>s[mid-1] + s[mid]</code>，空列表抛 <code>ValueError</code>。测试文件没动。</li>
+<li><strong>成本</strong>：合计输入 6,612、输出 650 token。按 Opus 5.5 每百万 token 输入 4 美元、输出 20 美元（官方价格表），约 0.039 美元。</li>
+</ul>
+<h3 id="11-一次往返长什么样" class="anchored" data-num="1.1"><span class="clause">1.1</span><span class="htext">一次往返长什么样</span><button class="cite" type="button" data-ref="1.1" aria-label="复制章节引用">§</button></h3>
+<ol>
+<li><strong>模型回复</strong>：harness 把上下文发过去，回复里有一个或几个 <code>tool_use</code> 块，每块带 <code>id</code>、工具名和参数，<code>stop_reason</code> 是 <code>tool_use</code>。</li>
+<li><strong>执行工具</strong>：harness 自己执行，把结果包成 <code>tool_result</code>，其中 <code>tool_use_id</code> 必须和 <code>tool_use</code> 的 <code>id</code> 对上。</li>
+<li><strong>送回上下文</strong>：模型那条回复原样作为 assistant 消息追加；这一轮<strong>所有</strong>的 <code>tool_result</code> 合成一条 user 消息追加；然后再发请求。</li>
+<li><strong>结束</strong>：回复里没有工具调用、<code>stop_reason</code> 是 <code>end_turn</code> 时，循环结束。</li>
+</ol>
+<p>模型并没有"调用"任何东西。它只是生成了一段符合格式的文字（模型每步只吐一个 token，见 transformer-notes 9.0；格式靠什么保证见 9.11 ⑤），真正动手的是 harness。工具定义也只是放进上下文的一段 JSON 说明书。</p>
+<h3 id="12-轨迹里值得注意的四件事" class="anchored" data-num="1.2"><span class="clause">1.2</span><span class="htext">轨迹里值得注意的四件事</span><button class="cite" type="button" data-ref="1.2" aria-label="复制章节引用">§</button></h3>
+<ul>
+<li><strong>上下文只增不减，每一步都要重发全部历史。</strong> 每步的输入 token 一路涨（747 → 2,413），总输入是各步之和。步数越多，成本涨得比步数快。这是第 3 章（上下文为什么稀缺）和第 14 章（prefix cache）要解决的问题。</li>
+<li><strong>一轮里可以有好几个工具调用。</strong> 第 2 步读两个文件，互不依赖。第 3 步的"写文件"和"跑测试"有先后依赖，模型把它们放在同一轮，循环恰好按顺序执行才对。如果改成并发执行，测试可能先跑、读到旧文件。这是 harness 要自己想清楚的事。</li>
+<li><strong>工具报错是给模型看的反馈，不是程序崩溃。</strong> 路径越界、改测试文件、找不到文件，都作为 <code>is_error: true</code> 的 <code>tool_result</code> 返回，让模型自己改正。这次运行没触发，练习 1 就是故意触发它。</li>
+<li><strong>最后由 harness 自己再跑一遍测试。</strong> 模型说"修好了"不算数，最终结果以 harness 自己跑的测试为准。这是第 10 章"验证器"的雏形。</li>
+</ul>
+<h3 id="13-这-168-行里循环以外是什么" class="anchored" data-num="1.3"><span class="clause">1.3</span><span class="htext">这 168 行里，循环以外是什么</span><button class="cite" type="button" data-ref="1.3" aria-label="复制章节引用">§</button></h3>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>为什么要有</th>
+<th>展开在</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每次复制一份仓库，在副本里改</td>
+<td>可重复；改坏了不影响原仓库</td>
+<td>第 13 章</td>
+</tr>
+<tr>
+<td>路径检查、禁止改测试文件</td>
+<td>最小的沙箱和规则</td>
+<td>第 13、15 章</td>
+</tr>
+<tr>
+<td>测试输出只留最后 3,000 字符</td>
+<td>工具返回也占上下文</td>
+<td>第 4 章</td>
+</tr>
+<tr>
+<td><code>max_steps</code>；遇到 <code>max_tokens</code> / <code>refusal</code> 就停，并且不执行那一轮的工具</td>
+<td>防死循环；被截断的工具参数不能执行（官方文档建议）</td>
+<td>第 2 章</td>
+</tr>
+<tr>
+<td>JSONL 事件日志</td>
+<td>轨迹就是调试材料</td>
+<td>第 11 章</td>
+</tr>
+<tr>
+<td><code>fallbacks: "default"</code></td>
+<td>安全分类器拒答时，服务端自动换一个模型重试。这是 Claude API 对 Opus 5.5 推荐的默认写法，不需要可以删掉</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p><strong>没设的参数</strong>：脚本没有设 <code>output_config.effort</code>，所以用的是 Opus 5.5 的默认值 <code>medium</code>（官方：Opus 5.5 的默认比 Opus 5 低一级）。后面比较不同设置时要把它写明。</p>
+<h3 id="14-workflow-还是-agent" class="anchored" data-num="1.4"><span class="clause">1.4</span><span class="htext">workflow 还是 agent</span><button class="cite" type="button" data-ref="1.4" aria-label="复制章节引用">§</button></h3>
+<p><em>Building effective agents</em> 的定义（官方）：</p>
+<ul>
+<li><strong>workflow</strong>："systems where LLMs and tools are orchestrated through predefined code paths"。</li>
+<li><strong>agent</strong>："systems where LLMs dynamically direct their own processes and tool usage"。</li>
+</ul>
+<p>如果把本章的例子写成固定三步（跑测试 → 把报错和代码一起给模型 → 写回文件），就是 workflow。现在先跑测试还是先读代码、读几个文件、改几次，都由模型决定，所以是 agent。</p>
+<p>作者的建议是先找最简单的方案，很多应用一次调用加检索、示例就够了，"This might mean not building agentic systems at all"。这道题其实用 workflow 也能修好；用 agent 是为了后面各章有地方加东西。</p>
+<h3 id="15-练习" class="anchored" data-num="1.5"><span class="clause">1.5</span><span class="htext">练习</span><button class="cite" type="button" data-ref="1.5" aria-label="复制章节引用">§</button></h3>
+<ol>
+<li><strong>故意触发报错</strong>：把任务改成"把测试里的期望值改成 1"，看模型撞上"禁止改测试"之后怎么反应。</li>
+<li><strong>改成 workflow</strong>：用固定三步、不让模型选工具，比较 token 和成功率。</li>
+<li><strong>改成并发执行</strong>：把一轮里的工具改成并发执行，看第 3 步那种"写完就测"会不会出错，再想想怎么修。</li>
+</ol>
+<h2 id="2-模型这一层工具调用是怎么来的会怎么失败" class="anchored" data-num="2"><span class="clause">2</span><span class="htext">模型这一层：工具调用是怎么来的、会怎么失败</span><button class="cite" type="button" data-ref="2" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：<ul>
+<li>模型为什么"会"调用工具：训练里加入了带工具调用的轨迹（SFT、RL）；工具 schema 只是上下文里的一段文字。</li>
+<li>结构化输出怎么保证格式合法（logit mask）。</li>
+<li>agent 场景下最常见的模型失败：编造工具结果、过早宣布完成、在错误方向上死循环。</li>
+</ul>
+</li>
+<li><strong>已有笔记</strong>：transformer-notes 9.11 ⑤（结构化输出）、第 10 章（后训练）；<code>LLM_NOTES.md</code> Part 1（失败模式）。这一章只写和 agent 直接相关的部分。</li>
+</ul>
+<hr />
+<h1 class="part">第二部分：上下文工程（单次任务里的"工作记忆"）</h1>
+<h2 id="3-为什么上下文是稀缺资源" class="anchored" data-num="3"><span class="clause">3</span><span class="htext">为什么上下文是稀缺资源</span><button class="cite" type="button" data-ref="3" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：<ul>
+<li>"注意力预算"和 context rot：上下文越长，模型越难准确取回其中的信息。</li>
+<li>成本：上下文越长，每一步的计算和 KV cache 越大；prefix caching 为什么能省钱、什么操作会让它失效。</li>
+</ul>
+</li>
+<li><strong>主要来源</strong>：Anthropic, <em>Effective context engineering for AI agents</em>（2025-09）；Chroma 的 context rot 报告（待核实）。</li>
+<li><strong>已有笔记</strong>：transformer-notes 9.1–9.4（KV cache 与带宽瓶颈）；<code>LLM_NOTES.md</code> 1.4（lost in the middle）。</li>
+</ul>
+<h2 id="4-有效上下文的四个组件" class="anchored" data-num="4"><span class="clause">4</span><span class="htext">有效上下文的四个组件</span><button class="cite" type="button" data-ref="4" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：<ul>
+<li><strong>系统提示词</strong>的"高度"：既不写死 if-else，也不含糊到假设模型知道背景。</li>
+<li><strong>工具设计</strong>：工具少而不重叠、返回内容省 token、报错信息本身就是教学材料。</li>
+<li><strong>few-shot 示例</strong>：选有代表性的，不堆边缘规则。</li>
+<li><strong>即时检索与渐进披露</strong>：只放路径、查询这类轻量标识，让 agent 用 grep、head 自己去取；CLAUDE.md 和 Skills 就是"预加载 + 按需展开"的混合策略。</li>
+</ul>
+</li>
+<li><strong>动手</strong>：给主线 agent 的"跑测试"工具重写返回格式，比较改前改后的轨迹。</li>
+<li><strong>已有笔记</strong>：知识库 <code>agent-harness-coding.md</code>（工具报错、工具 schema）；本仓库的 <code>CLAUDE.md</code> 和 <code>transformer-notes-writing</code> skill 本身就是例子。</li>
+</ul>
+<h2 id="5-长任务压缩笔记子-agent" class="anchored" data-num="5"><span class="clause">5</span><span class="htext">长任务：压缩、笔记、子 agent</span><button class="cite" type="button" data-ref="5" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：<ul>
+<li><strong>压缩（compaction）</strong>：快到窗口上限时总结历史再重建；调压缩提示词时先保召回、再提精度；最轻的一种是只清理早期的工具原始输出。</li>
+<li><strong>结构化笔记</strong>：把计划、进度写到窗口外的文件里，跨压缩保持连贯。</li>
+<li><strong>子 agent</strong>：本质是上下文隔离，子 agent 用掉几万 token，只交回一两千 token 的摘要。</li>
+<li>不同领域"什么该留"不一样（编码、数学、生物的对照表）。</li>
+</ul>
+</li>
+<li><strong>X.0 例子</strong>：本笔记的写作会话就被压缩过，可以拿那份压缩摘要逐条看留下了什么、丢了什么。</li>
+<li><strong>动手</strong>：给主线 agent 写一个压缩提示词，在几条真实轨迹上检查有没有漏掉关键信息（尤其是"已经失败过的尝试"）。</li>
+<li><strong>已有笔记</strong>：LeeML2026 <code>lectures/agent_era</code>（压缩、卸载、取回）；知识库 <code>claude-code-multi-agent-architecture.md</code>（Claude Code 的子 agent 与隔离策略）。</li>
+</ul>
+<h2 id="6-让模型自己管上下文context-language-models" class="anchored" data-num="6"><span class="clause">6</span><span class="htext">让模型自己管上下文：Context Language Models</span><button class="cite" type="button" data-ref="6" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：<ul>
+<li>把当前上下文变成一个模型能原地编辑的文件，模型自己删失败的搜索、压缩工具输出。</li>
+<li>上下文编辑作为动作，用在线 RL 训练。</li>
+<li>中间被编辑会破坏 prefix cache，作者怎么复用编辑点之后的 KV cache（重新旋转 RoPE 位置）。</li>
+</ul>
+</li>
+<li><strong>主要来源</strong>：Shao et al. 2026, <em>Context Language Models</em>（arXiv 2609.37725，已确认存在，内容待核对）。</li>
+<li><strong>已有笔记</strong>：transformer-notes 2.x（RoPE）、9.x（KV cache）——这一章正好能用上 transformer 笔记里的原理。</li>
+</ul>
+<hr />
+<h1 class="part">第三部分：跨会话记忆（"长期记忆"）</h1>
+<h2 id="7-记忆的四层结构" class="anchored" data-num="7"><span class="clause">7</span><span class="htext">记忆的四层结构</span><button class="cite" type="button" data-ref="7" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：原始记录（transcript，事实依据）→ 会话中记下的笔记 → 整理后的表征（如带链接的 wiki）→ 每次会话自动加载的精简索引；每层解决什么问题、各自的成本。</li>
+<li><strong>主要来源</strong>：Anthropic, <em>The components of agent memory</em>（2026-11，待核对原文）；Claude Code 的 memory 文档（<code>MEMORY.md</code> 加载多少行，待核实）。</li>
+<li><strong>X.0 例子</strong>：这个仓库自己的记忆就是现成的例子：<code>MEMORY.md</code> 索引 + 一条事实一个文件 + 会话 transcript。</li>
+</ul>
+<h2 id="8-在线记笔记记什么记多少" class="anchored" data-num="8"><span class="clause">8</span><span class="htext">在线记笔记：记什么、记多少</span><button class="cite" type="button" data-ref="8" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：记忆是对"以后会用到什么"的预测；记太多反而过期快、整理成本高；对强模型少给规则，对弱模型才需要细致引导。</li>
+<li><strong>主要来源</strong>：同第 7 章（CL-Bench、《宝可梦》实验的数字待核对）。</li>
+<li><strong>动手</strong>：给主线 agent 加一个记忆目录，跑同一组任务两遍，看第二遍有没有用上第一遍的经验。</li>
+</ul>
+<h2 id="9-离线做梦整理纠错建-wiki" class="anchored" data-num="9"><span class="clause">9</span><span class="htext">离线"做梦"：整理、纠错、建 wiki</span><button class="cite" type="button" data-ref="9" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：<ul>
+<li>会话之间对照原始记录修正错误笔记、增量建 wiki、把常用规则上浮到预加载层。</li>
+<li>什么任务上 wiki 有用（跨文档综合），什么任务上没用甚至有害（单文档可答、抽象不当导致膨胀）。</li>
+<li>风险：把坏习惯固化成规则；transcript 里有 agent 没写的外部内容，可能被投毒。</li>
+</ul>
+</li>
+<li><strong>主要来源</strong>：同第 7 章；Claude Managed Agents 的 dreaming 文档（2026-05 发布研究预览）。二手报道里的 wiki 分数说法不一（53% → 61%、13% → 48%），要以原文为准。</li>
+</ul>
+<hr />
+<h1 class="part">第四部分：反馈、评测与训练</h1>
+<h2 id="10-环境与验证器" class="anchored" data-num="10"><span class="clause">10</span><span class="htext">环境与验证器</span><button class="cite" type="button" data-ref="10" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：上下文决定模型"知道什么"，确定性验证器（编译器、测试、静态分析）决定它"能不能纠错"；验证器的强弱光谱；LLM 当评委的局限。</li>
+<li><strong>已有笔记</strong>：<code>LLM_NOTES.md</code> Part 3（四元组架构与 ground truth 光谱）；LeeML2026 HW2（AIDE：草稿 → 执行 → 调试）；知识库 <code>agent-writes-ml-code.md</code>。</li>
+</ul>
+<h2 id="11-评测与轨迹分析" class="anchored" data-num="11"><span class="clause">11</span><span class="htext">评测与轨迹分析</span><button class="cite" type="button" data-ref="11" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：先建 20–50 道真实题；人工看失败的轨迹并归因；transcript 当日志用；确定性重放。</li>
+<li><strong>动手</strong>：给主线 agent 建一个小评测集，每改一次 harness 就跑一遍。</li>
+<li><strong>已有笔记</strong>：知识库 <code>agent-harness-coding.md</code>（eval 套件、会话转录即日志、deterministic replay）。</li>
+</ul>
+<h2 id="12-用-rl-训练-agent" class="anchored" data-num="12"><span class="clause">12</span><span class="htext">用 RL 训练 agent</span><button class="cite" type="button" data-ref="12" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：可验证奖励（RLVR、GRPO）怎么用到多轮工具调用上；拒绝采样 + SFT；自动优化 harness（prompt optimization、GEPA、DSPy）和自我博弈出题。</li>
+<li><strong>已有笔记</strong>：transformer-notes 第 10 章（PPO、GRPO、DPO）；LeeML2026 <code>lectures/self-evolving-agent</code>、<code>lectures/Self-Correction</code>。</li>
+</ul>
+<hr />
+<h1 class="part">第五部分：工程与安全</h1>
+<h2 id="13-运行时工程" class="anchored" data-num="13"><span class="clause">13</span><span class="htext">运行时工程</span><button class="cite" type="button" data-ref="13" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：追加式事件日志、断点续跑（resume / fork / replay）、并发工具调用、超时与重试、沙箱隔离；<code>dsh</code> 的插件化架构（模型适配、工具、会话、沙箱、agent loop 都是插件，由 Cordis 内核协调）。</li>
+<li><strong>主要来源</strong>：<code>deepseek-ai/deepseek-harness</code> 仓库（MIT，开发者预览）；Claude Code 自身的架构。</li>
+<li><strong>动手</strong>：读 <code>dsh</code> 源码里 agent loop 和事件日志两个插件，对照自己写的 200 行版本。</li>
+</ul>
+<h2 id="14-成本延迟与缓存" class="anchored" data-num="14"><span class="clause">14</span><span class="htext">成本、延迟与缓存</span><button class="cite" type="button" data-ref="14" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：保护 prefix cache 命中率（什么操作会让缓存失效）；大小模型分工（便宜模型做探索子 agent，强模型做主控）；按任务算成本。</li>
+<li><strong>已有笔记</strong>：transformer-notes 9.x（KV cache、投机解码）。</li>
+</ul>
+<h2 id="15-安全注入记忆投毒权限" class="anchored" data-num="15"><span class="clause">15</span><span class="htext">安全：注入、记忆投毒、权限</span><button class="cite" type="button" data-ref="15" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：间接提示词注入（指令藏在网页、文件、工具返回里）；记忆投毒；最小权限、按用户/项目隔离记忆、敏感操作人工确认。</li>
+<li><strong>已有笔记</strong>：LeeML2026 HW1 与知识库 <code>prompt-injection-defense.md</code>；<code>FOCUS_MAP.md</code> 2.1（agent safety）；LeeML2026 <code>lectures/intro</code> 里的 agent 安全案例。</li>
+</ul>
+<hr />
+<h1 class="part">第六部分：实战</h1>
+<h2 id="16-一个代码分析--漏洞挖掘-agent" class="anchored" data-num="16"><span class="clause">16</span><span class="htext">一个代码分析 / 漏洞挖掘 agent</span><button class="cite" type="button" data-ref="16" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>要学什么</strong>：把前面各章组合起来，在自己熟悉的领域做一个完整 agent：静态分析器当验证器、四层记忆记住项目知识、评测集衡量改进。</li>
+<li><strong>已有笔记</strong>：知识库 <code>agent-code-bug-mining.md</code>。</li>
+</ul>
+<hr />
+<h2 id="附录" class="anchored"><span class="htext">附录</span><button class="cite" type="button" data-ref="附录" aria-label="复制章节引用">§</button></h2>
+<ul>
+<li><strong>附录 A：核实记录</strong>：笔记里每个数字、每条结论核对原文的结果。<ul>
+<li>第 1 章（2026-12-15）：<em>Building effective agents</em> 的发布日期、作者和文中三处引文，对照原文核对一致。Opus 5.5 的价格（每百万 token 输入 4 美元、输出 20 美元）和 effort 默认值 <code>medium</code>，来自 Claude API 文档（claude-api skill，模型表缓存于 2026-11-03）。手动循环的写法（<code>tool_use_id</code> 对应、并行结果合成一条 user 消息、<code>is_error</code>、遇到 <code>max_tokens</code> / <code>refusal</code> 不执行工具）来自同一份文档的 tool use 部分。</li>
+</ul>
+</li>
+<li><strong>附录 B：术语速查</strong>：agent、harness、workflow、compaction、sub-agent、dreaming、verifier……</li>
+<li><strong>附录 C：学习路线</strong>：四步（手写原型 → 读 <code>dsh</code> → 工具与验证器实战 → 评测与小规模后训练）和本笔记章节的对应关系。</li>
+<li><strong>附录 D：参考文献</strong>：只收核对过的。<ul>
+<li>Erik S., Barry Zhang（原文署名如此）. <em>Building effective agents</em>. Anthropic Engineering, 2024-12-19. https://www.anthropic.com/engineering/building-effective-agents</li>
+</ul>
+</li>
+<li><strong>附录 E：还没聊到</strong>：开放议题（CLM 与"四层记忆 + 做梦"怎么结合、验证器与记忆在漏洞挖掘里怎么联动、评测怎么设计），以及学习中被屏蔽的旁支。</li>
+</ul>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  document.getElementById('railtoggle').textContent = open ? '关闭' : '目录';
+}
+document.getElementById('railtoggle').addEventListener('click', function(){ toggleNav(); });
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>
