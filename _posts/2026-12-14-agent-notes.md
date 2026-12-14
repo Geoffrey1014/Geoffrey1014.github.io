@@ -1,6 +1,6 @@
 ---
 title: 'Agent 学习笔记：上下文、记忆、反馈与工程'
-date: 2026-12-15
+date: 2026-12-14
 permalink: /posts/2026/12/agent-notes/
 excerpt: '从手写一个最小的 coding agent 开始，一章加一样东西：上下文工程、跨会话记忆、验证器与评测、运行时与安全。'
 tags:
