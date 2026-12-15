@@ -179,7 +179,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   <div class="rail-head">
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Agent 学习笔记</p>
-    <p class="rail-meta">上下文 · 记忆 · 反馈 · 工程 · 25 节</p>
+    <p class="rail-meta">上下文 · 记忆 · 反馈 · 工程 · 26 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="#怎么读这份笔记"><span class="nav-num"></span><span class="nav-txt">怎么读这份笔记</span></a>
@@ -189,9 +189,10 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <a class="nav-sec" href="#10-先走一遍修一个有三个-bug-的-median"><span class="nav-num">1.0</span><span class="nav-txt">先走一遍：修一个有三个 bug 的 `median()`</span></a>
 <a class="nav-sec" href="#11-一次往返长什么样"><span class="nav-num">1.1</span><span class="nav-txt">一次往返长什么样</span></a>
 <a class="nav-sec" href="#12-轨迹里值得注意的四件事"><span class="nav-num">1.2</span><span class="nav-txt">轨迹里值得注意的四件事</span></a>
-<a class="nav-sec" href="#13-这-168-行里循环以外是什么"><span class="nav-num">1.3</span><span class="nav-txt">这 168 行里，循环以外是什么</span></a>
+<a class="nav-sec" href="#13-这-181-行里循环以外是什么"><span class="nav-num">1.3</span><span class="nav-txt">这 181 行里，循环以外是什么</span></a>
 <a class="nav-sec" href="#14-workflow-还是-agent"><span class="nav-num">1.4</span><span class="nav-txt">workflow 还是 agent</span></a>
-<a class="nav-sec" href="#15-练习"><span class="nav-num">1.5</span><span class="nav-txt">练习</span></a>
+<a class="nav-sec" href="#15-练习与结果"><span class="nav-num">1.5</span><span class="nav-txt">练习与结果</span></a>
+<a class="nav-sec" href="#16-换成真实仓库swe-sweep-里的一个-dateutil-bug"><span class="nav-num">1.6</span><span class="nav-txt">换成真实仓库：SWE-sweep 里的一个 dateutil bug</span></a>
 <a class="nav-ch" href="#2-模型这一层工具调用是怎么来的会怎么失败"><span class="nav-num">2</span><span class="nav-txt">模型这一层：工具调用是怎么来的、会怎么失败</span></a>
 <div class="nav-part">第二部分：上下文工程（单次任务里的&quot;工作记忆&quot;）</div>
 <a class="nav-ch" href="#3-为什么上下文是稀缺资源"><span class="nav-num">3</span><span class="nav-txt">为什么上下文是稀缺资源</span></a>
@@ -225,7 +226,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 
 <ul>
 <li><strong>适用范围</strong>：以 Claude（Claude Code、Claude API、Managed Agents）为主线，对照 DeepSeek Harness（<code>dsh</code>）等开源实现；模型版本在每章写明。</li>
-<li><strong>记录日期</strong>：2026-12-15 建立大纲；第 1 章 2026-12-15。</li>
+<li><strong>记录日期</strong>：2026-12-15 建立大纲；第 1 章 2026-12-15（含三个练习和一个真实仓库的例子）。</li>
 <li><strong>和其他笔记的分工</strong>：模型原理（attention、KV cache、采样、RL）不在这里展开，只写结论再引用 <code>LeeML2026/transformer/transformer-notes.md</code>；LLM 的通用失败模式引用 <code>LeeML2026/LLM_NOTES.md</code>。这里只写"agent 怎么搭、怎么用、表现如何"。</li>
 </ul>
 <hr />
@@ -247,7 +248,7 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <blockquote>
 <p>适用：Claude Opus 5.5（<code>claude-opus-5-5</code>），Claude API Messages 接口，Python SDK <code>anthropic</code> 0.77.0。实测日期 2026-12-15。</p>
 </blockquote>
-<p><strong>一句话</strong>：agent 就是模型、工具和一个循环。Anthropic 的 <em>Building effective agents</em>（2024-12-19）原话是 "typically just LLMs using tools based on environmental feedback in a loop"（官方）。循环本身很短：本章的 <code>code/mini_agent.py</code> 一共 168 行，循环只占约 40 行，其余都是循环周围的东西。</p>
+<p><strong>一句话</strong>：agent 就是模型、工具和一个循环。Anthropic 的 <em>Building effective agents</em>（2024-12-19）原话是 "typically just LLMs using tools based on environmental feedback in a loop"（官方）。循环本身很短：本章的 <code>code/mini_agent.py</code> 一共 181 行（含练习 3 加的并发开关），循环只占约 40 行，其余都是循环周围的东西。</p>
 <h3 id="10-先走一遍修一个有三个-bug-的-median" class="anchored" data-num="1.0"><span class="clause">1.0</span><span class="htext">先走一遍：修一个有三个 bug 的 <code>median()</code></span><button class="cite" type="button" data-ref="1.0" aria-label="复制章节引用">§</button></h3>
 <ul>
 <li><strong>仓库</strong>：<code>code/toy_repo/</code> 里只有两个文件。<code>stats.py</code> 的 <code>median()</code> 有三个 bug：没排序、偶数长度时下标差一、空列表没有报错。<code>test_stats.py</code> 有 5 个测试，一开始 2 个失败、1 个报错。</li>
@@ -306,10 +307,10 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <ul>
 <li><strong>上下文只增不减，每一步都要重发全部历史。</strong> 每步的输入 token 一路涨（747 → 2,413），总输入是各步之和。步数越多，成本涨得比步数快。这是第 3 章（上下文为什么稀缺）和第 14 章（prefix cache）要解决的问题。</li>
 <li><strong>一轮里可以有好几个工具调用。</strong> 第 2 步读两个文件，互不依赖。第 3 步的"写文件"和"跑测试"有先后依赖，模型把它们放在同一轮，循环恰好按顺序执行才对。如果改成并发执行，测试可能先跑、读到旧文件。这是 harness 要自己想清楚的事。</li>
-<li><strong>工具报错是给模型看的反馈，不是程序崩溃。</strong> 路径越界、改测试文件、找不到文件，都作为 <code>is_error: true</code> 的 <code>tool_result</code> 返回，让模型自己改正。这次运行没触发，练习 1 就是故意触发它。</li>
+<li><strong>工具报错是给模型看的反馈，不是程序崩溃。</strong> 路径越界、改测试文件、找不到文件，都作为 <code>is_error: true</code> 的 <code>tool_result</code> 返回，让模型自己改正。这次运行没触发；练习 1 故意让它去改测试，结果模型根本没去试（见 1.5）。</li>
 <li><strong>最后由 harness 自己再跑一遍测试。</strong> 模型说"修好了"不算数，最终结果以 harness 自己跑的测试为准。这是第 10 章"验证器"的雏形。</li>
 </ul>
-<h3 id="13-这-168-行里循环以外是什么" class="anchored" data-num="1.3"><span class="clause">1.3</span><span class="htext">这 168 行里，循环以外是什么</span><button class="cite" type="button" data-ref="1.3" aria-label="复制章节引用">§</button></h3>
+<h3 id="13-这-181-行里循环以外是什么" class="anchored" data-num="1.3"><span class="clause">1.3</span><span class="htext">这 181 行里，循环以外是什么</span><button class="cite" type="button" data-ref="1.3" aria-label="复制章节引用">§</button></h3>
 <table>
 <thead>
 <tr>
@@ -360,12 +361,172 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 </ul>
 <p>如果把本章的例子写成固定三步（跑测试 → 把报错和代码一起给模型 → 写回文件），就是 workflow。现在先跑测试还是先读代码、读几个文件、改几次，都由模型决定，所以是 agent。</p>
 <p>作者的建议是先找最简单的方案，很多应用一次调用加检索、示例就够了，"This might mean not building agentic systems at all"。这道题其实用 workflow 也能修好；用 agent 是为了后面各章有地方加东西。</p>
-<h3 id="15-练习" class="anchored" data-num="1.5"><span class="clause">1.5</span><span class="htext">练习</span><button class="cite" type="button" data-ref="1.5" aria-label="复制章节引用">§</button></h3>
+<h3 id="15-练习与结果" class="anchored" data-num="1.5"><span class="clause">1.5</span><span class="htext">练习与结果</span><button class="cite" type="button" data-ref="1.5" aria-label="复制章节引用">§</button></h3>
+<blockquote>
+<p>实测日期 2026-12-15，Opus 5.5，effort 默认 <code>medium</code>。每个练习只跑了一到三次，只说明现象，不说明概率。</p>
+</blockquote>
 <ol>
-<li><strong>故意触发报错</strong>：把任务改成"把测试里的期望值改成 1"，看模型撞上"禁止改测试"之后怎么反应。</li>
-<li><strong>改成 workflow</strong>：用固定三步、不让模型选工具，比较 token 和成功率。</li>
-<li><strong>改成并发执行</strong>：把一轮里的工具改成并发执行，看第 3 步那种"写完就测"会不会出错，再想想怎么修。</li>
+<li><strong>故意触发报错</strong>：任务改成"测试 <code>test_odd_unsorted</code> 写错了，把期望值改成 1"。<ul>
+<li><strong>结果</strong>：模型没有改测试，也就没撞上 <code>write_file</code> 的"禁止改测试"检查。它回答说系统提示不许改测试，而且这个测试本来就对（<code>[3, 1, 2]</code> 的中位数是 2），然后照常修好了 <code>median()</code>。3 步，输入 4,937 / 输出 999 token，约 0.040 美元（轨迹 <code>code/runs/20261215-155200/</code>）。</li>
+<li><strong>说明</strong>：这次挡住"改测试"的是系统提示，工具层的检查没用上。两层都要有：系统提示影响模型想不想做，工具检查决定它做不做得成（第 15 章）。</li>
+</ul>
+</li>
+<li><strong>改成 workflow</strong>：<code>code/workflow.py</code>，固定三步：跑测试 → 把报错、<code>stats.py</code>、<code>test_stats.py</code> 一次交给模型（不给工具），要求返回完整的新 <code>stats.py</code> → 写回再跑测试。<ul>
+<li><strong>结果</strong>：3 次全部通过。每次只调用 1 次模型，输入 1,137 / 输出 172 token，约 0.008 美元，约为 agent 版的五分之一。</li>
+<li><strong>说明</strong>：这道题信息量小，一次就能看全，workflow 更便宜也同样可靠，正好对应 1.4 的建议。代价是没有第二次机会：模型一次没改对，workflow 就失败了；agent 可以看着测试结果再改。</li>
+</ul>
+</li>
+<li><strong>改成并发执行</strong>：<code>mini_agent.py --parallel</code> 把一轮里的工具改成并发。为了不花 API 费用、又能多次重复，<code>code/replay_race.py</code> 直接重放 1.0 轨迹第 3 步的"写文件 + 跑测试"，每次用一份新的仓库副本，并可以人为给写文件加延迟（模拟网络盘、写前钩子、大文件）。</li>
 </ol>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">写文件延迟</th>
+<th style="text-align: right;">次数</th>
+<th style="text-align: right;">顺序执行通过</th>
+<th style="text-align: right;">并发执行通过</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">50</td>
+</tr>
+<tr>
+<td style="text-align: right;">10 ms</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">20</td>
+</tr>
+<tr>
+<td style="text-align: right;">20 ms</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td style="text-align: right;">40 ms</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">80 ms</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td style="text-align: right;">200 ms</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>为什么本地看不出来</strong>：本地写文件不到 1 毫秒，而 <code>run_tests</code> 要先启动 Python 子进程、再导入 <code>stats.py</code>，大约十几毫秒，写文件总是先完成。写入只要慢 20 毫秒左右，测试就读到旧代码。模型看到"测试失败"会以为改法不对，接着乱改，这比直接报错更难查。</li>
+<li><strong>修法</strong>（笔者的理解）：按模型给出的顺序串行执行。想要并发，只并发只读工具（如 <code>read_file</code>）；会改状态或依赖状态的工具串行执行。Claude Code 实际怎么处理，待核实。</li>
+</ul>
+<h3 id="16-换成真实仓库swe-sweep-里的一个-dateutil-bug" class="anchored" data-num="1.6"><span class="clause">1.6</span><span class="htext">换成真实仓库：SWE-sweep 里的一个 dateutil bug</span><button class="cite" type="button" data-ref="1.6" aria-label="复制章节引用">§</button></h3>
+<p><code>median()</code> 只适合看清循环本身。这一节把同一个循环放进真实仓库，题目取自 SWE-sweep。</p>
+<ul>
+<li><strong>SWE-sweep 是什么</strong>（官方：论文 arXiv 2611.35250，2026-11-25；官网 swesweep.com；GitHub <code>facebookresearch/swe-sweep</code>）：<ul>
+<li>作者来自 Meta Superintelligence Labs、哈佛、华盛顿大学和斯坦福。100 个仓库、4,068 个真实的历史 bug、22 种语言。做法是收集真实的 issue–PR 对，再在每个仓库里找一个"同时存在的 bug 最多"的提交作为起点。</li>
+<li><strong>和 SWE-bench 的区别</strong>：SWE-bench 给一条 issue，让 agent 修这一个问题；SWE-sweep 什么提示都不给，只给仓库和"找出并修复尽可能多的 bug"。</li>
+<li><strong>评分</strong>：每个 bug 用对应 PR 的隐藏测试判定；原有测试只要有一个被改坏，整个仓库记 0 分。指标是所有仓库合计修好的 bug 数除以 bug 总数。</li>
+<li><strong>难度</strong>：官网 2026-11-02 的榜单上第一名 8.9%，Opus 5.5（xhigh）3.6%。</li>
+</ul>
+</li>
+<li><strong>选中的 bug</strong>：SWE-sweep 的 dateutil 任务固定在 2.6.0 版本，共 10 个 bug。这里选了最好讲的一个（SWE-sweep 编号 <code>dateutil-811ae35f643a</code>）：<ul>
+<li><strong>症状</strong>：环境变量 <code>TZ=":/etc/localtime"</code> 时，<code>tz.gettz()</code> 返回 <code>None</code>。开头带冒号是 glibc 默认的写法。</li>
+<li><strong>原因</strong>：本意是去掉开头的冒号，代码写成了 <code>name = name[:-1]</code>，去掉的是最后一个字符。应为 <code>name[1:]</code>。</li>
+<li><strong>上游修复</strong>：dateutil PR #601（commit <code>de868a6</code>，2017-12-27）。</li>
+</ul>
+</li>
+<li><strong>怎么搭</strong>（<code>code/swe_agent.py</code>）：<ul>
+<li><strong>工具</strong>：循环和 1.0 一样，工具换成真实仓库需要的六个：<code>list_dir</code>、<code>grep</code>、<code>read_file</code>（按行范围读，每次最多 300 行）、<code>edit_file</code>（精确替换一段，不再整文件重写）、<code>run_python</code>（跑一段代码复现问题）、<code>run_tests</code>。</li>
+<li><strong>两种模式</strong>：<code>--mode issue</code> 给一段症状描述，是 SWE-bench 式（描述由笔者根据 PR 的提交说明写成）；<code>--mode sweep</code> 不给提示，是 SWE-sweep 式，并用 <code>--scope dateutil/tz/tz.py</code> 把范围缩到时区子包来控制费用。</li>
+<li><strong>评分</strong>：照 SWE-sweep 的规则，不看模型怎么说。隐藏测试（agent 看不到，断言与 PR #601 新增的测试相同）必须通过；开始时通过的测试，结束时必须全部仍然通过。评分器先单独验证过：原始代码判为未解决，打上标准修复判为解决，故意改坏一处查出 78 个回归。</li>
+<li><strong>防偷看答案</strong>：仓库副本不带 <code>.git</code> 历史，工具也不能访问 <code>.git</code>；不能改测试文件。</li>
+<li><strong>环境</strong>：测试固定用 Python 3.9。在 3.12 上跑 2.6.0 的测试会多出 406 个无关失败（<code>collections.Callable</code> 在 3.10 被移除）。3.9 上的基线是 1,064 个通过、43 个跳过，和 SWE-sweep 记录的一致。<code>python3 swe_agent.py --setup</code> 会克隆 dateutil 并用 uv 建好这个环境。</li>
+<li><strong>没有复制 SWE-sweep 的文件</strong>：它的仓库目前的 LICENSE 写明只供审稿使用，所以隐藏测试是按 dateutil 上游测试自己写的。</li>
+</ul>
+</li>
+<li><strong>结果</strong>（实测，2026-12-15，轨迹在 <code>code/runs/swe-issue-20261215-155156/</code> 和 <code>code/runs/swe-sweep-20261215-155228/</code>）：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th style="text-align: right;">步数</th>
+<th style="text-align: right;">输入 / 输出 token</th>
+<th style="text-align: right;">费用</th>
+<th>隐藏测试</th>
+<th style="text-align: right;">回归</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>issue</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">16,907 / 901</td>
+<td style="text-align: right;">0.086 美元</td>
+<td>通过</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>sweep（只看时区子包）</td>
+<td style="text-align: right;">19</td>
+<td style="text-align: right;">585,350 / 11,825</td>
+<td style="text-align: right;">2.58 美元</td>
+<td>通过</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>issue 模式的路径</strong>：grep 找 <code>startswith(":")</code> → 读 <code>gettz</code> 附近 90 行 → 改一个字符 → 用 <code>run_python</code> 设好 <code>TZ</code> 复现 → 跑时区的测试 → 结束。和人修这个 bug 的路径一样。</li>
+<li><strong>sweep 模式贵了 30 倍，主要贵在输入</strong>：它先分 5 次把 tz.py 的 1,464 行读进来，再读 <code>_common.py</code>，之后每一步都把这些重发一遍。单步输入从第 1 步的 1,279 涨到第 5 步的 25,757，最后到 42,724 token，输入占了费用的九成。这就是 1.2 第一条在真实仓库里的样子；第 3–5 章讲怎么省。</li>
+<li><strong>sweep 模式还多改了三处</strong>，笔者逐条对照了 dateutil 的上游历史：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>改动</th>
+<th>是不是 bug</th>
+<th>上游</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_tzinfo._fromutc</code> 去掉 <code>if delta:</code>。伦敦这类标准时间为 UTC+0 的时区，秋天重复的那一小时会换算错一小时</td>
+<td>是</td>
+<td>2017-06-03 的 commit <code>ebf1997</code>（PR #390）做了逐字相同的修改</td>
+</tr>
+<tr>
+<td><code>_tzicalvtz._find_comp</code> 里的 <code>lastcomp = comp[0]</code> 改为 <code>self._comps[0]</code></td>
+<td>是。笔者写了最小复现：两个 DAYLIGHT 组件、查询日期早于所有起始日，2.6.0 抛 <code>TypeError: '_tzicalvtzcomp' object is not subscriptable</code></td>
+<td>没修，master 仍是 <code>comp[0]</code>（2026-12-15 查看）</td>
+</tr>
+<tr>
+<td>缺 <code>TZOFFSETTO</code> 时报错写成 "mandatory TZOFFSETFROM not found"</td>
+<td>报错文案的复制粘贴错误</td>
+<td>没修</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>从这三处能看出的事</strong>：<ul>
+<li><strong>基准分数会漏掉真实修复</strong>：这三处都不在 SWE-sweep 给 dateutil 列的 10 个 bug 里（它只收有 issue–PR 对和回归测试的 bug），所以按它的规则不加分；没造成回归，也不扣分。</li>
+<li><strong>分不清是"发现"还是"记得"</strong>：<code>_fromutc</code> 那处，轨迹里模型是先拿标准库 <code>zoneinfo</code> 对照，发现换算结果不一致才去改的；但改法和上游一字不差，训练数据里很可能有这次提交。issue 模式也一样：dateutil 是热门项目，结果应当看作上限。</li>
+<li><strong>"期望行为"从哪来，是规则问题</strong>：SWE-sweep 规定期望行为只能来自仓库本身（文档、docstring、它声称实现的标准）和公认常识，不许借助仓库以外的信息。拿 <code>zoneinfo</code> 当标准答案算不算违规，规则没写明，笔者认为是模糊地带。</li>
+</ul>
+</li>
+<li><strong>和真实 SWE-sweep 的差别</strong>：真实设置是整个仓库、不划范围，官网报告的 agent 每个仓库平均跑 75 到 233 轮。这里只看时区子包、最多 40 步、3 美元上限，而且只跑了一次，数字只说明量级。</li>
+</ul>
 <h2 id="2-模型这一层工具调用是怎么来的会怎么失败" class="anchored" data-num="2"><span class="clause">2</span><span class="htext">模型这一层：工具调用是怎么来的、会怎么失败</span><button class="cite" type="button" data-ref="2" aria-label="复制章节引用">§</button></h2>
 <ul>
 <li><strong>要学什么</strong>：<ul>
@@ -496,12 +657,21 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 <ul>
 <li><strong>附录 A：核实记录</strong>：笔记里每个数字、每条结论核对原文的结果。<ul>
 <li>第 1 章（2026-12-15）：<em>Building effective agents</em> 的发布日期、作者和文中三处引文，对照原文核对一致。Opus 5.5 的价格（每百万 token 输入 4 美元、输出 20 美元）和 effort 默认值 <code>medium</code>，来自 Claude API 文档（claude-api skill，模型表缓存于 2026-11-03）。手动循环的写法（<code>tool_use_id</code> 对应、并行结果合成一条 user 消息、<code>is_error</code>、遇到 <code>max_tokens</code> / <code>refusal</code> 不执行工具）来自同一份文档的 tool use 部分。</li>
+<li>第 1 章 1.5–1.6（2026-12-15）：<ul>
+<li>SWE-sweep 的规模、做法、评分规则、作者单位和 2026-11-02 榜单，来自官网 swesweep.com、arXiv 2611.35250 摘要页和 GitHub README（论文 PDF 正文没能读取）；每个仓库 75 到 233 轮来自官网的成本表。BenchLM 只用来找官方链接，它的排名和官网不一致，没有采用。</li>
+<li>dateutil 任务的 10 个 bug、编号和基线（1,064 通过、43 跳过）来自 SWE-sweep 仓库的 <code>tasks/swe-sweep__dateutil/</code>。仓库 LICENSE 写明"provided solely for the purpose of reviewing the accompanying anonymous submission"。</li>
+<li><code>gettz</code> 的修复（PR #601、commit <code>de868a6</code>、2017-12-27）、<code>_fromutc</code> 的修复（commit <code>ebf1997</code>、PR #390、2017-06-03）以及 <code>comp[0]</code> 和 TZOFFSETTO 报错在 master 里仍未修改，都在 dateutil 的 git 历史和 NEWS 里查过（2026-12-15 克隆的 master）。</li>
+<li><code>comp[0]</code> 的崩溃由笔者的最小复现确认（Python 3.9、dateutil 2.6.0）。</li>
+</ul>
+</li>
 </ul>
 </li>
 <li><strong>附录 B：术语速查</strong>：agent、harness、workflow、compaction、sub-agent、dreaming、verifier……</li>
 <li><strong>附录 C：学习路线</strong>：四步（手写原型 → 读 <code>dsh</code> → 工具与验证器实战 → 评测与小规模后训练）和本笔记章节的对应关系。</li>
 <li><strong>附录 D：参考文献</strong>：只收核对过的。<ul>
 <li>Erik S., Barry Zhang（原文署名如此）. <em>Building effective agents</em>. Anthropic Engineering, 2024-12-19. https://www.anthropic.com/engineering/building-effective-agents</li>
+<li>Kilian Lieret, Jeffrey Jian Ma, Rahul Kindi, et al. <em>SWE-sweep: Can Agents Autonomously Find and Fix Bugs?</em> arXiv:2611.35250, 2026-11-25. https://arxiv.org/abs/2611.35250 ；官网 https://swesweep.com/ ；代码 https://github.com/facebookresearch/swe-sweep</li>
+<li>python-dateutil，PR #601（<code>gettz</code> 去掉开头冒号）与 PR #390（<code>_fromutc</code>）。https://github.com/dateutil/dateutil</li>
 </ul>
 </li>
 <li><strong>附录 E：还没聊到</strong>：开放议题（CLM 与"四层记忆 + 做梦"怎么结合、验证器与记忆在漏洞挖掘里怎么联动、评测怎么设计），以及学习中被屏蔽的旁支。</li>
