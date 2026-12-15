@@ -11557,7 +11557,15 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p><strong>一句话：13.1 说神经元多义，证据全部来自输入端（什么让它亮）。Shone &amp; Dunlap 2026 用 J-lens 改看输出端（它往残差流写了什么），发现同时写两个无关概念的神经元只有约 1% 或更少。</strong></p>
 <p>出处是 Anthropic 对齐博客上的两篇连载，2026-11-23 发布：Part 1 <em>Answering Three Objections</em>（alignment.anthropic.com/2026/neuron-basis-theory）和 Part 2 <em>Using Neurons For Safety Applications</em>。Part 1 用的模型是 Llama-3.1-8B-Instruct、Qwen3-8B、Qwen3-14B、OLMo-3-32B。这是博客，没有经过同行评审。</p>
 <p><strong>① 三个指标怎么算</strong></p>
-<p>设 $w$ 是某个神经元的输出向量（即 $v_i$，$W_{\text{down}}$ 的第 i 行，归一化成单位向量）：</p>
+<p><strong>先说清楚比的是什么。</strong> 按 <a href="#32-ffn-是一张-key-value-查找表">3.2</a>，第 ℓ 层 FFN 的输出是 $\sum_i \text{act}_i\, v_i$，第 i 个神经元往残差流加的是 $\text{act}_i \cdot v_i$：</p>
+<ul>
+<li>$\text{act}_i$ 是一个数，表示这次亮了多少，每个 token 都不同；</li>
+<li>$v_i$ 是一个固定的 $d_{\text{model}}$ 维向量（Gemma 2 27B 是 4608 维），表示亮了往哪个方向写。它就是 $W_{\text{down}}$（36864 × 4608）的第 i 行：中间层向量乘 $W_{\text{down}}$ 时，第 i 个数乘的正是第 i 行。PyTorch 的 <code>down_proj.weight</code> 存成 4608 × 36864，所以在那里是第 i 列。</li>
+</ul>
+<p>神经元每次都沿 $v_i$ 写，只是长短随 $\text{act}_i$ 变，所以"它在说什么"只看方向：记 $w = v_i / \lVert v_i \rVert$，长度为 1（神经元实际取负值时用 $-w$，原文是"取它用的那个符号"）。每个词 t 也有一个同样是 $d_{\text{model}}$ 维的方向 $u_t$（下面第一个公式），两边可以直接算余弦。</p>
+<p><strong>J-share 量的是什么。</strong> 一句话：神经元写的方向里，有多大比例能"说成词"，也就是落在 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> ③ 的 J-space 里。原文说，它就是 Gurnee et al. 给概念向量算的那个"被解释方差比例"（13.4 里中位数 6–7% 的那个量），只是对象换成了神经元的输出向量。</p>
+<figure><img src="figures/interp-jshare-geometry.png" alt="J-share 示意图。左：中间层的第 i 个神经元值 act_i 乘 W_down（36864 × 4608）的第 i 行 v_i，得到它对残差流的贡献 act_i·v_i；act_i 每个 token 都不同，v_i 训练完就固定，只看方向时归一化成 w = v_i / ‖v_i‖。右：二维示意，词 A 和词 B 两个方向的非负组合构成一个锥，代表 J-space；w 在锥外，和锥的夹角 θ = 40°，锥里离 w 最近的点 v 长 0.77，剩余部分 w − v 与 v 垂直，J-share = 1 − ‖w − v‖² = ‖v‖² = cos²40° ≈ 0.59；另一个方向 w' 和两个词方向都成直角或钝角，最近点是原点，J-share = 0"><figcaption>J-share 示意图。左：中间层的第 i 个神经元值 act_i 乘 W_down（36864 × 4608）的第 i 行 v_i，得到它对残差流的贡献 act_i·v_i；act_i 每个 token 都不同，v_i 训练完就固定，只看方向时归一化成 w = v_i / ‖v_i‖。右：二维示意，词 A 和词 B 两个方向的非负组合构成一个锥，代表 J-space；w 在锥外，和锥的夹角 θ = 40°，锥里离 w 最近的点 v 长 0.77，剩余部分 w − v 与 v 垂直，J-share = 1 − ‖w − v‖² = ‖v‖² = cos²40° ≈ 0.59；另一个方向 w' 和两个词方向都成直角或钝角，最近点是原点，J-share = 0</figcaption></figure>
+<p>三个指标的定义：</p>
 <p>$$u_t = \text{normalize}\big((W_U J_\ell)_{t,:}\big) \qquad \text{词 } t \text{ 的 J-lens 方向（}W_U\text{ 里已并入最终 norm 的缩放）}$$</p>
 <p>$$\text{Readout} = \text{和 } w \text{ 余弦最大的那些词 } t$$</p>
 <p>$$v = \sum_{j \in S} c_j u_j,\quad c_j \ge 0,\ |S| \le 25 \qquad \text{（可说出的部分，Verbalizable part）}$$</p>
@@ -11567,7 +11575,10 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>$u_t$</strong>：和 13.1 的 $W_U v_i$ 相比，多乘了一个 $J_\ell$。意思是"在第 ℓ 层沿这个方向写，经过后面所有层之后，最能推高词 t"。</li>
 <li><strong>Readout</strong>：就是 13.1 的"投影到词表"，换成了修正后的词方向。</li>
 <li><strong>$v$</strong>：用最多 25 个词方向的<strong>非负</strong>组合去逼近 $w$，算法是一步步挑方向的非负追踪（nonnegative pursuit）。只允许非负，对应的读法是"这个神经元往这几个词的方向推"；允许负系数的话，凑出来的组合就不好解释成"它在说这几个词"了（这是笔者的理解）。</li>
-<li><strong>J-share</strong>：因为 $w$ 是单位向量，$\|w\|^2 = 1$，所以 J-share 就是 $w$ 的长度平方里有多少比例能被 $v$ 解释。原文的说法是"$v$ 解释的 $\|w\|^2$ 的比例"，不是方差比例。</li>
+<li><strong>J-share</strong>：因为 $w$ 是单位向量，$\|w\|^2 = 1$，所以 J-share 就是 $w$ 的长度平方里有多少比例能被 $v$ 解释。原文附录的说法是"$v$ 解释的 $\|w\|^2$ 的比例"。<ul>
+<li><strong>几何上就是一个夹角</strong>（笔者推导）：如果拟合最后对选中的词方向做了最小二乘，剩余部分 $w - v$ 和 $v$ 垂直，由勾股定理 $1 = \|v\|^2 + \|w - v\|^2$，于是 $\text{J-share} = \|v\|^2 = \cos^2\theta$，θ 是 $w$ 和 J-space 的夹角。θ = 0° 时为 1（完全由 ≤25 个词方向拼成），45° 时为 0.5，90° 时为 0（和任何词方向都无关），见上图右。</li>
+</ul>
+</li>
 <li><strong>基线</strong>：每层取 2048 个随机单位方向算同样的 J-share。高于随机的第 99 百分位算"高"，低于第 1 百分位算"低"。</li>
 </ul>
 <p>为什么非要和随机方向比？因为 25 个方向随便凑，也能解释掉一部分。下面的玩具实验在 1024 维里放 8000 个随机词方向：</p>
@@ -11578,6 +11589,42 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>示例神经元</strong>：真实成分是 0.7·词A + 0.4·词B，非负追踪先挑出的正好是 A 和 B，这就是 Readout。</li>
 </ul>
 <p>这只演示算法和基线的作用；真实模型里的词方向不是随机的，彼此有相关性。</p>
+<p><strong>真实模型里的 J-share</strong>（博客附录 A，2026-12-15 核对；四个模型共 340 万个神经元）：</p>
+<table>
+<thead>
+<tr>
+<th>档位</th>
+<th>占比</th>
+<th>典型的 Readout</th>
+<th>例子或证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>高</td>
+<td>19–29%</td>
+<td>同一个词的几个变体</td>
+<td>下表第 22 层 5208 号</td>
+</tr>
+<tr>
+<td>中（大多数）</td>
+<td>56–81%</td>
+<td>不同的词指向同一个概念</td>
+<td>下表第 4 层 4934 号</td>
+</tr>
+<tr>
+<td>低</td>
+<td>1–21%</td>
+<td>往往不是在"说词"，而是和后面 attention 头的 query 对齐</td>
+<td>53–76% 的低 J-share 神经元和 query 强对齐，全体神经元只有 23–36%</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>大多数神经元只比随机方向高一点</strong>：J-share 的中位数是随机方向中位数的 1.02–1.26 倍。</li>
+<li><strong>J-share 低，Readout 也不是噪声</strong>：盲测里由 Claude 当评委，判断 Readout 和神经元强激活的文本是否相关。高、中、低三档分别有 73%、31%、19% 被判为相关，对照组只有 4–6%。</li>
+<li><strong>低 J-share 的神经元可能在做什么</strong>：作者猜测它们是给后面 attention 头看的"标记"，不是要说出口的词，目前只有初步证据。</li>
+</ul>
 <p><strong>真实神经元的读出</strong>（2026-12-07 核对博客原文，模型是 Llama-3.1-8B 系列）：</p>
 <table>
 <thead>
