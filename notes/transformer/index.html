@@ -32,7 +32,13 @@ body{
   background:var(--panel);border-right:1px solid var(--rule);
   display:flex;flex-direction:column;z-index:40;
 }
-.rail-head{padding:22px 22px 14px;border-bottom:1px solid var(--rule-soft)}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
   text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
 .rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
@@ -151,7 +157,17 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
   background:var(--ink);color:var(--paper);border:none;
   padding:10px 14px;border-radius:4px;cursor:pointer}
 #scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
 @media (max-width:1020px){
+  #railcollapse{display:none}
   main{margin-left:0;padding:0 22px 30vh}
   .masthead{padding-top:76px}
   #bar{left:0}
@@ -172,11 +188,13 @@ figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center
 </style>
 </head>
 <body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
 <div id="bar"></div>
-<button id="railtoggle" type="button">目录</button>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
 <div id="scrim"></div>
 <aside id="rail">
   <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
     <p class="rail-title">Reference</p>
     <p class="rail-sub">Transformer 技术笔记</p>
     <p class="rail-meta">Gemma 2 27B · 130 节</p>
@@ -13623,12 +13641,31 @@ addEventListener('resize', onScroll);
 onScroll();
 
 // 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
 function toggleNav(force){
   var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
   document.body.classList.toggle('nav-open', open);
-  document.getElementById('railtoggle').textContent = open ? '关闭' : '目录';
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
 }
-document.getElementById('railtoggle').addEventListener('click', function(){ toggleNav(); });
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
 document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
 addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
 
