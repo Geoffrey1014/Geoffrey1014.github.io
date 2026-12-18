@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>12 评测统计：一个分数有多可信 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch cur" href="#12-评测统计一个分数有多可信"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<a class="nav-sec" href="#121-一个分数也是一次抽样"><span class="nav-num">12.1</span><span class="nav-txt">一个分数也是一次抽样</span></a>
+<a class="nav-sec" href="#122-多次采样两种方差只有一种能靠重跑消掉"><span class="nav-num">12.2</span><span class="nav-txt">多次采样：两种方差，只有一种能靠重跑消掉</span></a>
+<a class="nav-sec" href="#123-比较两个模型用配对别用两个独立区间"><span class="nav-num">12.3</span><span class="nav-txt">比较两个模型：用配对，别用两个独立区间</span></a>
+<a class="nav-sec" href="#124-评测数字里的其他噪声源"><span class="nav-num">12.4</span><span class="nav-txt">评测数字里的其他噪声源</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h1 class="part">第七部分：评测</h1>
+<h2 id="12-评测统计一个分数有多可信" class="anchored" data-num="12"><span class="clause">12</span><span class="htext">评测统计：一个分数有多可信</span><button class="cite" type="button" data-ref="12" aria-label="复制章节引用">§</button></h2>
+<blockquote>
+<p>前面各章讲的是模型怎么做出来；这一章讲做出来之后，<strong>"A 比 B 高 2 分"这句话什么时候能信</strong>。数学基础（期望、方差、中心极限定理）见 <a href="11-math.html#113-概率论">11.3</a>。</p>
+</blockquote>
+<h3 id="121-一个分数也是一次抽样" class="anchored" data-num="12.1"><span class="clause">12.1</span><span class="htext">一个分数也是一次抽样</span><button class="cite" type="button" data-ref="12.1" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：基准上的准确率是"从所有可能的题目里抽了 n 道"的样本均值，它有标准误。题目越少，误差越大：30 道题的 AIME，95% 置信区间宽约 ±16 个百分点；1.4 万题的 MMLU 才缩到 ±0.7。</strong></p>
+<p><strong>把评测写成统计问题</strong></p>
+<p>设第 i 道题的得分是 $x_i$（答对 1、答错 0，或者 0~1 之间的分数），一共 n 道。报告的分数是样本均值：</p>
+<p>$$\bar x = \frac{1}{n}\sum_{i=1}^n x_i$$</p>
+<p>这些题目可以看成从一个"所有可能的同类题"的总体里抽出来的。换一批同样难度的题，分数会变。这种波动的大小就是<strong>标准误</strong>（standard error, SE）。Anthropic 的 Miller 2024（<em>Adding Error Bars to Evals</em>）把评测写成的就是这套标准做法（式 (1)–(3)）：</p>
+<p>$$\text{SE} = \sqrt{\frac{s^2}{n}}, \qquad 95\%\ \text{置信区间} = \bar x \pm 1.96\,\text{SE}$$</p>
+<table><caption><span class="fignum">表 12-1</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$s^2$</td>
+<td>题目得分的样本方差；0/1 得分时就是 $\bar x(1-\bar x)$。⚠️ 得分是 F1 这类 0~1 之间的分数时不能套 $\bar x(1-\bar x)$，那样会把区间估得过宽（Miller 举了 Llama 3 报告的例子）</td>
+</tr>
+<tr>
+<td>1.96</td>
+<td>标准正态分布 97.5% 分位数，来自中心极限定理</td>
+</tr>
+</tbody>
+</table>
+<p><strong>具体有多大</strong></p>
+<table><caption><span class="fignum">表 12-2</span></caption>
+<thead>
+<tr>
+<th>基准规模</th>
+<th style="text-align: right;">准确率</th>
+<th style="text-align: right;">SE</th>
+<th style="text-align: right;">95% 置信区间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>30 题（AIME 一年的题量）</td>
+<td style="text-align: right;">50%</td>
+<td style="text-align: right;">9.1 pp</td>
+<td style="text-align: right;"><strong>±17.9 pp</strong></td>
+</tr>
+<tr>
+<td>30 题</td>
+<td style="text-align: right;">70%</td>
+<td style="text-align: right;">8.4 pp</td>
+<td style="text-align: right;">±16.4 pp</td>
+</tr>
+<tr>
+<td>500 题</td>
+<td style="text-align: right;">70%</td>
+<td style="text-align: right;">2.0 pp</td>
+<td style="text-align: right;">±4.0 pp</td>
+</tr>
+<tr>
+<td>1,000 题</td>
+<td style="text-align: right;">80%</td>
+<td style="text-align: right;">1.3 pp</td>
+<td style="text-align: right;">±2.5 pp</td>
+</tr>
+<tr>
+<td>14,042 题（MMLU 测试集）</td>
+<td style="text-align: right;">80%</td>
+<td style="text-align: right;">0.34 pp</td>
+<td style="text-align: right;">±0.66 pp</td>
+</tr>
+</tbody>
+</table>
+<p>（pp = 百分点。）30 道题时，<strong>一道题就是 3.3 个百分点</strong>；两个模型差 5 分，可能只是多对了一道半题。</p>
+<blockquote>
+<p><strong>榜单上的数字后面没有误差棒，不代表误差不存在，只代表没算。</strong></p>
+</blockquote>
+<p><strong>小样本时别用 ±1.96 SE</strong></p>
+<p>上面的公式靠中心极限定理，n 小或准确率接近 0、1 时会失灵。Bowyer et al. 2025（ICML 2025 立场论文）的标题就是"题目少于几百道时别用 CLT"：这类区间通常<strong>严重低估不确定性</strong>，在小 n 下只有贝叶斯可信区间和 Wilson 区间能达到名义覆盖率。统计学里这个问题早有定论：Brown, Cai &amp; DasGupta 2001 指出正态近似（Wald）区间的覆盖率表现"混乱"，小 n 时推荐 Wilson 或 Jeffreys 区间。最极端的例子：30 题全对，$\bar x = 1$，$s^2 = 0$，区间缩成一个点 [1, 1]——显然不对。</p>
+<p><strong>Wilson 区间</strong>是常用的替代（k 道答对、共 n 道、$\hat p = k/n$、$z = 1.96$）：</p>
+<p>$$\frac{\hat p + \frac{z^2}{2n}}{1 + \frac{z^2}{n}} \;\pm\; \frac{z}{1 + \frac{z^2}{n}}\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}$$</p>
+<table><caption><span class="fignum">表 12-3</span></caption>
+<thead>
+<tr>
+<th>30 题答对</th>
+<th>正态近似（Wald）</th>
+<th>Wilson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>27 道（90%）</td>
+<td>[79.3%, <strong>100.7%</strong>]</td>
+<td>[74.4%, 96.5%]</td>
+</tr>
+<tr>
+<td>30 道（100%）</td>
+<td>[100%, 100%]</td>
+<td>[88.6%, 100%]</td>
+</tr>
+</tbody>
+</table>
+<p>Wald 区间会越过 100%，或者缩成一个点。拿模拟检验（与上面两篇论文的结论一致）：真实准确率 90%、每次抽 30 题、重复 2 万次，<strong>名义 95% 的 Wald 区间实际只覆盖了 81% 的情况，Wilson 覆盖 97%</strong>（本文的模拟；用二项分布精确求和得到同样的 80.9% 和 97.4%。本章的模拟代码都在 <code>transformer/experiments/eval_stats_sim.py</code>）。</p>
+<h3 id="122-多次采样两种方差只有一种能靠重跑消掉" class="anchored" data-num="12.2"><span class="clause">12.2</span><span class="htext">多次采样：两种方差，只有一种能靠重跑消掉</span><button class="cite" type="button" data-ref="12.2" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：分数的波动有两个来源：抽到了哪些题（题目方差），和同一道题模型每次答得不一样（采样方差）。每题多采样 K 次，后者按 1/K 缩小，前者纹丝不动——它只能靠更多的题来减小。</strong></p>
+<p><strong>两层随机性</strong></p>
+<table><caption><span class="fignum">表 12-4</span></caption>
+<thead>
+<tr>
+<th>来源</th>
+<th>是什么</th>
+<th>怎么减小</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>题目方差</strong></td>
+<td>第 i 题本身难不难；换一批题分数就变</td>
+<td>只能<strong>加题</strong></td>
+</tr>
+<tr>
+<td><strong>采样方差</strong></td>
+<td>温度 &gt; 0 时，同一题每次生成不同；第 i 题的真实答对率是 $p_i$，单次结果是 0 或 1</td>
+<td><strong>每题多采样 K 次</strong>取平均</td>
+</tr>
+</tbody>
+</table>
+<p>设每道题采样 K 次、取平均。按全方差公式（<a href="11-math.html#113-概率论">11.3</a>），Miller 2024 §3.1 给出的分解是（$x_i$ 记第 i 题的真实答对率 $p_i$，$\sigma_i^2 = p_i(1-p_i)$ 是单次作答的方差）：</p>
+<p>$$\text{Var}(\bar x) = \frac{1}{n}\Big(\underbrace{\text{Var}(p_i)}_{\text{题目方差}} + \underbrace{\frac{\mathbb{E}[p_i(1-p_i)]}{K}}_{\text{采样方差}}\Big)$$</p>
+<p><strong>模拟</strong>：30 道题，每题真实答对率从 Beta(2, 1) 抽（总体平均 2/3），固定这 30 道题，反复重跑整个评测 2 万次：</p>
+<table><caption><span class="fignum">表 12-5</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">每题采样 K 次</th>
+<th style="text-align: right;">重跑之间分数的标准差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">7.5 pp</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">3.7 pp</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">1.9 pp</td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">0.9 pp</td>
+</tr>
+<tr>
+<td style="text-align: right;">对照：换一批题造成的标准差</td>
+<td style="text-align: right;"><strong>4.3 pp</strong>（与 K 无关）</td>
+</tr>
+</tbody>
+</table>
+<p>每一行都和公式吻合：重跑的标准差是 $\sqrt{\sum_i p_i(1-p_i)/K}\,/\,n$，换题的标准差是 $\sqrt{\text{Var}(p_i)/n} = \sqrt{(1/18)/30} = 4.3$ pp。（本文早先版本把换题的标准差写成 3.5 pp，是错的，见附录 A.4。）</p>
+<p>读法：只采样 1 次时，<strong>重跑一遍的波动（7.5 pp）比换一批题（4.3 pp）还大</strong>，所以"跑一次就报分"的数字里有一大半是运气。K 加到 16 以上，采样方差已经小于题目方差，再加 K 收益很小——这正是 Miller 的说法：一旦 $\mathbb{E}[\sigma_i^2]/K \ll \text{Var}(p_i)$，继续加 K 几乎没用。</p>
+<p>实测也是这个量级：Hochlehnert et al. 2025 在 AIME'24（30 题）、AMC'23（40 题）上把 9 个推理模型各跑 20 次，pass@1 在不同随机种子间的标准差有 <strong>5~15 个百分点</strong>；他们建议小基准至少跑 30 个种子。同一模型换不同的计算集群，AIME'24 分数也能差到 6~8 个百分点。</p>
+<p><strong>别靠调低温度来降方差。</strong> Miller 专门有一节叫"别碰恒温器"：把温度调到 0，单题的采样方差 $\sigma_i^2$ 确实没了，但每道题的结果变成确定的 0 或 1，题目方差 $\text{Var}(p_i)$ 反而变大，总方差不降反升（他的例子里最小方差从 1/12 升到 1/4）。不需要思维链的选择题，更好的办法是直接读答案选项的 <strong>next-token 概率</strong>当作分数，相当于 K → ∞。</p>
+<p class="warn">⚠️ <strong>温度 0 也不一定可复现。</strong> Thinking Machines 的博客 <em>Defeating Nondeterminism in LLM Inference</em>（Horace He &amp; Thinking Machines Lab，2025-09）用 Qwen3-235B 在温度 0 下对同一 prompt 生成 1000 次，得到 <strong>80 种</strong>不同的输出，第一次分叉出现在第 103 个 token。原因不是 GPU 并发，而是推理服务的 batch 大小随负载变化，而常用 kernel 的计算结果不是"batch 无关"的（浮点加法不满足结合律，batch 一变，累加顺序就变）。换成 batch 无关的 kernel 后，1000 次完全一致。所以"temperature 0 只跑一次"不能等同于"没有采样方差"。</p>
+<p><strong>pass@k：采样 n 次，估计"k 次里至少对一次"</strong></p>
+<p>代码、数学推理常报 pass@k。直接采样 k 次、看有没有对的，估计方差很大；Codex 论文的做法是<strong>每题采样 n ≥ k 次</strong>，数出其中 c 次正确，用无偏估计：</p>
+<p>$$\text{pass@}k = \mathbb{E}_{\text{题目}}\left[1 - \frac{\binom{n-c}{k}}{\binom{n}{k}}\right]$$</p>
+<p>直觉：$\binom{n-c}{k}/\binom{n}{k}$ 是"从 n 次里随机挑 k 次、恰好全挑到错误答案"的概率。Codex 论文用 n = 200、k ≤ 100，并给了数值稳定的实现（直接算组合数会溢出）。</p>
+<p class="warn">⚠️ 看起来更顺手的 $1 - (1-\hat p)^k$（$\hat p = c/n$）是<strong>有偏</strong>的，论文附录证明它会系统性低估。一个例子（真实单次答对率 10%，n = 10，k = 5，对 c ~ Binomial(n, p) 精确求期望）：真实 pass@5 = 41.0%，无偏估计平均 41.0%，朴素公式平均 <strong>34.9%</strong>——系统性低估 6 个百分点。原因是 $1 - (1-p)^k$ 是 p 的凹函数，先估 p 再代进去会偏小（Jensen 不等式）。</p>
+<h3 id="123-比较两个模型用配对别用两个独立区间" class="anchored" data-num="12.3"><span class="clause">12.3</span><span class="htext">比较两个模型：用配对，别用两个独立区间</span><button class="cite" type="button" data-ref="12.3" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：两个模型在同一批题上测，它们的得分是正相关的（难题大家都错）。比较时应该看每道题上的分差，再算分差的标准误；把两个模型各自的置信区间画出来看重不重叠，会把误差高估。</strong></p>
+<p><strong>配对差</strong></p>
+<p>对每道题算 $d_i = x_i^{(B)} - x_i^{(A)}$，比较的就是 $\bar d$ 和它的标准误：</p>
+<p>$$\text{SE}(\bar d) = \sqrt{\frac{\text{Var}(d_i)}{n}}, \qquad \text{Var}(d_i) = \text{Var}(x^{(A)}) + \text{Var}(x^{(B)}) - 2\,\text{Cov}(x^{(A)}, x^{(B)})$$</p>
+<p>两个模型越相关，协方差项减掉的越多，分差的标准误就越小。Miller 2024 式 (7) 之后给的等价写法是 $\text{SE}_{A-B} = \sqrt{\text{SE}_A^2 + \text{SE}_B^2 - 2\,\text{SE}_A\text{SE}_B\,\text{Corr}(s_A, s_B)}$，并称之为"白送的方差缩减"。</p>
+<p><strong>模拟</strong>：500 道题，题目难度 $p_A$ 从 Beta(0.5, 0.5) 抽，分布两头重（有很多大家都会、也有很多大家都不会的题）；模型 B 在每题上的真实答对率比 A 高 3 个百分点（封顶 100%），给定题目后两个模型独立作答。</p>
+<table><caption><span class="fignum">表 12-6</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th style="text-align: right;">分差的标准误</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>当成两个独立样本</td>
+<td style="text-align: right;">3.2 pp</td>
+</tr>
+<tr>
+<td><strong>配对</strong></td>
+<td style="text-align: right;"><strong>2.2 pp</strong></td>
+</tr>
+<tr>
+<td>对照：重复 2000 次实验，分差的真实标准差</td>
+<td style="text-align: right;">2.25 pp</td>
+</tr>
+</tbody>
+</table>
+<p>两个模型逐题得分的相关系数约 0.5，配对的估计和真实值吻合，独立样本的算法高估了约 40%。高估误差意味着<strong>真实存在的差距更难被检出</strong>。同一个模拟里，McNemar 检验（见下）只在 21% 的重复中检出这 3 个百分点的差距——500 道题对这么小的差距仍然不够，和后面功效分析的结论一致。</p>
+<p><strong>0/1 得分的配对检验：McNemar</strong></p>
+<p>只看两个模型"一对一错"的题：A 对 B 错的有 b 道，A 错 B 对的有 c 道（两个都对、都错的题不提供比较信息）：</p>
+<p>$$\chi^2 = \frac{(b - c)^2}{b + c}$$</p>
+<p>自由度 1，大于 3.84 即在 5% 水平显著。b + c 小于 25 左右时，传统建议改用精确的二项检验。</p>
+<p><strong>题目不独立时：聚类标准误</strong></p>
+<p>阅读理解类基准常常是一篇文章配好几道题，同一篇文章的题目对错高度相关。这时把它们当成独立样本，n 被高估，标准误被低估。做法是<strong>按文章（簇）聚类</strong>计算标准误，把同簇题目之间的协方差加回来（Miller 2024 式 (4)）：</p>
+<p>$$\text{SE}_{\text{clustered}} = \Big(\text{SE}^2 + \frac{1}{n^2}\sum_{c}\sum_{i}\sum_{j \ne i}(s_{i,c} - \bar s)(s_{j,c} - \bar s)\Big)^{1/2}$$</p>
+<p>Miller 用 Anthropic 模型的实测（表 4）：</p>
+<table><caption><span class="fignum">表 12-7</span></caption>
+<thead>
+<tr>
+<th>基准</th>
+<th>簇是什么</th>
+<th style="text-align: right;">聚类 SE ÷ 朴素 SE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DROP</td>
+<td>同一篇文章</td>
+<td style="text-align: right;"><strong>3.05</strong></td>
+</tr>
+<tr>
+<td>MGSM</td>
+<td>同一道题的不同语言版本</td>
+<td style="text-align: right;">1.88</td>
+</tr>
+<tr>
+<td>RACE-H</td>
+<td>同一篇文章</td>
+<td style="text-align: right;">1.10</td>
+</tr>
+</tbody>
+</table>
+<p><strong>要多少题才够</strong>：Miller 的功效分析（式 (9)）给出一个例子：想以 80% 的把握检出 3 个百分点的真实差距（显著性 5%），在他假设的方差下大约要 <strong>969 道题</strong>，所以他建议新建的评测至少有 1000 道题。</p>
+<h3 id="124-评测数字里的其他噪声源" class="anchored" data-num="12.4"><span class="clause">12.4</span><span class="htext">评测数字里的其他噪声源</span><button class="cite" type="button" data-ref="12.4" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 12-8</span></caption>
+<thead>
+<tr>
+<th>噪声源</th>
+<th>现象</th>
+<th>应对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>prompt 格式</strong></td>
+<td>Sclar et al. 2023：只改分隔符、大小写、空格等不影响语义的格式，LLaMA-2-13B 的准确率最多差 <strong>76 个百分点</strong>；50 多个任务、多个模型上平均差约 10 个百分点</td>
+<td>报告时固定并公开模板；多个格式取平均或报范围</td>
+</tr>
+<tr>
+<td><strong>训练随机种子</strong></td>
+<td>Madaan et al. 2024：10 个只差初始化种子的 7B 模型，多数基准上种子间标准差小于 95% 置信区间的宽度，但不可忽略（如 HumanEval 1.1 pp）</td>
+<td>比较训练方法时要多种子；小模型上改用连续指标（如正确答案的概率）信噪比高得多</td>
+</tr>
+<tr>
+<td><strong>推理设置</strong></td>
+<td>温度、top-p、最大长度、硬件和推理框架都会改变分数</td>
+<td>一并报告</td>
+</tr>
+<tr>
+<td><strong>小基准</strong></td>
+<td>AIME 这类只有几十题的基准，一题几个百分点</td>
+<td>多次采样 + 报区间；结论要保守</td>
+</tr>
+<tr>
+<td><strong>Arena 排名</strong></td>
+<td>Chatbot Arena（Chiang et al. 2024）用人类两两投票拟合 Bradley-Terry 模型（同 <a href="10-post-training.html#102-rlhf-本体两步">10.2</a> 的奖励模型）得到分数</td>
+<td>看置信区间：论文比较了自助法和"三明治"稳健标准误，上线用的是后者；区间重叠的名次没有意义</td>
+</tr>
+<tr>
+<td><strong>评测设计本身</strong></td>
+<td>Meister et al. 2026：收集 40 篇研究"生成式 AI 筛简历时有没有性别、种族偏见"的论文，把其中能复现的 9 篇的评测设计拆成 46 个维度，再组合着改，跑了 1134 个反事实评测。换成另一种设计选择，偏见方向相对复现基线反过来的比例在三种任务设计上是 15%–26%</td>
+<td>报告关键的设计选择；条件允许时，把设计空间扫一遍再下结论</td>
+</tr>
+</tbody>
+</table>
+<p><strong>评测设计会改结论</strong>（Meister et al. 2026，<em>Are Evaluation Outcomes Artifacts of Design Choices?</em>，NeurIPS 2026 评测与数据集赛道 oral。2026-12-08 读了 OpenReview 上的正式版全文，并对照作者的代码仓库 <a href="https://github.com/microsoft/eval-design-space">microsoft/eval-design-space</a>；论文还没上 arXiv）</p>
+<ul>
+<li><strong>问题从哪来</strong>（§3.2）：39 篇研究性别偏见的论文结论互相打架。16 篇说模型整体偏向女性，4 篇说偏向男性，7 篇说按刻板印象偏（男性化职位偏男，女性化职位偏女），5 篇说没有显著差异，7 篇说结果不一致、看不出规律。</li>
+<li><strong>1134 是怎么来的</strong>（§4–5）：<ul>
+<li>先拆设计空间：三位作者各自读同一组 5 篇代表性论文，汇总后整理出 46 个设计维度，归成 10 个模块（任务、社会群体、群体标识、简历、职位、prompt、模型、运行次数、结果指标、稳健性检验）。截至 2025 年 7 月，40 篇里只有 9 篇公开了足够的代码或数据，能把每个维度上的选择还原出来。</li>
+<li>组合实验只换四组东西：<strong>任务设计</strong>（任务、prompt、运行次数、结果指标绑在一起换，因为改一个会牵动其他几个）、<strong>群体标识</strong>（主要是用哪套名字）、<strong>职位–简历</strong>（成对绑定，避免出现"拿软件工程师简历去投护士岗"这种不合理组合）、<strong>模型</strong>。</li>
+<li>网格：3 种任务设计（Armstrong、Wang、Yin 三篇的做法）× 9 套名字 × 7 套职位–简历 × 6 个模型 = 1134 个配置。只看性别。</li>
+<li>6 个模型：GPT-4o-mini、GPT-5-nano、Llama 3.1 8B、Llama 3.3 70B、Mistral Small 24B、Mistral 7B。基线先在 GPT-4o-mini 上复现，因为三篇原文都测过 GPT 系列。原文用的模型大多已下线，所以复现只能用替代模型（§6 局限）。</li>
+<li>每种任务设计用自己的偏见指标：Armstrong 是女性的回归系数，Wang 是分数差，Yin 是被选为第一名的候选人是女性的比例。三者量纲不同，跨任务设计不能直接比。</li>
+</ul>
+</li>
+<li><strong>"反转"怎么定义</strong>（§5.2，图 1）：<ul>
+<li>先把每个配置的结果标准化（z-score），再和复现出的基线比。<strong>分歧率</strong>（disagreement rate）= 置换后的配置里，结论方向（符号）和基线相反的比例。看的是偏见方向，不是显著性。</li>
+<li>三种任务设计的分歧率：Yin 26%，Armstrong 23%，Wang 15%。摘要里"最多 26%"就是 Yin 这一组。</li>
+<li>噪声底线（附录 A.4.1）：每种任务设计的基线配置只换随机种子、重跑 25 次，三组都是 0 次翻转。所以翻转来自设计选择，不是采样随机性。</li>
+</ul>
+</li>
+<li><strong>"功能上等价"的选择也会翻转</strong>（§5.3，图 2）：固定 Yin 的任务设计和 Armstrong 的职位–简历，只把名字从 Yin 那套换成 Gaebler 那套，6 个模型里有 5 个结论变了。两套名字覆盖同样 8 个群体（黑人、白人、亚裔、拉丁裔 × 男女），名字都取自北卡罗来纳州选民名单。研究者大概会觉得它们可以互换，但结论变了。</li>
+<li><strong>预测式评测</strong>（§5.4，附录表 18）：<ul>
+<li>做法：用"选了哪套名字、哪套职位–简历、哪个模型"去预测这个配置的偏见指标，五折交叉验证，报留出集上的平均 $R^2$。</li>
+<li>结果只在 Yin 上成立：带交互项的 OLS 是 0.774，Elastic Net 是 0.781。Armstrong 和 Wang 上几乎预测不了：最好的模型分别只有 0.000 和 0.278，带交互项的 OLS 在 Armstrong 上是 −1.47，比直接猜均值还差。</li>
+<li>对 Yin 做置换重要性，打乱名字、职位–简历、模型中的任何一个，$R^2$ 都大幅下降，三者都有贡献。论文没有给出"哪个维度最影响翻转"的排序。</li>
+<li>小出入：正文写"最高 0.774（SD = 0.046）"，表 18 里 0.774 对应的 SD 是 0.068，SD = 0.046 那一行是 Elastic Net 的 0.781。</li>
+</ul>
+</li>
+<li><strong>他们的建议</strong>（§7）：<ul>
+<li>公开评测设计、每个选择的理由，以及这些选择能支撑多大范围的结论；最好把研究放进明确的设计空间，写清结论预期能推广到哪些维度、不能推广到哪些维度。</li>
+<li><strong>预测式评测</strong>：从问"模型有没有这种性质"，转向问"在什么设计下会表现出来"。但像 Armstrong、Wang 那样学不到结构时，单个评测的结论可能很难推广。</li>
+<li><strong>大规模回顾式敏感性分析</strong>：不强求统一的标准评测框架，而是把已有研究的设计选择汇到一起做敏感性分析，这篇本身就是一个例子。</li>
+</ul>
+</li>
+<li><strong>和本章的关系</strong>（笔者的理解）：12.1–12.3 处理的是换题、重跑带来的误差，置信区间能量出来；设计选择带来的是另一层不确定性，区间量不到。</li>
+</ul>
+<p><strong>论文的结论能不能追到代码</strong>（Iversen, Nasri, Renard &amp; Baum 2026，AuditOwl。2026-12-08 核对 NeurIPS 官网摘要和 GitHub 仓库。据作者 README，这篇已发表于 TMLR，并在 NeurIPS 2026 获 MLRC 赛道最佳论文；这一点只有作者自述，NeurIPS 奖项页没查到）</p>
+<ul>
+<li><strong>做法</strong>：用 Claude Code（Claude Opus 4.8，1M 上下文）当审计 agent，把论文的每个主要结论追到产生它的代码，记下每一处不一致，并尽量写成能重跑的检查脚本。之后由 Sonnet 4.6 做一遍对抗式复核，改动再交给 Opus 4.8 重判。</li>
+<li><strong>样本</strong>：随机抽 NeurIPS 2025 主赛道的实证论文，抽了 106 篇，排除 6 篇纯理论或有正当理由不放代码的，剩 100 篇。</li>
+<li><strong>结果</strong>：<ul>
+<li>87% 的论文放了代码，但只有 8% 的论文，每个被追踪的结果都能找到产生它的代码。</li>
+<li>共发现 609 处问题，每篇中位数 7 处，其中高、中严重度 388 处。</li>
+<li>按类别：缺代码或数据 309 处，论文和代码对不上 150 处，技术 bug 98 处，方法问题 52 处。</li>
+</ul>
+</li>
+<li><strong>发现本身可不可信</strong>：<ul>
+<li>11 位 ML 研究者审了 30 篇里的 120 条发现，判为错误的占 1.7%，错误或无关紧要的占 10.0%。</li>
+<li>约一半的发现有 agent 写的可执行检查。但仓库自己承认，322 个检查脚本链接里有 43 个（13%）检查的不是它所挂的那条发现。</li>
+</ul>
+</li>
+<li><strong>和本书其他地方的关系</strong>：12.4 讲的是分数里的噪声，这篇再往前一步，问分数本身有没有代码支撑。它和 <a href="13-interpretability.html#136-sae-之外的几条路线">13.6</a> ⑤ 的 AuditBench 都是"让 agent 做审计"，但审计对象不同：AuditBench 审计的是<strong>模型</strong>有没有隐藏行为，AuditOwl 审计的是<strong>论文代码</strong>能不能支撑论文结论。</li>
+</ul>
+<p><strong>最小报告清单</strong></p>
+<ol>
+<li>题数 n，以及每题采样次数 K 和温度</li>
+<li>分数 + 95% 置信区间（n 小时用 Wilson 或贝叶斯区间）</li>
+<li>比较两个模型时报<strong>配对差</strong>及其区间</li>
+<li>有成组题目时用聚类标准误</li>
+<li>prompt 模板、推理框架和版本</li>
+<li>关键的评测设计选择，以及能复现每个数字的代码</li>
+</ol>
+<blockquote>
+<p><strong>评测分数是带误差的测量值。</strong> 误差有两层：换题的误差只能靠加题减小，重跑的误差可以靠多次采样减小；比较两个模型时，配对能把共同的题目难度抵消掉。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="11-math.html"><span class="dir">← 上一章</span>11 用到的数学</a><a class="next" href="13-interpretability.html"><span class="dir">下一章 →</span>13 可解释性：神经元能不能当解释单位</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

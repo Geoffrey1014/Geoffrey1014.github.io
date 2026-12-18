@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title> 附录 D：参考文献 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch cur" href="#附录-d参考文献"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="附录-d参考文献" class="anchored"><span class="htext">附录 D：参考文献</span><button class="cite" type="button" data-ref="附录 D：参考文献" aria-label="复制章节引用">§</button></h2>
+<table><caption><span class="fignum">表 13-39</span></caption>
+<thead>
+<tr>
+<th>主题</th>
+<th>文献</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Transformer</td>
+<td>Vaswani et al. 2017, <em>Attention Is All You Need</em></td>
+</tr>
+<tr>
+<td>词表大小的规模律</td>
+<td>Tao et al. 2024, <em>Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies</em>（arXiv 2407.13623，NeurIPS 2024）</td>
+</tr>
+<tr>
+<td>训练不足的 token</td>
+<td>Land &amp; Bartolo 2024, <em>Fishing for Magikarp: Automatically Detecting Under-trained Tokens in Large Language Models</em>（arXiv 2405.05417，EMNLP 2024）</td>
+</tr>
+<tr>
+<td>纯注意力会塌缩</td>
+<td>Dong et al. 2021, <em>Attention is not all you need</em></td>
+</tr>
+<tr>
+<td>FFN 是 key-value memory</td>
+<td>Geva et al. 2021, <em>Transformer Feed-Forward Layers Are Key-Value Memories</em>（arXiv 2012.14913，EMNLP 2021；13.1 第 15 层 881 号神经元的例子见表 2，1–10 层几乎对不上见 §4）</td>
+</tr>
+<tr>
+<td>知识定位与编辑</td>
+<td>Meng et al. 2022, <em>Locating and Editing Factual Associations in GPT</em>（ROME，NeurIPS 2022，arXiv 2202.05262；埃菲尔铁塔 → 罗马的演示见项目主页 rome.baulab.info；因果追踪见 §2，秩 1 公式见 §3.1 式 2；层号和样本数据见官方代码 hparams/ROME/gpt2-xl.json）</td>
+</tr>
+<tr>
+<td>定位能不能指导编辑</td>
+<td>Hase, Bansal, Kim, Ghandeharioun 2023, <em>Does Localization Inform Editing? Surprising Differences in Causality-Based Localization vs. Knowledge Editing in Language Models</em>（NeurIPS 2023 Spotlight，arXiv 2301.04213；只核对了摘要）</td>
+</tr>
+<tr>
+<td>知识编辑与多跳问题</td>
+<td>Zhong et al. 2023, <em>MQuAKE: Assessing Knowledge Editing in Language Models via Multi-Hop Questions</em>（EMNLP 2023，arXiv 2305.14795；只核对了摘要）</td>
+</tr>
+<tr>
+<td>叠加</td>
+<td>Elhage et al. 2022, <em>Toy Models of Superposition</em>（Anthropic）</td>
+</tr>
+<tr>
+<td>FFN value 投影到词表</td>
+<td>Geva et al. 2022, <em>Transformer Feed-Forward Layers Build Predictions by Promoting Concepts in the Vocabulary Space</em>（arXiv 2203.14680，EMNLP 2022；13.1 的"食物和饮料"神经元见表 1，降毒性实验见 §6.1 和表 5）</td>
+</tr>
+<tr>
+<td>自动解释神经元</td>
+<td>Bills et al. 2023, <em>Language models can explain neurons in language models</em>（OpenAI）</td>
+</tr>
+<tr>
+<td>SAE</td>
+<td>Bricken et al. 2023, <em>Towards Monosemanticity: Decomposing Language Models With Dictionary Learning</em>（Anthropic）；Templeton et al. 2024, <em>Scaling Monosemanticity</em>（Anthropic）</td>
+</tr>
+<tr>
+<td>Gemma 2 的 SAE</td>
+<td>Lieberum et al. 2024, <em>Gemma Scope: Open Sparse Autoencoders Everywhere All At Once on Gemma 2</em>（arXiv 2408.05147）</td>
+</tr>
+<tr>
+<td>Transcoder</td>
+<td>Dunefsky et al. 2024, <em>Transcoders Find Interpretable LLM Feature Circuits</em>（arXiv 2406.11944，NeurIPS 2024）</td>
+</tr>
+<tr>
+<td>电路追踪</td>
+<td>Ameisen et al. 2025, <em>Circuit Tracing: Revealing Computational Graphs in Language Models</em>；Lindsey et al. 2025, <em>On the Biology of a Large Language Model</em>（Anthropic）</td>
+</tr>
+<tr>
+<td>SAE 特征随种子变化</td>
+<td>Paulo &amp; Belrose 2025, <em>Sparse Autoencoders Trained on the Same Data Learn Different Features</em>（arXiv 2501.16615）</td>
+</tr>
+<tr>
+<td>表征相似度（几何视角）</td>
+<td>Cayco-Gajic &amp; Pellegrino 2026, <em>Geometry-Aware Similarity Metrics for Neural Representations on Riemannian and Statistical Manifolds</em>（arXiv 2603.28764），定义 2.1、2.3，附录 A1.5、A1.7</td>
+</tr>
+<tr>
+<td>线性探针</td>
+<td>Alain &amp; Bengio 2016, <em>Understanding intermediate layers using linear classifier probes</em>（arXiv 1610.01644）；Hewitt &amp; Liang 2019, <em>Designing and Interpreting Probes with Control Tasks</em>（arXiv 1909.03368，EMNLP 2019）</td>
+</tr>
+<tr>
+<td>SAE 做探针的效果</td>
+<td>Kantamneni et al. 2025, <em>Are Sparse Autoencoders Useful? A Case Study in Sparse Probing</em>（arXiv 2502.16681）</td>
+</tr>
+<tr>
+<td>FFN 与 SAE 可解释性相当</td>
+<td>Ye et al. 2025, <em>Transformer Key-Value Memories Are Nearly as Interpretable as Sparse Autoencoders</em>（arXiv 2510.22332，NeurIPS 2025）</td>
+</tr>
+<tr>
+<td>神经元基底上的电路</td>
+<td>Arora et al. 2026, <em>Language Model Circuits Are Sparse in the Neuron Basis</em>（arXiv 2601.22594，ICML 2026）</td>
+</tr>
+<tr>
+<td>transcoder 特征 ≈ 神经元</td>
+<td>Shabalin &amp; Piotrowski 2026, <em>Comparing Sparsified MLPs and Transcoders: Many Transcoder Features Are Neurons in Disguise</em>（arXiv 2610.24521，NeurIPS 2026 workshop）</td>
+</tr>
+<tr>
+<td>MoE 专家的多义性</td>
+<td>Herbst et al. 2026, <em>The Expert Strikes Back: Interpreting Mixture-of-Experts Language Models at Expert Level</em>（ICML 2026，PMLR 306）</td>
+</tr>
+<tr>
+<td>聚类回归中的单义神经元（理论）</td>
+<td>Abedsoltan et al. 2026, <em>Revenge of Monosemanticity: Neuron Specialization as a New Form of Feature Learning in MLPs</em>（arXiv 2608.24007）</td>
+</tr>
+<tr>
+<td>TopK SAE</td>
+<td>Gao et al. 2024, <em>Scaling and evaluating sparse autoencoders</em>（OpenAI，arXiv 2406.04093）</td>
+</tr>
+<tr>
+<td>JumpReLU SAE</td>
+<td>Rajamanoharan et al. 2024, <em>Jumping Ahead: Improving Reconstruction Fidelity with JumpReLU Sparse Autoencoders</em>（arXiv 2407.14435）</td>
+</tr>
+<tr>
+<td>Matryoshka SAE</td>
+<td>Bussmann, Nabeshima, Karvonen &amp; Nanda 2025, <em>Learning Multi-Level Features with Matryoshka Sparse Autoencoders</em>（arXiv 2503.17547，ICML 2025）；Nabeshima 2024, <em>Matryoshka Sparse Autoencoders</em>（LessWrong）</td>
+</tr>
+<tr>
+<td>特征吸收</td>
+<td>Chanin et al. 2024, <em>A is for Absorption: Studying Feature Splitting and Absorption in Sparse Autoencoders</em>（arXiv 2409.14507，NeurIPS 2025）</td>
+</tr>
+<tr>
+<td>Gemma 3 的 SAE / transcoder</td>
+<td>Google DeepMind 2025-12-19, <em>Gemma Scope 2</em>（deepmind.google 博客）</td>
+</tr>
+<tr>
+<td>SAE 负结果</td>
+<td>Smith et al. 2025, <em>Negative Results for SAEs On Downstream Tasks and Deprioritising SAE Research</em>（GDM Mech Interp Team Progress Update #2，LessWrong，2025-03-26）</td>
+</tr>
+<tr>
+<td>SAE 基准</td>
+<td>Wu et al. 2025, <em>AxBench: Steering LLMs? Even Simple Baselines Outperform Sparse Autoencoders</em>（arXiv 2501.17148，ICML 2025）；Karvonen et al. 2025, <em>SAEBench</em>（arXiv 2503.09532，ICML 2025）</td>
+</tr>
+<tr>
+<td>Tuned lens / logit lens</td>
+<td>Belrose et al. 2023, <em>Eliciting Latent Predictions from Transformers with the Tuned Lens</em>（arXiv 2303.08112）；nostalgebraist 2020, <em>interpreting GPT: the logit lens</em>（LessWrong）</td>
+</tr>
+<tr>
+<td>Jacobian lens / J-space</td>
+<td>Gurnee et al. 2026, <em>Verbalizable Representations Form a Global Workspace in Language Models</em>（Anthropic，arXiv 2607.15495；代码 github.com/anthropics/jacobian-lens）</td>
+</tr>
+<tr>
+<td>J-lens 的理论</td>
+<td>Ostrow, Qian, Liu &amp; Fiete 2026, <em>A Mathematical Theory of the Jacobian Lens</em>（arXiv 2610.31955）</td>
+</tr>
+<tr>
+<td>循环模型上的 J-lens</td>
+<td>Wang &amp; Reid 2026, <em>Looped Transformers under the Jacobian Lens: Does the Global Workspace Survive Recurrence?</em>（arXiv 2609.01924）</td>
+</tr>
+<tr>
+<td>从输出端读神经元</td>
+<td>Shone &amp; Dunlap 2026, <em>Returning to the Neuron Basis for Interpretability</em>, Part 1: <em>Answering Three Objections</em>；Part 2: <em>Using Neurons For Safety Applications</em>（alignment.anthropic.com，2026-11-23，博客）</td>
+</tr>
+<tr>
+<td>Persona vectors</td>
+<td>Chen et al. 2025, <em>Persona Vectors: Monitoring and Controlling Character Traits in Language Models</em>（Anthropic，arXiv 2507.21509）</td>
+</tr>
+<tr>
+<td>助手轴</td>
+<td>Lu et al. 2026, <em>The Assistant Axis: Situating and Stabilizing the Default Persona of Language Models</em>（arXiv 2601.10387）</td>
+</tr>
+<tr>
+<td>涌现不对齐的人格特征</td>
+<td>Wang et al. 2025, <em>Persona Features Control Emergent Misalignment</em>（OpenAI，arXiv 2506.19823）</td>
+</tr>
+<tr>
+<td>情绪概念</td>
+<td>Sofroniew et al. 2026, <em>Emotion Concepts and their Function in a Large Language Model</em>（Anthropic，arXiv 2604.07729）</td>
+</tr>
+<tr>
+<td>Activation Oracles</td>
+<td>Karvonen et al. 2025, <em>Activation Oracles: Training and Evaluating LLMs as General-Purpose Activation Explainers</em>（arXiv 2512.15674）；Bauer et al. 2026, <em>Building Better Activation Oracles</em>（arXiv 2606.02609）</td>
+</tr>
+<tr>
+<td>NLA</td>
+<td>Fraser-Taliente et al. 2026, <em>Natural Language Autoencoders Produce Unsupervised Explanations of LLM Activations</em>（Anthropic，Transformer Circuits，2026-05-07）；批评：Šekrst &amp; Geld 2026, <em>Natural Language Autoencoders Identify Without Explaining</em>（arXiv 2610.32691）</td>
+</tr>
+<tr>
+<td>权重稀疏 Transformer</td>
+<td>Gao et al. 2025, <em>Weight-sparse transformers have interpretable circuits</em>（OpenAI，arXiv 2511.13653）</td>
+</tr>
+<tr>
+<td>参数分解</td>
+<td>Braun et al. 2025, <em>Interpretability in Parameter Space: Minimizing Mechanistic Description Length with Attribution-based Parameter Decomposition</em>（arXiv 2501.14926）；Bushnaq, Braun &amp; Sharkey 2025, <em>Stochastic Parameter Decomposition</em>（arXiv 2506.20790）</td>
+</tr>
+<tr>
+<td>务实的可解释性</td>
+<td>Nanda et al. 2025, <em>A Pragmatic Vision for Interpretability</em>（LessWrong，2025-12-01）</td>
+</tr>
+<tr>
+<td>审计基准</td>
+<td>Sheshadri et al. 2026, <em>AuditBench: Evaluating Alignment Auditing Techniques on Models with Hidden Behaviors</em>（arXiv 2602.22755）</td>
+</tr>
+<tr>
+<td>思维链可监控性</td>
+<td>Korbak et al. 2025, <em>Chain of Thought Monitorability: A New and Fragile Opportunity for AI Safety</em>（arXiv 2507.11473）</td>
+</tr>
+<tr>
+<td>幻觉的统计成因</td>
+<td>Kalai, Nachum, Vempala &amp; Zhang 2025, <em>Why Language Models Hallucinate</em>（OpenAI，arXiv 2509.04664）</td>
+</tr>
+<tr>
+<td>校准模型必然幻觉</td>
+<td>Kalai &amp; Vempala 2024, <em>Calibrated Language Models Must Hallucinate</em>（STOC 2024，arXiv 2311.14648）</td>
+</tr>
+<tr>
+<td>模型知道自己知不知道</td>
+<td>Kadavath et al. 2022, <em>Language Models (Mostly) Know What They Know</em>（Anthropic，arXiv 2207.05221）</td>
+</tr>
+<tr>
+<td>后训练破坏校准</td>
+<td>OpenAI 2023, <em>GPT-4 Technical Report</em>（arXiv 2303.08774，§5 Figure 8）</td>
+</tr>
+<tr>
+<td>谄媚</td>
+<td>Sharma et al. 2023, <em>Towards Understanding Sycophancy in Language Models</em>（Anthropic，arXiv 2310.13548）</td>
+</tr>
+<tr>
+<td>采样与事实性</td>
+<td>Lee et al. 2022, <em>Factuality Enhanced Language Models for Open-Ended Text Generation</em>（NeurIPS 2022，arXiv 2206.04624）</td>
+</tr>
+<tr>
+<td>top-k 采样</td>
+<td>Fan, Lewis, Dauphin 2018, <em>Hierarchical Neural Story Generation</em>（ACL 2018，arXiv 1805.04833；生成时用 k = 10）</td>
+</tr>
+<tr>
+<td>top-p（nucleus）采样</td>
+<td>Holtzman et al. 2020, <em>The Curious Case of Neural Text Degeneration</em>（ICLR 2020，arXiv 1904.09751）</td>
+</tr>
+<tr>
+<td>min-p 采样</td>
+<td>Nguyen et al. 2025, <em>Turning Up the Heat: Min-p Sampling for Creative and Coherent LLM Outputs</em>（ICLR 2025 oral，arXiv 2407.01082；9.11 的数字见表 2）</td>
+</tr>
+<tr>
+<td>对 min-p 的再检验</td>
+<td>Schaeffer, Kazdan, Denisov-Blanch 2025, <em>Min-p, Max Exaggeration: A Critical Analysis of Min-p Sampling in Language Models</em>（arXiv 2506.13681；只核对了摘要）</td>
+</tr>
+<tr>
+<td>结构化输出</td>
+<td>Willard &amp; Louf 2023, <em>Efficient Guided Generation for Large Language Models</em>（arXiv 2307.09702；开源库 Outlines）</td>
+</tr>
+<tr>
+<td>幻觉滚雪球</td>
+<td>Zhang et al. 2023, <em>How Language Model Hallucinations Can Snowball</em>（arXiv 2305.13534）</td>
+</tr>
+<tr>
+<td>幻觉分类（事实性 / 忠实性）</td>
+<td>Huang L. et al. 2023, <em>A Survey on Hallucination in Large Language Models</em>（ACM TOIS，arXiv 2311.05232）</td>
+</tr>
+<tr>
+<td>推理模型的幻觉率</td>
+<td>OpenAI 2025, <em>OpenAI o3 and o4-mini System Card</em>（2025-04）；<em>GPT-5 System Card</em>（2025-08）；<em>GPT-5.2 System Card</em>（2025-12）</td>
+</tr>
+<tr>
+<td>SimpleQA</td>
+<td>Wei et al. 2024, <em>Measuring short-form factuality in large language models</em>（arXiv 2411.04368）</td>
+</tr>
+<tr>
+<td>自我纠错</td>
+<td>Huang et al. 2023, <em>Large Language Models Cannot Self-Correct Reasoning Yet</em>（arXiv 2310.01798，ICLR 2024）</td>
+</tr>
+<tr>
+<td>编造动作</td>
+<td>Transluce 2025, <em>Investigating truthfulness in a pre-release o3 model</em>（transluce.org，2025-04-16）</td>
+</tr>
+<tr>
+<td>CoVe</td>
+<td>Dhuliawala et al. 2023, <em>Chain-of-Verification Reduces Hallucination in Large Language Models</em>（Meta，arXiv 2309.11495）</td>
+</tr>
+<tr>
+<td>语义熵</td>
+<td>Farquhar, Kossen, Kuhn &amp; Gal 2024, <em>Detecting hallucinations in large language models using semantic entropy</em>（Nature 630）</td>
+</tr>
+<tr>
+<td>幻觉的内部表示</td>
+<td>Orgad et al. 2024, <em>LLMs Know More Than They Show: On the Intrinsic Representation of LLM Hallucinations</em>（arXiv 2410.02707，ICLR 2025）</td>
+</tr>
+<tr>
+<td>微调新知识与幻觉</td>
+<td>Gekhman et al. 2024, <em>Does Fine-Tuning LLMs on New Knowledge Encourage Hallucinations?</em>（arXiv 2405.05904，EMNLP 2024）</td>
+</tr>
+<tr>
+<td>事实性 DPO</td>
+<td>Tian et al. 2023, <em>Fine-tuning Language Models for Factuality</em>（arXiv 2311.08401）</td>
+</tr>
+<tr>
+<td>拒答训练</td>
+<td>Zhang et al. 2023, <em>R-Tuning: Instructing Large Language Models to Say 'I Don't Know'</em>（arXiv 2311.09677，NAACL 2024）；Wei et al. 2025, <em>TruthRL: Incentivizing Truthful LLMs via Reinforcement Learning</em>（arXiv 2509.25760）</td>
+</tr>
+<tr>
+<td>知识可靠性基准</td>
+<td>Jackson et al. 2025, <em>AA-Omniscience: Evaluating Cross-Domain Knowledge Reliability in Large Language Models</em>（Artificial Analysis，arXiv 2511.13029；综合分公式见 §2.4.1，Claude 4.1 Opus 的准确率 36% 见 §3.1）</td>
+</tr>
+<tr>
+<td>知道 / 不知道实体的方向</td>
+<td>Ferrando, Obeso, Rajamanoharan &amp; Nanda 2024, <em>Do I Know This Entity? Knowledge Awareness and Hallucinations in Language Models</em>（arXiv 2411.14257，ICLR 2025）</td>
+</tr>
+<tr>
+<td>检索增强的语言模型</td>
+<td>Khandelwal et al. 2020, <em>Generalization through Memorization: Nearest Neighbor Language Models</em>（arXiv 1911.00172，ICLR 2020）；Borgeaud et al. 2021, <em>Improving language models by retrieving from trillions of tokens</em>（RETRO，arXiv 2112.04426）</td>
+</tr>
+<tr>
+<td>记忆层</td>
+<td>Berges et al. 2024, <em>Memory Layers at Scale</em>（Meta，arXiv 2412.09764）；Cheng et al. 2026, <em>Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models</em>（DeepSeek Engram，arXiv 2601.07372）；Wei et al. 2025, <em>MLP Memory: A Retriever-Pretrained Memory for Large Language Models</em>（arXiv 2508.01832）</td>
+</tr>
+<tr>
+<td>认知不确定性</td>
+<td>Osband et al. 2021, <em>Epistemic Neural Networks</em>（arXiv 2107.08924，NeurIPS 2023）；Osband et al. 2022, <em>Fine-Tuning Language Models via Epistemic Neural Networks</em>（arXiv 2211.01568）</td>
+</tr>
+<tr>
+<td>知识容量</td>
+<td>Allen-Zhu &amp; Li 2024, <em>Physics of Language Models 3.3: Knowledge Capacity Scaling Laws</em></td>
+</tr>
+<tr>
+<td>人工常识库</td>
+<td>Cyc（1984 年起于 MCC，后由 Cycorp 开发；起始时间据 Wikipedia）；Sap et al. 2018, <em>ATOMIC: An Atlas of Machine Commonsense for If-Then Reasoning</em>（arXiv 1811.00146，AAAI 2019）</td>
+</tr>
+<tr>
+<td>物理常识与报道偏差</td>
+<td>Bisk et al. 2019, <em>PIQA: Reasoning about Physical Commonsense in Natural Language</em>（arXiv 1911.11641，AAAI 2020）</td>
+</tr>
+<tr>
+<td>知识图谱接入预训练模型</td>
+<td>Zhang et al. 2019, <em>ERNIE: Enhanced Language Representation with Informative Entities</em>（arXiv 1905.07129，ACL 2019）；Peters et al. 2019, <em>Knowledge Enhanced Contextual Word Representations</em>（KnowBERT，arXiv 1909.04164，EMNLP 2019）</td>
+</tr>
+<tr>
+<td>语言模型即知识库</td>
+<td>Petroni et al. 2019, <em>Language Models as Knowledge Bases?</em>（LAMA，arXiv 1909.01066，EMNLP 2019）</td>
+</tr>
+<tr>
+<td>生成式常识模型</td>
+<td>Bosselut et al. 2019, <em>COMET: Commonsense Transformers for Automatic Knowledge Graph Construction</em>（arXiv 1906.05317，ACL 2019）；Hwang et al. 2020, <em>COMET-ATOMIC 2020: On Symbolic and Neural Commonsense Knowledge Graphs</em>（arXiv 2010.05953）；West et al. 2021, <em>Symbolic Knowledge Distillation: from General Language Models to Commonsense Models</em>（arXiv 2110.07178）</td>
+</tr>
+<tr>
+<td>常识推理基准</td>
+<td>Zellers et al. 2019, <em>HellaSwag: Can a Machine Really Finish Your Sentence?</em>（arXiv 1905.07830，ACL 2019）；GPT-4 的分数见 <em>GPT-4 Technical Report</em> 表 2</td>
+</tr>
+<tr>
+<td>批量知识编辑</td>
+<td>Meng et al. 2022, <em>Mass-Editing Memory in a Transformer</em>（MEMIT，arXiv 2210.07229）</td>
+</tr>
+<tr>
+<td>微调 vs RAG 注入知识</td>
+<td>Ovadia et al. 2023, <em>Fine-Tuning or Retrieval? Comparing Knowledge Injection in LLMs</em>（arXiv 2312.05934）</td>
+</tr>
+<tr>
+<td>知识的存储与提取</td>
+<td>Allen-Zhu &amp; Li 2023, <em>Physics of Language Models: Part 3.1, Knowledge Storage and Extraction</em>（arXiv 2309.14316）</td>
+</tr>
+<tr>
+<td>合成数据继续预训练</td>
+<td>Yang et al. 2024, <em>Synthetic continued pretraining</em>（EntiGraph，arXiv 2409.07431）</td>
+</tr>
+<tr>
+<td>Pre-LN vs Post-LN</td>
+<td>Xiong et al. 2020, <em>On Layer Normalization in the Transformer Architecture</em></td>
+</tr>
+<tr>
+<td>LayerNorm</td>
+<td>Ba et al. 2016, <em>Layer Normalization</em></td>
+</tr>
+<tr>
+<td>RMSNorm</td>
+<td>Zhang &amp; Sennrich 2019, <em>Root Mean Square Layer Normalization</em></td>
+</tr>
+<tr>
+<td>BN 为何不适合 NLP</td>
+<td>Shen et al. 2020, <em>PowerNorm: Rethinking Batch Normalization in Transformers</em></td>
+</tr>
+<tr>
+<td>BN 有效的真正原因</td>
+<td>Santurkar et al. 2018, <em>How Does Batch Normalization Help Optimization?</em></td>
+</tr>
+<tr>
+<td>Cross-attention 起源</td>
+<td>Bahdanau et al. 2014, <em>Neural Machine Translation by Jointly Learning to Align and Translate</em></td>
+</tr>
+<tr>
+<td>Seq2seq</td>
+<td>Sutskever et al. 2014 / Cho et al. 2014</td>
+</tr>
+<tr>
+<td>MQA</td>
+<td>Shazeer 2019, <em>Fast Transformer Decoding: One Write-Head is All You Need</em></td>
+</tr>
+<tr>
+<td>GQA 与 uptraining</td>
+<td>Ainslie et al. 2023, <em>GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints</em></td>
+</tr>
+<tr>
+<td>注意力头冗余</td>
+<td>Michel et al. 2019, <em>Are Sixteen Heads Really Better than One?</em></td>
+</tr>
+<tr>
+<td>头的功能分化</td>
+<td>Voita et al. 2019, <em>Analyzing Multi-Head Self-Attention</em></td>
+</tr>
+<tr>
+<td>投机解码</td>
+<td>Leviathan et al. 2023 / Chen et al. 2023</td>
+</tr>
+<tr>
+<td>FlashAttention</td>
+<td>Dao et al. 2022, <em>FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</em></td>
+</tr>
+<tr>
+<td>FlashAttention-2</td>
+<td>Dao 2023, <em>FlashAttention-2: Faster Attention with Better Parallelism and Work Partitioning</em></td>
+</tr>
+<tr>
+<td>FlashAttention-3</td>
+<td>Shah et al. 2024, <em>FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision</em></td>
+</tr>
+<tr>
+<td>RoPE</td>
+<td>Su et al. 2021, <em>RoFormer: Enhanced Transformer with Rotary Position Embedding</em>（arXiv 2104.09864）</td>
+</tr>
+<tr>
+<td>Gemma 2</td>
+<td>Gemma Team 2024, <em>Gemma 2: Improving Open Language Models at a Practical Size</em>（arXiv 2408.00118）</td>
+</tr>
+<tr>
+<td>位置插值 PI</td>
+<td>Chen et al. 2023, <em>Extending Context Window of Large Language Models via Positional Interpolation</em>（arXiv 2306.15595）</td>
+</tr>
+<tr>
+<td>NTK-aware / Dynamic NTK</td>
+<td>bloc97、emozilla 2023，Reddit r/LocalLLaMA 帖子（社区来源，经 YaRN 论文引用）</td>
+</tr>
+<tr>
+<td>YaRN</td>
+<td>Peng et al. 2023, <em>YaRN: Efficient Context Window Extension of Large Language Models</em>（arXiv 2309.00071）</td>
+</tr>
+<tr>
+<td>大 base（Code Llama）</td>
+<td>Rozière et al. 2023, <em>Code Llama: Open Foundation Models for Code</em>（arXiv 2308.12950）</td>
+</tr>
+<tr>
+<td>RoPE ABF（Llama 2 Long）</td>
+<td>Xiong et al. 2023, <em>Effective Long-Context Scaling of Foundation Models</em>（arXiv 2309.16039）</td>
+</tr>
+<tr>
+<td>LongRoPE</td>
+<td>Ding et al. 2024, <em>LongRoPE: Extending LLM Context Window Beyond 2 Million Tokens</em>（arXiv 2402.13753）</td>
+</tr>
+<tr>
+<td>有效上下文评测</td>
+<td>Hsieh et al. 2024, <em>RULER: What's the Real Context Size of Your Long-Context Language Models?</em>（arXiv 2404.06654）</td>
+</tr>
+<tr>
+<td>ALiBi</td>
+<td>Press et al. 2021, <em>Train Short, Test Long: Attention with Linear Biases Enables Input Length Extrapolation</em>（arXiv 2108.12409，ICLR 2022）</td>
+</tr>
+<tr>
+<td>ALiBi ≈ 窗口注意力</td>
+<td>Chi et al. 2022, <em>Dissecting Transformer Length Extrapolation via the Lens of Receptive Field Analysis</em>（arXiv 2212.10356，ACL 2023）</td>
+</tr>
+<tr>
+<td>FIRE</td>
+<td>Li et al. 2023, <em>Functional Interpolation for Relative Positions Improves Long Context Transformers</em>（arXiv 2310.04418）</td>
+</tr>
+<tr>
+<td>T5 相对位置偏置</td>
+<td>Raffel et al. 2019, <em>Exploring the Limits of Transfer Learning with a Unified Text-to-Text Transformer</em>（arXiv 1910.10683）</td>
+</tr>
+<tr>
+<td>BLOOM</td>
+<td>BigScience Workshop 2022, <em>BLOOM: A 176B-Parameter Open-Access Multilingual Language Model</em>（arXiv 2211.05100）</td>
+</tr>
+<tr>
+<td>NoPE</td>
+<td>Kazemnejad et al. 2023, <em>The Impact of Positional Encoding on Length Generalization in Transformers</em>（arXiv 2305.19466，NeurIPS 2023）</td>
+</tr>
+<tr>
+<td>无位置编码仍学到位置</td>
+<td>Haviv et al. 2022, <em>Transformer Language Models without Positional Encodings Still Learn Positional Information</em>（arXiv 2203.16634）</td>
+</tr>
+<tr>
+<td>NoPE 的长度上限</td>
+<td>Wang et al. 2024, <em>Length Generalization of Causal Transformers without Position Encoding</em>（arXiv 2404.12224）</td>
+</tr>
+<tr>
+<td>RoPE/NoPE 混合</td>
+<td>Yang et al. 2025, <em>Rope to Nope and Back Again: A New Hybrid Attention Strategy</em>（arXiv 2501.18795）；Team Cohere 2025, <em>Command A</em>（arXiv 2504.00698）</td>
+</tr>
+<tr>
+<td>Llama 4 iRoPE</td>
+<td>Meta AI 博客 2025-04-05, <em>The Llama 4 herd</em>（ai.meta.com/blog/llama-4-multimodal-intelligence）</td>
+</tr>
+<tr>
+<td>MLA</td>
+<td>DeepSeek-AI 2024, <em>DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model</em>（arXiv 2405.04434）</td>
+</tr>
+<tr>
+<td>DeepSeek-V3（MLA + 无辅助损失均衡）</td>
+<td>DeepSeek-AI 2024, <em>DeepSeek-V3 Technical Report</em>（arXiv 2412.19437）</td>
+</tr>
+<tr>
+<td>MLA 推理是算力瓶颈</td>
+<td>DeepSeek, FlashMLA 技术博客 2025-04-22（github.com/deepseek-ai/FlashMLA，<code>docs/20250422-new-kernel-deep-dive.md</code>）</td>
+</tr>
+<tr>
+<td>GQA ⊂ MLA</td>
+<td>Meng et al. 2025, <em>TransMLA: Multi-Head Latent Attention Is All You Need</em>（arXiv 2502.07864）</td>
+</tr>
+<tr>
+<td>MHA → MLA 改造</td>
+<td>Ji et al. 2025, <em>Towards Economical Inference: Enabling DeepSeek's Multi-Head Latent Attention in Any Transformer-based LLMs</em>（MHA2MLA，arXiv 2502.14837）</td>
+</tr>
+<tr>
+<td>Kimi K2（MLA、64 头）</td>
+<td>Kimi Team 2025, <em>Kimi K2: Open Agentic Intelligence</em>（arXiv 2507.20534）</td>
+</tr>
+<tr>
+<td>稀疏门控 MoE</td>
+<td>Shazeer et al. 2017, <em>Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer</em>（arXiv 1701.06538）</td>
+</tr>
+<tr>
+<td>GShard</td>
+<td>Lepikhin et al. 2020, <em>GShard: Scaling Giant Models with Conditional Computation and Automatic Sharding</em>（arXiv 2006.16668）</td>
+</tr>
+<tr>
+<td>Switch Transformer</td>
+<td>Fedus et al. 2021, <em>Switch Transformers: Scaling to Trillion Parameter Models with Simple and Efficient Sparsity</em>（arXiv 2101.03961）</td>
+</tr>
+<tr>
+<td>Router z-loss</td>
+<td>Zoph et al. 2022, <em>ST-MoE: Designing Stable and Transferable Sparse Expert Models</em>（arXiv 2202.08906）</td>
+</tr>
+<tr>
+<td>Expert Choice</td>
+<td>Zhou et al. 2022, <em>Mixture-of-Experts with Expert Choice Routing</em>（arXiv 2202.09368，NeurIPS 2022）</td>
+</tr>
+<tr>
+<td>Mixtral</td>
+<td>Jiang et al. 2024, <em>Mixtral of Experts</em>（arXiv 2401.04088）</td>
+</tr>
+<tr>
+<td>Mixtral 46.7B / 12.9B</td>
+<td>Mistral AI 2023-12-11 博客 <em>Mixtral of experts</em>（mistral.ai/news/mixtral-of-experts）</td>
+</tr>
+<tr>
+<td>MoEfication</td>
+<td>Zhang et al. 2022, <em>MoEfication: Transformer Feed-forward Layers are Mixtures of Experts</em>（Findings of ACL 2022，arXiv 2110.01786）</td>
+</tr>
+<tr>
+<td>Sparse upcycling</td>
+<td>Komatsuzaki et al. 2023, <em>Sparse Upcycling: Training Mixture-of-Experts from Dense Checkpoints</em>（arXiv 2212.05055，ICLR 2023）</td>
+</tr>
+<tr>
+<td>Qwen1.5-MoE（由 Qwen-1.8B 改造）</td>
+<td>Qwen Team 2024, <em>Qwen1.5-MoE: Matching 7B Model Performance with 1/3 Activated Parameters</em>（qwenlm.github.io/blog/qwen-moe）</td>
+</tr>
+<tr>
+<td>Qwen2-57B-A14B 的专家初始化</td>
+<td>Yang et al. 2024, <em>Qwen2 Technical Report</em>（arXiv 2407.10671，2.2.2 节）</td>
+</tr>
+<tr>
+<td>细粒度 + 共享专家</td>
+<td>Dai et al. 2024, <em>DeepSeekMoE: Towards Ultimate Expert Specialization in Mixture-of-Experts Language Models</em>（arXiv 2401.06066）</td>
+</tr>
+<tr>
+<td>无辅助损失均衡</td>
+<td>Wang et al. 2024, <em>Auxiliary-Loss-Free Load Balancing Strategy for Mixture-of-Experts</em>（arXiv 2408.15664）</td>
+</tr>
+<tr>
+<td>Qwen3 MoE</td>
+<td>Yang et al. 2025, <em>Qwen3 Technical Report</em>（arXiv 2505.09388）</td>
+</tr>
+<tr>
+<td>Qwen3 各模型参数量</td>
+<td>Hugging Face 官方模型卡 Qwen/Qwen3-14B（14.8B）、Qwen/Qwen3-30B-A3B（30.5B / 激活 3.3B）、Qwen/Qwen3-32B（32.8B），2026-11-29 查询</td>
+</tr>
+<tr>
+<td>llama.cpp 的 MoE 专家放 CPU 选项</td>
+<td>ggml-org/llama.cpp <code>common/arg.cpp</code> 中的 <code>--cpu-moe</code>、<code>--n-cpu-moe</code>，2026-11-29 查询</td>
+</tr>
+<tr>
+<td>MoE 记忆强于推理（总参数对齐）</td>
+<td>Jelassi et al. 2025, <em>Mixture of Parrots: Experts improve memorization more than reasoning</em>（arXiv 2410.19034，ICLR 2025）</td>
+</tr>
+<tr>
+<td>等总参数、等算力的 MoE vs 稠密</td>
+<td>Li et al. 2025, <em>Can Mixture-of-Experts Surpass Dense LLMs Under Strictly Equal Resources?</em>（arXiv 2506.12119）</td>
+</tr>
+<tr>
+<td>Universal Transformer（深度方向循环 + 动态停止）</td>
+<td>Dehghani et al. 2018, <em>Universal Transformers</em>（ICLR 2019，arXiv 1807.03819）</td>
+</tr>
+<tr>
+<td>循环模型学迭代算法</td>
+<td>Yang et al. 2023, <em>Looped Transformers are Better at Learning Learning Algorithms</em>（ICLR 2024，arXiv 2311.12424）</td>
+</tr>
+<tr>
+<td>循环模型的长度泛化</td>
+<td>Fan et al. 2024, <em>Looped Transformers for Length Generalization</em>（ICLR 2025，arXiv 2409.15647）</td>
+</tr>
+<tr>
+<td>推理要深度不要参数（$k \otimes L$ 实验）</td>
+<td>Saunshi et al. 2025, <em>Reasoning with Latent Thoughts: On the Power of Looped Transformers</em>（ICLR 2025，arXiv 2502.17416）</td>
+</tr>
+<tr>
+<td>前段-循环块-后段、测试时多转</td>
+<td>Geiping et al. 2025, <em>Scaling up Test-Time Compute with Latent Reasoning: A Recurrent Depth Approach</em>（arXiv 2502.05171）</td>
+</tr>
+<tr>
+<td>Ouro 循环语言模型</td>
+<td>Zhu et al. 2025, <em>Scaling Latent Reasoning via Looped Language Models</em>（arXiv 2510.25741）</td>
+</tr>
+<tr>
+<td>现成模型改造成循环模型</td>
+<td>Bae et al. 2024, <em>Relaxed Recursive Transformers: Effective Parameter Sharing with Layer-wise LoRA</em>（ICLR 2025，arXiv 2410.20672）</td>
+</tr>
+<tr>
+<td>每个 token 不同的循环次数</td>
+<td>Bae et al. 2025, <em>Mixture-of-Recursions: Learning Dynamic Recursive Depths for Adaptive Token-Level Computation</em>（arXiv 2507.10524）</td>
+</tr>
+<tr>
+<td>训练时循环遍数的抽法</td>
+<td>Kolokolov 2026, <em>Loop-Count Schedules in Looped Transformers: An Empirical Study</em>（arXiv 2611.29704，只核对了摘要）</td>
+</tr>
+<tr>
+<td>预训练模型改造成循环的新方法</td>
+<td>Zhao et al. 2026, <em>Unlocking the Power of Loops in Pretrained LLMs with Loop Residuals</em>（arXiv 2611.31094，只核对了摘要）</td>
+</tr>
+<tr>
+<td>循环 + MoE（等参数、等算力）</td>
+<td>Bai et al. 2026（美团）, <em>Scaling Looped MoE Language Models under Matched Budgets: Information Flow and Parameter Allocation</em>（arXiv 2611.34276，2026-11-25）</td>
+</tr>
+<tr>
+<td>750B 旗舰循环 Transformer</td>
+<td>Z.ai（智谱）2026-11-23, <em>GLM-5.4</em>（z.ai/blog/glm-5.4）</td>
+</tr>
+<tr>
+<td>26.4B 开源 Looped MoE</td>
+<td>Thinking Machines Lab 2026-11, <em>Inkling 2 Mini</em>（thinkingmachines.ai/news/inkling-2-mini/）</td>
+</tr>
+<tr>
+<td>困惑度作为行业共用标尺、OpenAI 历代 base 模型 log-perplexity</td>
+<td>Pachocki 2026, <em>Perplexity and Intelligence</em>（OpenAI，2026-11-22，openai.com/index/perplexity-and-intelligence；图表数值读自页面，2026-11-29 读取）</td>
+</tr>
+<tr>
+<td>预训练 loss 与能力分（AECI）的对照</td>
+<td>Kaplan 2026, <em>Measuring model capabilities for pacing the frontier</em>（Anthropic，2026-12-04，anthropic.com/research/measuring-capabilities-pacing-frontier）</td>
+</tr>
+<tr>
+<td>压缩能力与 benchmark 线性相关</td>
+<td>Huang et al. 2024, <em>Compression Represents Intelligence Linearly</em>（COLM 2024，arXiv 2404.09937）</td>
+</tr>
+<tr>
+<td>同 loss 同能力、loss 阈值与涌现</td>
+<td>Du et al. 2024, <em>Understanding Emergent Abilities of Language Models from the Loss Perspective</em>（NeurIPS 2024，arXiv 2403.15796）</td>
+</tr>
+<tr>
+<td>"涌现"与评测指标</td>
+<td>Schaeffer et al. 2023, <em>Are Emergent Abilities of Large Language Models a Mirage?</em>（NeurIPS 2023，arXiv 2304.15004）</td>
+</tr>
+<tr>
+<td>Chinchilla scaling law 与不可约项 $E$</td>
+<td>Hoffmann et al. 2022, <em>Training Compute-Optimal Large Language Models</em>（arXiv 2203.15556）</td>
+</tr>
+<tr>
+<td>BBOC 七个旋钮</td>
+<td>Amodei 约 2017, <em>The Big Blob of Compute Hypothesis</em>（OpenAI 内部备忘录；2026-10-06 由 Kevin Roose 在 Substack 公开前 10 页）</td>
+</tr>
+<tr>
+<td>算法进步与 Transformer 的贡献</td>
+<td>Ho et al. 2024, <em>Algorithmic progress in language models</em>（arXiv 2403.05812，§3.3）</td>
+</tr>
+<tr>
+<td>LSTM 与 Transformer 的上下文利用</td>
+<td>Kaplan et al. 2020, <em>Scaling Laws for Neural Language Models</em>（arXiv 2001.08361，§3.2.1 图 7）</td>
+</tr>
+<tr>
+<td>卷积网络在规模上追平 ViT</td>
+<td>Smith, Brock, Berrada, De 2023, <em>ConvNets Match Vision Transformers at Scale</em>（arXiv 2310.16764）</td>
+</tr>
+<tr>
+<td>GLU 激活变体</td>
+<td>Shazeer 2020, <em>GLU Variants Improve Transformer</em>（arXiv 2002.05202，表 1）</td>
+</tr>
+<tr>
+<td>Transformer 改动能否迁移</td>
+<td>Narang et al. 2021, <em>Do Transformer Modifications Transfer Across Implementations and Applications?</em>（EMNLP 2021，arXiv 2102.11972，表 1）</td>
+</tr>
+<tr>
+<td>ReLU 与 tanh 的训练速度</td>
+<td>Krizhevsky, Sutskever, Hinton 2012, <em>ImageNet Classification with Deep Convolutional Neural Networks</em>（NeurIPS 2012，图 1）</td>
+</tr>
+<tr>
+<td>语言模型做压缩（enwik9 原始与计入参数的压缩率）</td>
+<td>Delétang et al. 2023, <em>Language Modeling Is Compression</em>（arXiv 2309.10668），表 1；算术编码示意见 Figure 1</td>
+</tr>
+<tr>
+<td>算术编码的提出</td>
+<td>Rissanen 1976, <em>Generalized Kraft Inequality and Arithmetic Coding</em>（IBM Journal of Research and Development 20(3)）；Pasco 1976，斯坦福博士论文 <em>Source Coding Algorithms for Fast Data Compression</em>（卷期据 Wikipedia，未核对原刊）</td>
+</tr>
+<tr>
+<td>算术编码的实用算法</td>
+<td>Witten, Neal &amp; Cleary 1987, <em>Arithmetic Coding for Data Compression</em>（Communications of the ACM 30(6)，卷期未核对原刊）</td>
+</tr>
+<tr>
+<td>在线（prequential）编码</td>
+<td>Blier &amp; Ollivier 2018, <em>The Description Length of Deep Learning Models</em>（NeurIPS 2018，arXiv 1802.07044），第 3.4 节</td>
+</tr>
+<tr>
+<td>近似 MDL 与预测</td>
+<td>Li, Mao, Teng &amp; Yang 2026, <em>Prediction Under Imperfect Compression: A Theory of Approximate MDL</em>（arXiv 2606.04834），定理 1.1–1.3</td>
+</tr>
+<tr>
+<td>每字节位数（BPB）</td>
+<td>Gao et al. 2020, <em>The Pile: An 800GB Dataset of Diverse Text for Language Modeling</em>（arXiv 2101.00027）</td>
+</tr>
+<tr>
+<td>离群特征 / LLM.int8()</td>
+<td>Dettmers et al. 2022, <em>LLM.int8(): 8-bit Matrix Multiplication for Transformers at Scale</em>（arXiv 2208.07339，NeurIPS 2022）</td>
+</tr>
+<tr>
+<td>GPTQ</td>
+<td>Frantar et al. 2022, <em>GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers</em>（arXiv 2210.17323，ICLR 2023）</td>
+</tr>
+<tr>
+<td>AWQ</td>
+<td>Lin et al. 2023, <em>AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration</em>（arXiv 2306.00978，MLSys 2024）</td>
+</tr>
+<tr>
+<td>SmoothQuant</td>
+<td>Xiao et al. 2022, <em>SmoothQuant: Accurate and Efficient Post-Training Quantization for Large Language Models</em>（arXiv 2211.10438，ICML 2023）</td>
+</tr>
+<tr>
+<td>4 位最优</td>
+<td>Dettmers &amp; Zettlemoyer 2022, <em>The case for 4-bit precision: k-bit Inference Scaling Laws</em>（arXiv 2212.09720）</td>
+</tr>
+<tr>
+<td>QuIP#</td>
+<td>Tseng et al. 2024, <em>QuIP#: Even Better LLM Quantization with Hadamard Incoherence and Lattice Codebooks</em>（arXiv 2402.04396，ICML 2024）</td>
+</tr>
+<tr>
+<td>AQLM</td>
+<td>Egiazarian et al. 2024, <em>Extreme Compression of Large Language Models via Additive Quantization</em>（arXiv 2401.06118，ICML 2024）</td>
+</tr>
+<tr>
+<td>BitNet b1.58</td>
+<td>Ma et al. 2024, <em>The Era of 1-bit LLMs: All Large Language Models are in 1.58 Bits</em>（arXiv 2402.17764）</td>
+</tr>
+<tr>
+<td>量化与训练数据量</td>
+<td>Kumar et al. 2024, <em>Scaling Laws for Precision</em>（arXiv 2411.04330）</td>
+</tr>
+<tr>
+<td>记忆容量 3.6 bit/参数</td>
+<td>Morris et al. 2025, <em>How much do language models memorize?</em>（arXiv 2505.24832）</td>
+</tr>
+<tr>
+<td>Gemma 对话模板</td>
+<td>Google AI for Developers, <em>Gemma formatting and system instructions</em>（ai.google.dev/gemma/docs/core/prompt-structure）</td>
+</tr>
+<tr>
+<td>InstructGPT 流水线细节</td>
+<td>Ouyang et al. 2022（arXiv 2203.02155），附录 C、E（β = 0.02、γ = 27.8）</td>
+</tr>
+<tr>
+<td>Llama 2 SFT / RLHF</td>
+<td>Touvron et al. 2023, <em>Llama 2: Open Foundation and Fine-Tuned Chat Models</em>（arXiv 2307.09288）</td>
+</tr>
+<tr>
+<td>LIMA</td>
+<td>Zhou et al. 2023, <em>LIMA: Less Is More for Alignment</em>（arXiv 2305.11206）</td>
+</tr>
+<tr>
+<td>Packing 不串样本</td>
+<td>Krell et al. 2021, <em>Efficient Sequence Packing without Cross-contamination</em>（arXiv 2107.02027）</td>
+</tr>
+<tr>
+<td>TRL SFTTrainer</td>
+<td>HuggingFace TRL 文档（huggingface.co/docs/trl/sft_trainer，<code>assistant_only_loss</code> / <code>completion_only_loss</code>）</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>Schulman et al. 2017, <em>Proximal Policy Optimization Algorithms</em>（arXiv 1707.06347）</td>
+</tr>
+<tr>
+<td>GAE</td>
+<td>Schulman et al. 2015, <em>High-Dimensional Continuous Control Using Generalized Advantage Estimation</em>（arXiv 1506.02438）</td>
+</tr>
+<tr>
+<td>Dr. GRPO</td>
+<td>Liu et al. 2025, <em>Understanding R1-Zero-Like Training: A Critical Perspective</em>（arXiv 2503.20783）</td>
+</tr>
+<tr>
+<td>DAPO</td>
+<td>Yu et al. 2025, <em>DAPO: An Open-Source LLM Reinforcement Learning System at Scale</em>（arXiv 2503.14476）</td>
+</tr>
+<tr>
+<td>RLOO / REINFORCE</td>
+<td>Ahmadian et al. 2024, <em>Back to Basics: Revisiting REINFORCE Style Optimization for Learning from Human Feedback in LLMs</em>（arXiv 2402.14740）</td>
+</tr>
+<tr>
+<td>LoRA</td>
+<td>Hu et al. 2021, <em>LoRA: Low-Rank Adaptation of Large Language Models</em>（arXiv 2106.09685）</td>
+</tr>
+<tr>
+<td>微调的内在维度</td>
+<td>Aghajanyan et al. 2020, <em>Intrinsic Dimensionality Explains the Effectiveness of Language Model Fine-Tuning</em>（arXiv 2012.13255）</td>
+</tr>
+<tr>
+<td>QLoRA</td>
+<td>Dettmers et al. 2023, <em>QLoRA: Efficient Finetuning of Quantized LLMs</em>（arXiv 2305.14314）</td>
+</tr>
+<tr>
+<td>LoRA vs 全量微调</td>
+<td>Biderman et al. 2024, <em>LoRA Learns Less and Forgets Less</em>（arXiv 2405.09673，TMLR）</td>
+</tr>
+<tr>
+<td>LoRA 实践结论</td>
+<td>Schulman &amp; Thinking Machines Lab 2025-09-29, <em>LoRA Without Regret</em>（thinkingmachines.ai/blog/lora）</td>
+</tr>
+<tr>
+<td>rsLoRA</td>
+<td>Kalajdzievski 2023, <em>A Rank Stabilization Scaling Factor for Fine-Tuning with LoRA</em>（arXiv 2312.03732）</td>
+</tr>
+<tr>
+<td>DoRA</td>
+<td>Liu et al. 2024, <em>DoRA: Weight-Decomposed Low-Rank Adaptation</em>（arXiv 2402.09353，ICML 2024）</td>
+</tr>
+<tr>
+<td>评测误差棒</td>
+<td>Miller 2024, <em>Adding Error Bars to Evals: A Statistical Approach to Language Model Evaluations</em>（arXiv 2411.00640，Anthropic）；博客 <em>A statistical approach to model evaluations</em>（2024-11-19）</td>
+</tr>
+<tr>
+<td>小样本别用 CLT</td>
+<td>Bowyer et al. 2025, <em>Position: Don't Use the CLT in LLM Evals With Fewer Than a Few Hundred Datapoints</em>（arXiv 2503.01747，ICML 2025）</td>
+</tr>
+<tr>
+<td>二项比例的区间估计</td>
+<td>Brown, Cai &amp; DasGupta 2001, <em>Interval Estimation for a Binomial Proportion</em>, Statistical Science 16(2)</td>
+</tr>
+<tr>
+<td>pass@k 无偏估计</td>
+<td>Chen et al. 2021, <em>Evaluating Large Language Models Trained on Code</em>（arXiv 2107.03374）</td>
+</tr>
+<tr>
+<td>训练种子方差</td>
+<td>Madaan et al. 2024, <em>Quantifying Variance in Evaluation Benchmarks</em>（arXiv 2406.10229）</td>
+</tr>
+<tr>
+<td>prompt 格式敏感性</td>
+<td>Sclar et al. 2023, <em>Quantifying Language Models' Sensitivity to Spurious Features in Prompt Design</em>（arXiv 2310.11324，ICLR 2024）</td>
+</tr>
+<tr>
+<td>评测设计选择会改结论</td>
+<td>Meister et al. 2026, <em>Are Evaluation Outcomes Artifacts of Design Choices? Evidence from 1,134 Counterfactual Resume Screening Studies</em>（NeurIPS 2026 Evaluations &amp; Datasets Track；读了 OpenReview 正式版全文，代码 microsoft/eval-design-space）</td>
+</tr>
+<tr>
+<td>论文代码审计</td>
+<td>Iversen, Nasri, Renard &amp; Baum 2026, <em>Evaluating the Evidence Trace of NeurIPS 2025 Contributions with Agentic Code Auditing</em>（TMLR；代码与数据：GitHub PascalIversen/auditowl-neurips2025）</td>
+</tr>
+<tr>
+<td>推理基准的可复现性</td>
+<td>Hochlehnert et al. 2025, <em>A Sober Look at Progress in Language Model Reasoning: Pitfalls and Paths to Reproducibility</em>（arXiv 2504.07086，COLM 2025）</td>
+</tr>
+<tr>
+<td>推理不确定性</td>
+<td>Horace He &amp; Thinking Machines Lab 2025-09-10, <em>Defeating Nondeterminism in LLM Inference</em>（thinkingmachines.ai/blog）</td>
+</tr>
+<tr>
+<td>Chatbot Arena</td>
+<td>Chiang et al. 2024, <em>Chatbot Arena: An Open Platform for Evaluating LLMs by Human Preference</em>（arXiv 2403.04132）</td>
+</tr>
+<tr>
+<td>信息论</td>
+<td>Shannon 1948, <em>A Mathematical Theory of Communication</em></td>
+</tr>
+<tr>
+<td>数据处理不等式</td>
+<td>Cover &amp; Thomas, <em>Elements of Information Theory</em>, ch. 2</td>
+</tr>
+<tr>
+<td>英语的熵</td>
+<td>Shannon 1951, <em>Prediction and Entropy of Printed English</em></td>
+</tr>
+<tr>
+<td>RLHF 起源</td>
+<td>Christiano et al. 2017, <em>Deep RL from Human Preferences</em></td>
+</tr>
+<tr>
+<td>InstructGPT / RLHF 流程</td>
+<td>Ouyang et al. 2022, <em>Training language models to follow instructions</em></td>
+</tr>
+<tr>
+<td>DPO</td>
+<td>Rafailov et al. 2023, <em>Direct Preference Optimization: Your Language Model is Secretly a Reward Model</em></td>
+</tr>
+<tr>
+<td>DPO vs PPO 实测</td>
+<td>Xu et al. 2024 (ICML), <em>Is DPO Superior to PPO for LLM Alignment?</em></td>
+</tr>
+<tr>
+<td>Likelihood displacement</td>
+<td>Razin et al. 2024, <em>Unintentional Unalignment</em> / Ren &amp; Sutherland 2024</td>
+</tr>
+<tr>
+<td>GRPO</td>
+<td>Shao et al. 2024, <em>DeepSeekMath</em></td>
+</tr>
+<tr>
+<td>RLVR 与推理</td>
+<td>DeepSeek-AI 2025, <em>DeepSeek-R1</em></td>
+</tr>
+<tr>
+<td>级联 RL</td>
+<td>Wang et al. 2025, <em>Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models</em>（NVIDIA，arXiv 2512.13607），§4.1、表 1、表 4</td>
+</tr>
+<tr>
+<td>Constitutional AI</td>
+<td>Bai et al. 2022 (Anthropic)</td>
+</tr>
+<tr>
+<td>RLHF 教科书</td>
+<td>Lambert, <em>Reinforcement Learning from Human Feedback</em> (arXiv 2504.12501)</td>
+</tr>
+<tr>
+<td>因果阶梯</td>
+<td>Pearl, <em>The Book of Why</em></td>
+</tr>
+<tr>
+<td>隐性知识</td>
+<td>Polanyi 1966, <em>The Tacit Dimension</em></td>
+</tr>
+</tbody>
+</table>
+<nav class="pager" aria-label="翻页"><a class="prev" href="C-notation.html"><span class="dir">← 上一章</span> 附录 C：符号速查</a><a class="next" href="E-future-directions.html"><span class="dir">下一章 →</span> 附录 E：还没聊到、值得继续的方向</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

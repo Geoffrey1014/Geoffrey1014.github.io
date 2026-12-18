@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title> 附录 E：还没聊到、值得继续的方向 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch cur" href="#附录-e还没聊到值得继续的方向"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="附录-e还没聊到值得继续的方向" class="anchored"><span class="htext">附录 E：还没聊到、值得继续的方向</span><button class="cite" type="button" data-ref="附录 E：还没聊到、值得继续的方向" aria-label="复制章节引用">§</button></h2>
+<p>（数学基础已收入第 <a href="11-math.html">11</a> 章。）</p>
+<p><strong>已完成</strong>（2026-10-18 补入）：</p>
+<ul>
+<li>✅ <strong>RoPE 位置编码</strong>的具体机制和外推问题 → <a href="02-attention.html#28-rope把位置写成旋转角">2.8</a>、<a href="02-attention.html#29-rope-的长度外推为什么超出训练长度就失效">2.9</a></li>
+<li>✅ <strong>RoPE 之外的位置编码</strong>：ALiBi、NoPE，以及长度外推 → <a href="02-attention.html#210-rope-之外alibi-与-nope">2.10</a></li>
+<li>✅ <strong>MLA</strong>（DeepSeek）如何把 KV cache 再压一个数量级 → <a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a></li>
+<li>✅ <strong>MoE</strong> 的路由机制和负载均衡 → <a href="03-ffn.html#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>、<a href="03-ffn.html#37-负载均衡为什么路由会塌以及怎么防">3.7</a></li>
+<li>✅ <strong>量化</strong>的具体方法（GPTQ / AWQ / SmoothQuant）与 2 bit/参数 那个上限的关系 → <a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a>、<a href="09-memory-compute.html#910-量化与2-bit--参数那个上限">9.10</a></li>
+<li>✅ <strong>SFT / RLHF / DPO / GRPO 的训练流水线</strong>（2026-10-20 补入）→ <a href="10-post-training.html#108-训练流水线每一步吃什么产出什么">10.8</a></li>
+<li>✅ <strong>LoRA / QLoRA 微调</strong> → <a href="10-post-training.html#109-lora只训练一个低秩的增量">10.9</a></li>
+<li>✅ <strong>评测统计</strong>：置信区间、多次采样方差、配对比较 → 第 <a href="12-eval-statistics.html">12</a> 章；所需的方差与中心极限定理补在 <a href="11-math.html#113-概率论">11.3</a></li>
+<li>
+<p>✅ <strong>SAE / 可解释性</strong>（2026-11-27 补入）：神经元 vs SAE / transcoder，以及 2025–2026 年"神经元本身就够好读"的证据 → 第 <a href="13-interpretability.html">13</a> 章；2026-12-01 又补入 SAE 变体与特征吸收、Jacobian lens（13.4）、从输出端读神经元（13.5）、SAE 之外的路线与审计（13.6）</p>
+</li>
+<li>
+<p>✅ <strong>采样与解码</strong>（2026-12 补入）：temperature、top-k、top-p、min-p 怎么改分布的尾巴，factual-nucleus 采样，结构化输出（Outlines 的 FSM 索引）→ <a href="09-memory-compute.html#911-采样截掉分布的尾巴保证输出的格式">9.11</a>；第 1 章的概述 → <a href="01-basics.html#16-从-logits-到-token采样">1.6</a></p>
+</li>
+<li>✅ <strong>知识定位与编辑、幻觉的成因与治理</strong>（2026-12 补入）：ROME 的因果追踪与秩 1 改写 → <a href="08-knowledge-storage.html#81-为什么是-ffn">8.1</a>；幻觉的其他视角 → <a href="08-knowledge-storage.html#84-幻觉是解压伪影">8.4</a>；推理时计算、弃权、往模型里加知识 → <a href="08-knowledge-storage.html#86-幻觉怎么治推理时计算能做到哪一步">8.6</a></li>
+</ul>
+<p><strong>还没聊到</strong>（2026-12-05 重排。每条先写笔记里已经有什么，再写缺什么；列出的论文只核对过 arXiv 摘要或文中引到的那一处，正式写进正文前要读原文）：</p>
+<p><em>一、紧扣现有主线</em></p>
+<ul>
+<li><strong>Scaling law 的算力分配与"过训练"</strong>：<a href="07-information-theory.html#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 只用了 Chinchilla 的 $L(N, D)$ 公式讲下限，没讲给定算力怎么分给参数和数据，也没讲现在为什么普遍不按"算力最优"训练。<ul>
+<li>Llama 3 报告：405B 旗舰约是算力最优的大小，小模型则"训练得远比算力最优久"，同样推理开销下效果更好。</li>
+<li>Gemma 2 报告：2B 和 9B 用蒸馏训练，token 数是 Chinchilla 预测的算力最优量的 50 倍以上。</li>
+<li>Sardana et al.（ICML 2024，<em>Beyond Chinchilla-Optimal</em>）把推理开销算进去：预期推理量大（约 10 亿次请求）就该训更小、更久的模型；token/参数比推到 10000，质量仍在提升。</li>
+</ul>
+</li>
+<li><strong>知识蒸馏</strong>：<a href="06-cross-entropy.html#62-y-是什么">6.2</a> 和 <a href="07-information-theory.html#72-交叉熵用错概率去编码">7.2</a> 已经算过蒸馏时 CE 和 KL 的关系。缺的是：Gemma 2 的 2B / 9B 用蒸馏<strong>代替</strong> next-token 预测（报告原话），以及为什么软分布能"模拟超出现有数据量的训练"；on-policy 蒸馏；R1 式用老师生成的推理链做 SFT（<a href="10-post-training.html#108-训练流水线每一步吃什么产出什么">10.8</a> 只提了一句）。</li>
+</ul>
+<p><em>二、架构变体</em></p>
+<ul>
+<li><strong>线性注意力、SSM 与稀疏注意力</strong>：<a href="02-attention.html#25-gqa为什么-kv-比-q-窄一半">2.5</a>、<a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a> 走的是"压 KV"这条路，另一条路是改掉 $O(t^2)$ 本身。代表工作：Mamba（Gu &amp; Dao 2023）、Gated DeltaNet（Yang et al.，ICLR 2025）、Kimi Linear 的 KDA（<a href="03-ffn.html#39-循环-transformer反过来少参数多计算">3.9</a> 提到过）与全注意力的混合，以及 DeepSeek 的原生稀疏注意力 NSA（Yuan et al. 2025）。</li>
+<li><strong>多 token 预测（MTP）</strong>：接 <a href="06-cross-entropy.html#61-公式与直觉">6.1</a> 和 <a href="09-memory-compute.html#95-投机解码">9.5</a>。Gloeckle et al. 2024（Meta）在共享主干上加 n 个独立输出头：13B 模型在 HumanEval 上多解 12% 的题，MBPP 多 17%；4-token 预测的模型推理最多快 3 倍。DeepSeek-V3 把 MTP 模块拿来做投机解码，第二个 token 的接受率在 85%–90%。</li>
+<li><strong>训练稳定性与超参迁移</strong>：<ul>
+<li>Gemma 2 的 <strong>logit soft-capping</strong>，attention 和最终 logits 各有一个（原有条目）。</li>
+<li>QK-Norm（ViT-22B，Dehghani et al. 2023 用过）和 QK-Clip（<a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到一句）。</li>
+<li>μP（Yang et al.，<em>Tensor Programs V</em>，NeurIPS 2021）：在小模型上调好的超参能直接搬到大模型，例如从 40M 参数的模型迁移，超过了 6.7B GPT-3 的公开结果，调参成本只占预训练的 7%。<ul>
+<li><strong>μP 背后的平均场极限</strong>：对单隐层网络，μP 就等价于平均场参数化（Tensor Programs IV，Yang &amp; Hu 2021，arXiv 2011.14522，2026-12-08 核对原文）。平均场的写法是 $f(x) = \frac{1}{m}\sum_{i=1}^{m}\sigma(w_i^\top x)$：输出除以宽度 $m$，而不是除以 $\sqrt m$（NTK 写法）。所以宽度趋于无穷时，神经元的分布仍会移动，网络仍在学特征。</li>
+<li><strong>有限宽度离这个极限多远</strong>：Glasgow &amp; Bruna 2026（<em>Uniform-in-Time Weak Propagation-of-Chaos in Shallow Neural Networks</em>，arXiv 2605.22010，2026-12-08 核对原文）。<ul>
+<li><strong>设定</strong>：单隐层网络，用 n 个样本做全批量梯度下降，不加噪声。</li>
+<li><strong>结论</strong>：只要无穷宽极限下的训练损失降得够快（$\int_0^\infty \sqrt{\mathcal{L}_t}\,dt$ 有限），有限宽网络和平均场网络之间的函数误差 $\|f_{\hat\rho^m_t} - f_{\rho^{MF}_t}\|^2$ 在<strong>整个训练过程</strong>里都有上界。一般情况下按 $m^{-1/3}$ 缩小；损失降得够快时，按 $1/m$ 缩小。</li>
+<li><strong>为什么"整个训练过程"是难点</strong>：以往的界会随训练时间指数变大，只在短时间内有用。</li>
+<li><strong>推论</strong>：无穷宽极限下的损失如果比 $t^{-2}$ 降得快，要把损失降到 $\epsilon$，神经元数、样本数和梯度下降步数都只需要 $\text{poly}(d/\epsilon)$。</li>
+<li><strong>名字的含义</strong>："混沌传播"问的是，初始化时各神经元相互独立这一性质，在训练中能保持多久；"弱"指只看网络输出这类整体量，不要求每个神经元的分布都对得上。</li>
+<li><strong>局限</strong>：原文承认，很多任务的损失降不了这么快；实验里用的 ReLU 也不满足它的正则性假设。</li>
+<li><strong>和本书的关系</strong>：这是纯理论，离 Transformer 还很远。它给 μP 的出发点（"宽度够大时，网络行为接近一个确定的极限"）补上了一个"训练多久都成立"的定量版本，但只针对单隐层网络。</li>
+</ul>
+</li>
+</ul>
+</li>
+<li>Muon：<a href="05-backprop.html#57-训练显存账">5.7</a> 只提了名字。Liu et al. 2025（Moonshot，<em>Muon is Scalable</em>）报告在算力最优训练下约是 AdamW 的 2 倍算力效率。</li>
+</ul>
+</li>
+</ul>
+<p><em>三、系统工程</em></p>
+<ul>
+<li><strong>低精度训练</strong>：<a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a> 只讲推理量化。训练侧要讲：Micikevicius et al.（ICLR 2018，<em>Mixed Precision Training</em>）为什么要保留 FP32 主权重、为什么 FP16 要 loss scaling，BF16 又为什么一般用不着；DeepSeek-V3 的 FP8 训练按块缩放，激活按 1×128、权重按 128×128 分组，用来压异常值。</li>
+<li><strong>KV cache 量化</strong>（原有条目）：DeepSeek-V2 部署时把 KV cache 压到平均 6 bit（<a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a> 提到），和权重量化的难点有什么不同。</li>
+<li><strong>服务端调度</strong>：第 9 章停在单请求和算子层（<a href="09-memory-compute.html#96-激活显存与-chunked-prefill">9.6</a>、9.7）。高并发服务还有三样：PagedAttention（Kwon et al.，SOSP 2023；<a href="02-attention.html#25-gqa为什么-kv-比-q-窄一半">2.5</a> 的<a href="02-attention.html#tab-when-fixed">表 2-9</a>里只出现了名字）解决 KV 显存碎片；SGLang 的 RadixAttention（Zheng et al. 2023）复用多轮对话和 agent 的共享前缀；DistServe（Zhong et al.，OSDI 2024）把 prefill 和 decode 放到不同 GPU 上，正是 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> "prefill 受算力限制、decode 受带宽限制"推出来的。</li>
+<li><strong>训练并行策略</strong>（原有条目）：DP / TP / PP / ZeRO 各自切的是什么。长上下文和大 MoE 还要加上 CP（按序列切，如 Ring Attention，Liu et al. 2023）和 EP（按专家切）。</li>
+<li><strong>长上下文训练数据</strong>（原有条目）：<a href="02-attention.html#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>、<a href="02-attention.html#210-rope-之外alibi-与-nope">2.10</a> 的共同结论是位置编码只解决"别出分布"，真正决定有效长度的数据配方还没展开。</li>
+</ul>
+<p><em>四、推理时扩展与底座边界</em></p>
+<ul>
+<li><strong>推理时计算的统一对比</strong>：<a href="03-ffn.html#39-循环-transformer反过来少参数多计算">3.9</a> 的循环 Transformer 是隐式地多算几步，<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a> 的 RLVR 是显式的长思维链，<a href="08-knowledge-storage.html#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> 讲了推理时计算对幻觉的作用。还差把 Best-of-N、过程奖励模型引导的搜索放进同一个坐标系比算力效率。Snell et al. 2024 的结论是：哪种方式划算取决于题目难度，按难度分配推理算力才是最优的。</li>
+<li><strong>分词器的副作用</strong>：<a href="01-basics.html#12-词表256128-的含义">1.2</a> 讲了词表大小的权衡，没讲 BPE 本身的副作用：数字切分、前导空格、未训练的 token。Land &amp; Bartolo（EMNLP 2024，<em>Fishing for Magikarp</em>）发现词表里有些 token 训练时几乎没出现过（SolidGoldMagikarp 是最有名的例子），这种 token 在多个模型里普遍存在，还给出了自动检测方法。绕开分词器的路线：Byte Latent Transformer（Pagnoni et al. 2024）按下一个字节的熵把字节切成动态长度的 patch，在 8B 参数的规模上追平了基于分词器的模型。</li>
+<li><strong>多模态</strong>（原有条目）：图像 patch 怎么变成"软 token"，以及 VLM 的两条路线。</li>
+</ul>
+<p><em>五、知识的动态更新：模型编辑与持续学习</em></p>
+<p>整份笔记里的权重基本是训练完就不动的。这一组问的是：写进去的知识，能不能定点改？能不能只加新的、不冲掉旧的？可以考虑合成一章，一头接第 8 章，一头接 <a href="10-post-training.html#109-lora只训练一个低秩的增量">10.9</a>。</p>
+<ul>
+<li><strong>模型编辑：从单条到批量</strong>：<a href="08-knowledge-storage.html#81-为什么是-ffn">8.1</a> 已讲 ROME 怎么改一条事实，以及两个局限（Hase et al. 的"定位不等于最佳编辑层"、MQuAKE 的多跳失败）；<a href="08-knowledge-storage.html#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> 提到 MEMIT 能一次写入几千条。还缺的：<ul>
+<li><strong>连续编辑会崩</strong>：Gupta et al.（ACL 2024 Findings）对 ROME、MEMIT 一条接一条地编辑，模型先是逐渐遗忘之前的编辑和下游能力，然后突然崩溃。</li>
+<li><strong>零空间投影</strong>：AlphaEdit（Fang et al. 2024）把更新量投影到"要保留的知识"的零空间里再加到权重上，并证明这样问到保留的知识时输出不变；在多数"先定位再编辑"的方法上平均提升 36.7%。</li>
+<li><strong>涟漪效应</strong>：RippleEdits（Cohen et al.，TACL 2024）指出，改一条事实会牵连别的事实（改了父亲是谁，兄弟姐妹也要跟着变）。现有方法改不一致，简单的上下文编辑基线反而得分最高。</li>
+<li><strong>待核实的猜想</strong>：连续编辑崩溃能不能用 <a href="08-knowledge-storage.html#83-叠加superposition">8.3</a> 的叠加解释（许多事实共用同一片方向，改一条会牵动别的）？目前没找到直接证据。</li>
+</ul>
+</li>
+<li><strong>持续学习与灾难性遗忘</strong>：<ul>
+<li><strong>约束重要参数（EWC）</strong>：Kirkpatrick et al. 2017（DeepMind，<em>Overcoming catastrophic forgetting in neural networks</em>，PNAS 114(13)，arXiv 1612.00796）。这篇在 NeurIPS 2026 获 Sejnowski–Hinton 奖，见 NeurIPS 官网奖项页，2026-12-08 核对原文。<ul>
+<li><strong>做法</strong>：学完旧任务 A、开始学新任务 B 时，在 B 的损失上加一项 $\sum_i \frac{\lambda}{2} F_i\,(\theta_i - \theta^*_{A,i})^2$。<ul>
+<li>$\theta^*_A$ 是学完 A 时的参数。</li>
+<li>$F_i$ 是 Fisher 信息矩阵的对角元，衡量第 i 个参数对 A 有多重要。</li>
+<li>$\lambda$ 决定旧任务相对新任务有多重要。</li>
+</ul>
+</li>
+<li><strong>直觉</strong>：相当于给每个参数拴一根弹簧，越重要的参数弹簧越硬。原文的说法是"有选择地放慢对旧任务重要的那些权重的学习"。</li>
+<li><strong>实验</strong>：置换像素的 MNIST，以及依次学 10 个 Atari 游戏。</li>
+<li><strong>和本组其他条目的对照</strong>（笔者的理解）：EWC 和上面模型编辑里的 AlphaEdit 是同一类思路，都是保护旧知识用到的那部分参数或方向。区别是 EWC 按参数逐个加弹簧，AlphaEdit 直接把更新投影到不影响旧知识的方向上。另外，<a href="10-post-training.html#108-训练流水线每一步吃什么产出什么">10.8</a> 的 Nemotron-Cascade 认为 RL 本身就不太容易遗忘。</li>
+</ul>
+</li>
+<li><strong>回放</strong>：Ibrahim et al. 2024 发现，学习率重新预热、重新衰减，再加上回放旧数据，继续预训练就能追平"把新旧数据合在一起从头重训"，算力却少得多。英语到英语的弱分布迁移用了 5% 回放，英语到德语用了 25%。</li>
+<li><strong>低秩隔离</strong>：<a href="10-post-training.html#109-lora只训练一个低秩的增量">10.9</a> 已有 <em>LoRA Learns Less and Forgets Less</em>。</li>
+<li><strong>在权重和上下文之间加一层记忆</strong>：现在的 Transformer 只有每次对话都清零的 KV cache 和训练完就不动的权重。TTT（Sun et al. 2024）把隐藏状态本身做成一个小模型，测试时也用自监督做更新；Titans（Behrouz et al. 2024）加了一个测试时学习记忆的神经长期记忆模块；Nested Learning（Behrouz et al.，NeurIPS 2025）提出 Continuum Memory System，并组合成持续学习模块 Hope。</li>
+</ul>
+</li>
+</ul>
+<nav class="pager" aria-label="翻页"><a class="prev" href="D-references.html"><span class="dir">← 上一章</span> 附录 D：参考文献</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

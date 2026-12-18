@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>9 显存与算力 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch cur" href="#9-显存与算力"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<a class="nav-sec" href="#90-走一遍生成第-100-个-token"><span class="nav-num">9.0</span><span class="nav-txt">走一遍：生成第 100 个 token</span></a>
+<a class="nav-sec" href="#91-kv-cache"><span class="nav-num">9.1</span><span class="nav-txt">KV cache</span></a>
+<a class="nav-sec" href="#92-为什么必须缓存"><span class="nav-num">9.2</span><span class="nav-txt">为什么必须缓存</span></a>
+<a class="nav-sec" href="#93-为什么是-2--参数量-flops"><span class="nav-num">9.3</span><span class="nav-txt">为什么是 `2 × 参数量` FLOPs</span></a>
+<a class="nav-sec" href="#94-带宽瓶颈与算术强度"><span class="nav-num">9.4</span><span class="nav-txt">带宽瓶颈与算术强度</span></a>
+<a class="nav-sec" href="#95-投机解码"><span class="nav-num">9.5</span><span class="nav-txt">投机解码</span></a>
+<a class="nav-sec" href="#96-激活显存与-chunked-prefill"><span class="nav-num">9.6</span><span class="nav-txt">激活显存与 chunked prefill</span></a>
+<a class="nav-sec" href="#97-flashattention分块与在线-softmax"><span class="nav-num">9.7</span><span class="nav-txt">FlashAttention：分块与在线 softmax</span></a>
+<a class="nav-sec" href="#98-flashattention-2把外层循环换到-q"><span class="nav-num">9.8</span><span class="nav-txt">FlashAttention-2：把外层循环换到 Q</span></a>
+<a class="nav-sec" href="#99-量化gptqawqsmoothquant"><span class="nav-num">9.9</span><span class="nav-txt">量化：GPTQ、AWQ、SmoothQuant</span></a>
+<a class="nav-sec" href="#910-量化与2-bit--参数那个上限"><span class="nav-num">9.10</span><span class="nav-txt">量化与&quot;2 bit / 参数&quot;那个上限</span></a>
+<a class="nav-sec" href="#911-采样截掉分布的尾巴保证输出的格式"><span class="nav-num">9.11</span><span class="nav-txt">采样：截掉分布的尾巴，保证输出的格式</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h1 class="part">第四部分：推理工程</h1>
+<h2 id="9-显存与算力" class="anchored" data-num="9"><span class="clause">9</span><span class="htext">显存与算力</span><button class="cite" type="button" data-ref="9" aria-label="复制章节引用">§</button></h2>
+<h3 id="90-走一遍生成第-100-个-token" class="anchored" data-num="9.0"><span class="clause">9.0</span><span class="htext">走一遍：生成第 100 个 token</span><button class="cite" type="button" data-ref="9.0" aria-label="复制章节引用">§</button></h3>
+<p>9.1–9.4 分别讲 KV cache、为什么要缓存、每个 token 的运算量和带宽瓶颈。这一节先用一个具体例子把它们串起来：一步解码要经过 Gemma 2 27B 的哪些结构，每一步算多少、产生什么、存下什么。</p>
+<p><strong>场景</strong>：cache 里已经有 token 1–98 的 K/V。第 99 个 token 是上一步刚采样出来的，这一步把它送进模型，算出第 100 个 token。数字按 Gemma 2 27B 的 <code>config.json</code>（HF 镜像）和 transformers 的 <code>modeling_gemma2.py</code> 计算，bf16、batch = 1。</p>
+<p>（如果这 99 个 token 是刚输入的 prompt，第 100 个 token 由 prefill 的最后一个位置直接给出。prefill 一次处理 99 个 token，运算量约是下面的 99 倍，同时把 99 个 token 的 K/V 全部写进 cache。）</p>
+<figure id="fig-decode-token100"><img src="../figures/decode-token100.png" alt="Gemma 2 27B 一步解码：第 99 个 token 经过 embedding、46 层、LM head 和采样，得到第 100 个 token。每层先做 Q/K/V 投影，把 k、v 写进 KV cache，再读 cache 里 99 组 K/V 做 attention，然后是 W_O 和 FFN。合计约 54.55 GFLOPs，其中 46 层权重 52.1 G、LM head 2.36 G、attention 0.075 G、逐元素运算 0.025 G；这一步只存下 368 KiB 的 K/V。"><figcaption><span class="fignum">图 9-1</span>Gemma 2 27B 一步解码：第 99 个 token 经过 embedding、46 层、LM head 和采样，得到第 100 个 token。每层先做 Q/K/V 投影，把 k、v 写进 KV cache，再读 cache 里 99 组 K/V 做 attention，然后是 W_O 和 FFN。合计约 54.55 GFLOPs，其中 46 层权重 52.1 G、LM head 2.36 G、attention 0.075 G、逐元素运算 0.025 G；这一步只存下 368 KiB 的 K/V。</figcaption></figure>
+<p>（图和下面的数由 <code>fig_decode.py</code> 生成并检查。）</p>
+<p><strong>① 入口：查表。</strong> 从 256000 × 4608 的 embedding 表里取出第 99 个 token 那一行，得到 4608 维向量 x，再乘以 $\sqrt{4608} \approx 67.9$。查表不是矩阵乘（见 <a href="01-basics.html#13-embedding查表不是矩阵乘">1.3</a>），运算量约为 0。</p>
+<p><strong>② 每一层做同样的事，共 46 层：</strong></p>
+<table><caption><span class="fignum">表 9-1</span></caption>
+<thead>
+<tr>
+<th>步骤</th>
+<th>做什么</th>
+<th style="text-align: right;">运算量</th>
+<th>产生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RMSNorm</td>
+<td>归一化</td>
+<td style="text-align: right;">见下文"逐元素运算"</td>
+<td>4608</td>
+</tr>
+<tr>
+<td>Q/K/V 投影</td>
+<td>x 分别乘 $W_Q$、$W_K$、$W_V$</td>
+<td style="text-align: right;">37.7M + 18.9M + 18.9M</td>
+<td>q：32 头 × 128；k、v：各 16 头 × 128</td>
+</tr>
+<tr>
+<td>RoPE</td>
+<td>把位置 99 旋转进 q、k（见 <a href="02-attention.html#28-rope把位置写成旋转角">2.8</a>）</td>
+<td style="text-align: right;">逐元素</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>写 cache</strong></td>
+<td>把 k、v 追加进这一层的 cache</td>
+<td style="text-align: right;">0</td>
+<td><strong>8 KiB</strong>（2 × 16 × 128 × 2 字节）</td>
+</tr>
+<tr>
+<td>打分 + softmax</td>
+<td>32 个 q 头各和 99 个 k 做点积（每 2 个 q 头共用一组 k，见 <a href="02-attention.html#25-gqa为什么-kv-比-q-窄一半">2.5</a>）；乘 $1/\sqrt{144}$，软截断到 ±50，再做 softmax</td>
+<td style="text-align: right;">≈ 0.8M</td>
+<td>32 × 99 个权重</td>
+</tr>
+<tr>
+<td>加权求和</td>
+<td>用这些权重把 99 个 v 加起来</td>
+<td style="text-align: right;">≈ 0.8M</td>
+<td>32 × 128 = 4096</td>
+</tr>
+<tr>
+<td>$W_O$ + RMSNorm + 残差</td>
+<td>4096 → 4608，加回残差流</td>
+<td style="text-align: right;">37.7M</td>
+<td>4608</td>
+</tr>
+<tr>
+<td>FFN</td>
+<td>先 RMSNorm；$W_{gate}$、$W_{up}$ 各把 4608 升到 36864；GELU(gate) × up；$W_{down}$ 降回 4608；再 RMSNorm，加回残差流（见 <a href="03-ffn.html#31-geglu-的三个矩阵">3.1</a>）</td>
+<td style="text-align: right;">3 × 339.7M = 1019M</td>
+<td>中间 36864 维，输出 4608</td>
+</tr>
+<tr>
+<td><strong>单层合计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>≈ 1134M</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p><strong>③ 出口。</strong> 最后再做一次 RMSNorm，乘 4608 × 256000 的输出矩阵（和入口共用同一张表，见 <a href="01-basics.html#14-tied-embedding">1.4</a>），得到 256000 个 logits，运算量 <strong>2.36 G</strong>。</p>
+<p><strong>④ 采样。</strong> 拿到 256000 个 logits 之后，依次做：</p>
+<ol>
+<li><strong>软截断</strong>：$z \leftarrow 30 \cdot \tanh(z/30)$，把 logits 压到 ±30 以内。这是 Gemma 2 固定的做法（<code>final_logit_softcapping = 30</code>）。</li>
+<li><strong>除以温度 T</strong>：$z \leftarrow z / T$。T &lt; 1 让分布更尖，偏向高分词；T &gt; 1 让分布更平，更随机。</li>
+<li><strong>截掉长尾（可选）</strong>：top-k 只保留分数最高的 k 个词；top-p（nucleus）按概率从高到低排序，保留累计概率刚达到 p 的那一小撮词。其余的设为 $-\infty$。</li>
+<li><strong>softmax</strong>：把剩下的分数变成概率，总和为 1。</li>
+<li><strong>抽签</strong>：生成一个 0 到 1 之间的随机数 u，从第一个词开始累加概率，累加值第一次超过 u 的那个词就是结果。例如三个词的概率是 0.5、0.3、0.2，抽到 u = 0.65：累加到 0.5 还没超过，累加到 0.8 超过了，选第 2 个词。</li>
+</ol>
+<p><strong>贪心解码</strong>是 T → 0 的特例：直接取分数最高的词，不抽签，每次输出都一样。用哪种组合、T/k/p 取多少由调用方决定，不是模型的一部分；几种截尾巴方法的区别见 <a href="#911-采样截掉分布的尾巴保证输出的格式">9.11</a>。抽出来的是 token 编号，由分词器查词表变回文字；抽到结束符（EOS）就停止生成。</p>
+<p><strong>⑤ 汇总：</strong></p>
+<table><caption><span class="fignum">表 9-2</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">运算量</th>
+<th style="text-align: right;">占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>46 层的权重矩阵乘</td>
+<td style="text-align: right;">52.09 G</td>
+<td style="text-align: right;">95.5%</td>
+</tr>
+<tr>
+<td>出口 LM head</td>
+<td style="text-align: right;">2.36 G</td>
+<td style="text-align: right;">4.3%</td>
+</tr>
+<tr>
+<td>attention 打分和加权（t = 99）</td>
+<td style="text-align: right;">0.075 G</td>
+<td style="text-align: right;">0.14%</td>
+</tr>
+<tr>
+<td>逐元素运算（见下表）</td>
+<td style="text-align: right;">0.025 G</td>
+<td style="text-align: right;">0.046%</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;"><strong>≈ 54.55 GFLOPs</strong></td>
+<td style="text-align: right;"></td>
+</tr>
+</tbody>
+</table>
+<p>前两行之和 54.45 G 就是 <a href="#93-为什么是-2--参数量-flops">9.3</a> 的 $2 \times$ 参数量。</p>
+<p><strong>逐元素运算明细。</strong> 9.3 说 norm、softmax、GELU、RoPE 这些"可忽略"，这里把它们逐项数出来。约定：exp、tanh、rsqrt 各算 1 次运算。实际硬件上它们每个要好几条指令，所以这是下限。</p>
+<table><caption><span class="fignum">表 9-3</span></caption>
+<thead>
+<tr>
+<th>项</th>
+<th style="text-align: right;">运算量</th>
+<th>怎么数的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GELU（tanh 近似）× up</td>
+<td style="text-align: right;"><strong>16.96 M</strong></td>
+<td>36864 个数，每个：GELU 9 次 + 乘 up 1 次；× 46 层</td>
+</tr>
+<tr>
+<td>RMSNorm（每层 4 个 + 末尾 1 个，共 185 个）</td>
+<td style="text-align: right;">3.41 M</td>
+<td>每个向量 4608 × 4 次（平方、累加、乘 rsqrt、乘 $1+\gamma$）+ 3 次（求均值、加 ε、rsqrt）</td>
+</tr>
+<tr>
+<td>输出 softmax</td>
+<td style="text-align: right;">1.28 M</td>
+<td>256000 个数，每个：减最大值（2 次）、exp、求和、除</td>
+</tr>
+<tr>
+<td>RoPE</td>
+<td style="text-align: right;">0.85 M</td>
+<td>q 4096 个 + k 2048 个数，每个 3 次（$x\cos + \mathrm{rot}(x)\sin$）；× 46</td>
+</tr>
+<tr>
+<td>logits 软截断 ±30</td>
+<td style="text-align: right;">0.77 M</td>
+<td>256000 个数，每个：除以 30、tanh、乘 30</td>
+</tr>
+<tr>
+<td>attention softmax</td>
+<td style="text-align: right;">0.73 M</td>
+<td>32 × 99 个分数，每个约 5 次；× 46</td>
+</tr>
+<tr>
+<td>attention 软截断 ±50</td>
+<td style="text-align: right;">0.44 M</td>
+<td>32 × 99 个分数，每个 3 次；× 46</td>
+</tr>
+<tr>
+<td>残差相加</td>
+<td style="text-align: right;">0.42 M</td>
+<td>每层 2 次 × 4608；× 46</td>
+</tr>
+<tr>
+<td>打分缩放 $\times 1/\sqrt{144}$</td>
+<td style="text-align: right;">0.15 M</td>
+<td>32 × 99；× 46</td>
+</tr>
+<tr>
+<td>embedding × √4608</td>
+<td style="text-align: right;">0.005 M</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;"><strong>≈ 25 M</strong></td>
+<td><strong>占总量的 0.046%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>GELU 最大，因为它作用在 36864 维的 FFN 中间层，宽度是其他向量的 8 倍。采样里的 top-p 要排序，256000 个数排一次约几百万次比较，同样可以忽略。</p>
+<p>FLOPs 少不等于耗时少：这些运算每一项都要把向量从显存读出来再写回去，以 RMSNorm 为例，算术强度只有 1 左右（见 <a href="04-normalization-residual.html#43-rmsnorm">4.3</a>），实际耗时占比远高于 FLOPs 占比。这正是 kernel fusion 要把它们和相邻矩阵乘合在一起的原因。</p>
+<p><strong>⑥ 存下什么、读什么。</strong></p>
+<ul>
+<li><strong>存下</strong>：只有 K/V。每层 8 KiB，46 层共 <strong>368 KiB</strong>，cache 从 35.2 MiB 涨到 35.6 MiB（见 <a href="#91-kv-cache">9.1</a>）。其余中间结果在这一步结束后全部丢掉，包括 q、36864 维的 FFN 中间层和 256000 个 logits。</li>
+<li><strong>要读</strong>：54.5 GB 的权重全部读一遍，cache 只读 35.6 MiB。算只要 0.17 ms，读却要 27 ms，这就是 <a href="#94-带宽瓶颈与算术强度">9.4</a> 的带宽瓶颈。</li>
+</ul>
+<p><strong>上下文变长时</strong>：权重部分不变，attention 那一行随 t 线性增长。t = 8192 时，23 个全局层看 8192 个位置、23 个局部层只看 4096 个，attention 约 <strong>4.63 GFLOPs</strong>，相当于权重部分的 8.5%，每 token 合计约 <strong>59.1 GFLOPs</strong>。所以 <a href="00-cheatsheet.html#03-推理开销a100-80gbbf16">0.3</a> 的 54.5 GFLOPs 只适用于短上下文。</p>
+<h3 id="91-kv-cache" class="anchored" data-num="9.1"><span class="clause">9.1</span><span class="htext">KV cache</span><button class="cite" type="button" data-ref="9.1" aria-label="复制章节引用">§</button></h3>
+<p><strong>为什么存</strong>：自回归生成时，新 token 的 Query 要和前面所有 token 的 Key/Value 做注意力。不缓存就得每步重算一遍历史。</p>
+<p>$$\text{bytes/token} = 2_{(K,V)} \times \text{layers} \times \textbf{kv\_heads} \times \text{head\_dim} \times \text{每元素字节数}$$</p>
+<p>Gemma 2 27B：</p>
+<p>$$2 \times 46 \times 16 \times 128 \times 2 = 376{,}832 \text{ B} = \textbf{368 KiB}$$</p>
+<p class="warn"><strong>⚠️ 必须用 <code>kv_heads</code>（16），不是 <code>n_heads</code>（32）</strong>——GQA 的全部意义就是让多个 Q 头共享同一组 KV。用 32 等于把 GQA 的收益抹掉，结果正好翻倍。</p>
+<p><strong>A100 80GB 实际能放多少</strong>：</p>
+<table><caption><span class="fignum">表 9-4</span></caption>
+<thead>
+<tr>
+<th>项目</th>
+<th style="text-align: right;">占用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型权重（bf16）</td>
+<td style="text-align: right;">≈ 54.5 GB</td>
+</tr>
+<tr>
+<td>剩余可用</td>
+<td style="text-align: right;">≈ 25.5 GB</td>
+</tr>
+<tr>
+<td>每 token</td>
+<td style="text-align: right;">368 KiB</td>
+</tr>
+<tr>
+<td><strong>实际能放</strong></td>
+<td style="text-align: right;"><strong>≈ 6.8 万 token</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Gemma 2 上下文上限是 8192，所以这不是"一条 6.8 万长的序列"，而是并发 batch 总量——单条满 8192 约占 <strong>3.09 GB</strong>，大概能同时跑 8 条。</p>
+<p><strong>滑动窗口还能再省</strong>：Gemma 2 局部/全局层交替（各 23 层），局部层窗口只有 4096，超窗部分那 23 层不用留。长上下文下 cache 实际增长速率约为一半，单条满 8192 从 3.09 GB 降到约 2.3 GB。</p>
+<h3 id="92-为什么必须缓存" class="anchored" data-num="9.2"><span class="clause">9.2</span><span class="htext">为什么必须缓存</span><button class="cite" type="button" data-ref="9.2" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 9-5</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>第 t 步的计算量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>有 cache</strong></td>
+<td>前向 1 个 token，约 <code>2 × 参数量</code></td>
+</tr>
+<tr>
+<td><strong>无 cache</strong></td>
+<td>前面 t 个全部重算，约 <code>2 × 参数量 × t</code></td>
+</tr>
+</tbody>
+</table>
+<p>生成 N 个 token 累加，从 <strong>O(N)</strong> 变成 <strong>O(N²)</strong>。prompt 1000 + 生成 1000，平均每步重算约 1500 个 token，总计算量约是有 cache 的 <strong>1500 倍</strong>。</p>
+<p><strong>反直觉的点</strong>：解码阶段是<strong>带宽瓶颈</strong>（见 <a href="#94-带宽瓶颈与算术强度">9.4</a>），所以重算的前几十个 token 其实"免费"（反正卡在等数据），但 t 一大就彻底压到算力上了。</p>
+<p><strong>1 层也要存</strong>：这里容易混淆两个轴。KV cache 存的是<strong>时间轴</strong>（历史 token），层数只是个<strong>倍数</strong>。</p>
+<pre><code>            token1  token2  token3   ← 时间轴：cache 存在的理由
+  layer 1  →  K,V     K,V     K,V
+  layer 2  →  K,V     K,V     K,V    ← 层轴：只是把量乘以 L
+</code></pre>
+<p>即使只有 1 层，生成第 100 个 token 时仍需要前 99 个的 K/V。只是从 368 KiB 降到 8 KiB/token。</p>
+<p><strong>什么时候真的不用存</strong>：</p>
+<table><caption><span class="fignum">表 9-6</span></caption>
+<thead>
+<tr>
+<th>场景</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练 / prefill / 一次性前向</td>
+<td>整个序列同时可见，算完即用，不跨步</td>
+</tr>
+<tr>
+<td>只生成 1 个 token</td>
+<td>没有"下一步"要复用</td>
+</tr>
+<tr>
+<td><strong>RNN / Mamba / 线性注意力</strong></td>
+<td>历史被压缩进<strong>固定大小</strong>的状态，不随长度增长</td>
+</tr>
+</tbody>
+</table>
+<p>最后一行才是真正绕开 KV cache 的路子，代价是压缩必然有损，长程精确检索比不过完整 attention。</p>
+<h3 id="93-为什么是-2--参数量-flops" class="anchored" data-num="9.3"><span class="clause">9.3</span><span class="htext">为什么是 <code>2 × 参数量</code> FLOPs</span><button class="cite" type="button" data-ref="9.3" aria-label="复制章节引用">§</button></h3>
+<p>解码时每层本质是<strong>矩阵-向量</strong>乘。对 <code>y = Wᵀx</code>：</p>
+<ul>
+<li>输出有 <code>n_out</code> 个元素，每个是长度 <code>n_in</code> 的点积</li>
+<li>共 <code>n_in × n_out</code> 次<strong>乘加</strong>（MAC），每次 = 1 乘 + 1 加 = <strong>2 FLOPs</strong></li>
+</ul>
+<p>$$\text{FLOPs} = 2 \times n_{in}n_{out} = 2 \times (\text{该矩阵的参数量})$$</p>
+<p>关键在<strong>每个权重恰好被用到一次</strong>。</p>
+<p>Gemma 2 27B 验算：<code>2 × 26.0B = 52.1</code> GFLOPs（主干）+ <code>2 × 1.18B = 2.4</code> GFLOPs（LM head）≈ <strong>54.5 GFLOPs</strong></p>
+<p><strong>哪些没算进去</strong>：</p>
+<ul>
+<li><strong>输入 embedding 是查表</strong>，≈ 0 FLOPs（虽然 tied，但它在出口确实做了矩阵乘，所以出口要算）</li>
+<li><strong>attention 本身</strong>（<code>QKᵀ</code> 和 <code>A·V</code>）不涉及权重，每层的量是 <code>4 × t × n_heads × d_head</code>。t = 8192 时每层约 0.13 GFLOPs；46 层里 23 个局部层只看 4096 个位置，整个模型合计约 <strong>4.63 GFLOPs，相当于权重部分的 8.5%</strong>（不算滑动窗口是 6.17 GFLOPs，约 11%）。t = 99 时只有 0.075 GFLOPs（0.14%），见 <a href="#90-走一遍生成第-100-个-token">9.0</a>。注意这项随 t 线性增长而权重项是常数</li>
+<li><strong>softmax / RMSNorm / GeGLU / RoPE</strong> 是 O(d) 逐元素操作，FLOP 可忽略但 memory-bound，实际耗时占比远高于 FLOP 占比</li>
+</ul>
+<h3 id="94-带宽瓶颈与算术强度" class="anchored" data-num="9.4"><span class="clause">9.4</span><span class="htext">带宽瓶颈与算术强度</span><button class="cite" type="button" data-ref="9.4" aria-label="复制章节引用">§</button></h3>
+<p><strong>54 GFLOPs 决定不了速度</strong>：</p>
+<table><caption><span class="fignum">表 9-7</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A100 bf16 算力</td>
+<td style="text-align: right;">312 TFLOPs → <strong>0.17 ms</strong></td>
+</tr>
+<tr>
+<td>每步读 54.5 GB 权重 @ 2 TB/s</td>
+<td style="text-align: right;"><strong>27.2 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>差 150 倍。算力利用率约 0.6%。</strong></p>
+<p><strong>算术强度</strong>（FLOP/byte）：bf16 下每参数 2 字节做 2 FLOPs，强度 = <strong>1</strong>。A100 需要约 <strong>156</strong> 才能打满算力。</p>
+<table><caption><span class="fignum">表 9-8</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">batch</th>
+<th style="text-align: right;">算术强度</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td>严重带宽瓶颈</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">32</td>
+<td>仍偏带宽</td>
+</tr>
+<tr>
+<td style="text-align: right;">156</td>
+<td style="text-align: right;">156</td>
+<td>临界点</td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">256</td>
+<td><strong>算力瓶颈</strong></td>
+</tr>
+</tbody>
+</table>
+<p>batch 到 B 时 FLOPs 变成 <code>2PB</code> 而权重仍只读一次，强度升到 B——<strong>这就是 continuous batching 的全部意义</strong>。也正因为 batch 要开大，KV cache 的显存占用才成了真正的瓶颈。</p>
+<p><strong>整个推理优化领域的主线就是提高算术强度</strong>：</p>
+<table id="tab-arith-methods"><caption><span class="fignum">表 9-9</span></caption>
+<thead>
+<tr>
+<th>手段</th>
+<th>怎么改善强度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>增大 batch</td>
+<td>权重读一次，服务 B 个请求</td>
+</tr>
+<tr>
+<td>投机解码</td>
+<td>权重读一次，产出多个 token</td>
+</tr>
+<tr>
+<td>量化（int8/int4）</td>
+<td><strong>直接减少要读的字节数</strong>（见 <a href="#99-量化gptqawqsmoothquant">9.9</a>）</td>
+</tr>
+<tr>
+<td>GQA / MLA</td>
+<td>减少 KV cache 的读写量（见 <a href="02-attention.html#25-gqa为什么-kv-比-q-窄一半">2.5</a>、<a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a>）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>MoE 是往相反方向走的</strong>（结构见 <a href="03-ffn.html#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）——每个 token 只激活一部分专家，FLOPs 降了但权重总量没降，算术强度<strong>更低</strong>。同样的 batch 下，每个专家平均只分到 $B \cdot k / N_E$ 个 token，所以 MoE 要靠大 batch 才能把硬件利用率拉上来。最难看的是中等 batch：一批 token 合起来碰到大部分专家，读的量接近全部权重，每个专家却只分到几个 token。⚠️ 但这说的是硬件利用率，不是单用户速度。batch = 1 时每层只读被选中的 k 个专家，每个 token 读的字节数约等于激活参数，速度接近同激活参数的小稠密模型、远快于同总参数的稠密模型；所以只要显存或内存装得下，MoE 在本地部署反而很受欢迎（见 <a href="03-ffn.html#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④、<a href="03-ffn.html#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦）。Mixtral 论文自己也说 MoE 更适合能把算术强度做上去的批量场景；DeepSeek-V3 报告提到解码时每个专家分到的 batch 通常不超过 256 个 token，瓶颈在访存而非计算。</p>
+<p class="warn">⚠️ MLA 是这张表里的一个例外：吸收权重之后，它的解码 kernel 反而可能是<strong>算力瓶颈</strong>（见 <a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a> 末尾）。</p>
+<h3 id="95-投机解码" class="anchored" data-num="9.5"><span class="clause">9.5</span><span class="htext">投机解码</span><button class="cite" type="button" data-ref="9.5" aria-label="复制章节引用">§</button></h3>
+<p><strong>立论基础</strong>：权重读一遍的时间够算好多个 token。</p>
+<table><caption><span class="fignum">表 9-10</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">1 个 token</th>
+<th style="text-align: right;">5 个 token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>读权重</td>
+<td style="text-align: right;">54.5 GB → 27.2 ms</td>
+<td style="text-align: right;"><strong>54.5 GB → 27.2 ms</strong>（一模一样）</td>
+</tr>
+<tr>
+<td>算</td>
+<td style="text-align: right;">0.17 ms</td>
+<td style="text-align: right;">0.87 ms</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;">27.4 ms</td>
+<td style="text-align: right;"><strong>28.1 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>多算 4 个 token，只多花 0.7 ms。</strong></p>
+<p>数学原因：单 token 是<strong>矩阵-向量</strong>乘，K 个 token 是<strong>矩阵-矩阵</strong>乘。FLOPs 涨 K 倍，权重读取量<strong>完全不变</strong>。</p>
+<p><strong>流程</strong>：</p>
+<pre><code>① 草稿模型（比如 1B）自回归生成 5 个候选
+② 大模型一次前向，同时验证这 5 个位置
+③ 逐个判断接受还是拒绝
+④ 从第一个被拒的位置截断，重新采样一个
+</code></pre>
+<p><strong>输出分布严格不变</strong>——这是它不算偷工减料的原因。接受规则：</p>
+<p>$$\text{以概率} \min\left(1, \frac{p(x)}{q(x)}\right) \text{接受}$$</p>
+<p>被拒时从<strong>残差分布</strong>重新采样：</p>
+<p>$$\tilde{p}(x) = \frac{\max(0,\; p(x) - q(x))}{\sum_{x'}\max(0,\; p(x') - q(x'))}$$</p>
+<p>可证明得到的 token 边缘分布<strong>精确等于</strong>直接从 p 采样。<strong>不是"效果差不多"，是数学上完全相同。</strong> 草稿模型再烂也只影响速度不影响质量（Leviathan et al. / Chen et al. 2023 独立提出，标准拒绝采样技巧）。</p>
+<p><strong>加速比</strong>：设接受率 α、草稿长度 K，每轮期望产出</p>
+<p>$$\mathbb{E}[\text{tokens}] = \frac{1 - \alpha^{K+1}}{1 - \alpha}$$</p>
+<p>（<code>K+1</code> 是因为 5 个全接受时，大模型那次前向<strong>顺带</strong>算出了第 6 个位置的分布，白送一个。）</p>
+<p>α = 0.75, K = 5 → 期望 <strong>3.29</strong> 个。总耗时 ≈ 28.1（验证）+ 5（起草）= 33.1 ms</p>
+<p>$$\frac{33.1}{3.29} = 10.1 \text{ ms/token} \quad\text{vs}\quad 27.4 \text{ ms/token} \;\Longrightarrow\; \textbf{2.7 倍}$$</p>
+<p><strong>三个限制</strong>：</p>
+<ol>
+<li><strong>词表必须完全一致</strong>（见 <a href="01-basics.html#15-输入输出词表能不能不同">1.5</a>）——p 和 q 要在同一概率空间比较</li>
+<li><strong>草稿要又快又像</strong>——太大则起草成本吃掉收益，太小则接受率低。接受率与内容强相关：代码/套路化文本高，诗歌/创造性内容低</li>
+<li class="warn"><strong>⚠️ batch 一大加速就消失</strong>——投机解码是<strong>拿 FLOPs 换延迟</strong>，平均只留下 3.29 个，其余纯浪费。batch 小时算力闲着不心疼，batch 大时算力已打满，浪费就是实打实的损失</li>
+</ol>
+<blockquote>
+<p><strong>投机解码是延迟优化，不是吞吐优化。</strong></p>
+</blockquote>
+<p><strong>变体</strong>：</p>
+<table><caption><span class="fignum">表 9-11</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>草稿从哪来</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>标准</td>
+<td>独立的小模型</td>
+</tr>
+<tr>
+<td><strong>Medusa</strong></td>
+<td>给大模型加额外输出头，直接预测 t+2, t+3</td>
+</tr>
+<tr>
+<td><strong>EAGLE</strong></td>
+<td>在<strong>隐状态</strong>层面起草而非 token 层面，接受率显著更高</td>
+</tr>
+<tr>
+<td><strong>n-gram / prompt lookup</strong></td>
+<td><strong>不用模型</strong>，直接从上文抄重复片段</td>
+</tr>
+</tbody>
+</table>
+<p>最后一个在改代码、摘要、RAG 里特别好使——这类任务输出大量在复制输入，零成本且接受率高。</p>
+<h3 id="96-激活显存与-chunked-prefill" class="anchored" data-num="9.6"><span class="clause">9.6</span><span class="htext">激活显存与 chunked prefill</span><button class="cite" type="button" data-ref="9.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>推理时激活用完即扔</strong>（没有反向传播），所以峰值只需装下<strong>一层</strong>。</p>
+<p>单层激活清单（bf16）：</p>
+<table><caption><span class="fignum">表 9-12</span></caption>
+<thead>
+<tr>
+<th>张量</th>
+<th>形状</th>
+<th style="text-align: right;">每 token 字节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>层输入 hidden</td>
+<td>t × 4608</td>
+<td style="text-align: right;">9,216</td>
+</tr>
+<tr>
+<td>RMSNorm 输出</td>
+<td>t × 4608</td>
+<td style="text-align: right;">9,216</td>
+</tr>
+<tr>
+<td>Q</td>
+<td>t × 4096</td>
+<td style="text-align: right;">8,192</td>
+</tr>
+<tr>
+<td>K</td>
+<td>t × 2048</td>
+<td style="text-align: right;">4,096</td>
+</tr>
+<tr>
+<td>V</td>
+<td>t × 2048</td>
+<td style="text-align: right;">4,096</td>
+</tr>
+<tr>
+<td><strong>注意力分数 QKᵀ</strong></td>
+<td>32 × t × t</td>
+<td style="text-align: right;"><strong>64t</strong> ← 二次</td>
+</tr>
+<tr>
+<td>softmax 后</td>
+<td>32 × t × t</td>
+<td style="text-align: right;">64t</td>
+</tr>
+<tr>
+<td>A·V</td>
+<td>t × 4096</td>
+<td style="text-align: right;">8,192</td>
+</tr>
+<tr>
+<td>W_O 输出 + 残差</td>
+<td>t × 4608</td>
+<td style="text-align: right;">9,216</td>
+</tr>
+<tr>
+<td><strong>gate</strong></td>
+<td>t × 36864</td>
+<td style="text-align: right;"><strong>73,728</strong></td>
+</tr>
+<tr>
+<td><strong>up</strong></td>
+<td>t × 36864</td>
+<td style="text-align: right;"><strong>73,728</strong></td>
+</tr>
+<tr>
+<td>W_down 输出</td>
+<td>t × 4608</td>
+<td style="text-align: right;">9,216</td>
+</tr>
+</tbody>
+</table>
+<p><strong>两个大头</strong>：</p>
+<ol>
+<li><strong>FFN 中间层</strong> — gate 和 up 必须同时存在（要逐元素相乘），合计 <strong>147 KB/token</strong>，比其他所有项加起来还多</li>
+<li><strong>注意力分数矩阵</strong> — 唯一二次增长的：t=8192 时单层 <strong>4.3 GB</strong></li>
+</ol>
+<p><strong>但 FlashAttention 让第二个大头消失了</strong>——分块计算 + online softmax，<strong>从不把完整的 t×t 矩阵写进 HBM</strong>，分数在 SRAM 里算完就丢，只保留归一化统计量（算法逐行拆解见 <a href="#97-flashattention分块与在线-softmax">9.7</a>）。所以那两行在实际实现中<strong>不存在</strong>，二次项被消掉。</p>
+<p>同理 FFN 也可沿序列维分块，那 147 KB/token 被压成与 t 无关的常数。</p>
+<p><strong>总账</strong>：</p>
+<table><caption><span class="fignum">表 9-13</span></caption>
+<thead>
+<tr>
+<th>方案</th>
+<th style="text-align: right;">每 token 显存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>常驻 KV cache</strong>（46 层全存）</td>
+<td style="text-align: right;"><strong>368 KiB</strong></td>
+</tr>
+<tr>
+<td>重算峰值（1 层，FlashAttention）</td>
+<td style="text-align: right;">~200 KB</td>
+</tr>
+<tr>
+<td>重算峰值（+ FFN 分块）</td>
+<td style="text-align: right;"><strong>~50 KB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>差别来源一句话：<strong>KV cache 要给 46 层每层留一份 K/V，重算只需当前这一层的。</strong></p>
+<p><strong>这不是假想，prefill 就是它</strong>。上表就是 prefill 的峰值显存，解释了一个常见现象：<strong>KV cache 明明装得下，长 prompt 却在 prefill 阶段 OOM</strong>。</p>
+<p><strong>解法是 chunked prefill</strong>——把 8192 的 prompt 切成 16 块依次跑，激活峰值降到 1/16，KV cache 不变。vLLM、TensorRT-LLM 默认开这个。</p>
+<p><strong>与训练的对照</strong>：</p>
+<p>$$\text{推理峰值} = 1 \text{ 层} \qquad\qquad \text{训练峰值} = 46 \text{ 层} \times \text{batch}$$</p>
+<p><strong>gradient checkpointing</strong> 的做法是前向只保留每层输入，中间全扔，反向要用时就地重算——<strong>这和"不用 KV cache 就得重算"是完全同一笔交易</strong>，拿计算换显存。区别只是一个发生在推理的时间轴上，一个发生在训练的层深上。</p>
+<h3 id="97-flashattention分块与在线-softmax" class="anchored" data-num="9.7"><span class="clause">9.7</span><span class="htext">FlashAttention：分块与在线 softmax</span><button class="cite" type="button" data-ref="9.7" aria-label="复制章节引用">§</button></h3>
+<blockquote>
+<p>记号提醒：本节沿用论文写法，和 <a href="02-attention.html#23-softmax-归一化的轴">2.3</a> 的对应关系如下。</p>
+<table><caption><span class="fignum">表 9-14</span></caption>
+<thead>
+<tr>
+<th>本节（FlashAttention 论文）</th>
+<th>2.3 / 本文其他地方</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$N$</td>
+<td>$t$</td>
+<td>序列长度</td>
+</tr>
+<tr>
+<td>$d$</td>
+<td><code>d_head</code> = 128</td>
+<td>每个头的维度</td>
+</tr>
+<tr>
+<td>$S$，元素 $s_{ij}$</td>
+<td>$s_{ij}$</td>
+<td>缩放后的打分</td>
+</tr>
+<tr>
+<td>$P$</td>
+<td>$A$</td>
+<td>softmax 后的注意力权重</td>
+</tr>
+<tr>
+<td>大写带下标 $S_{ij}$、$\tilde P_{ij}$</td>
+<td>—</td>
+<td>第 i 个 Q 块 × 第 j 个 K 块的<strong>小矩阵</strong>（不是单个数）</td>
+</tr>
+</tbody>
+</table>
+<p>只看一个头，所以省略 2.3 的上标 $(h)$。</p>
+</blockquote>
+<p><strong>先定位问题</strong>。标准注意力三步（softmax 本体见 <a href="02-attention.html#23-softmax-归一化的轴">2.3</a>）：</p>
+<p>$$S = \frac{QK^\top}{\sqrt d} \quad\to\quad P = \text{softmax}(S) \quad\to\quad O = PV$$</p>
+<p>（论文正文和 Algorithm 1 为了简洁把 $\frac{1}{\sqrt d}$ 省掉了，写成 $S = QK^\top$；带 mask 和 dropout 的 Algorithm 2 才把它写成缩放常数 $\tau$，"通常取 $1/\sqrt d$"。省掉它不影响算法：等价于 Q 事先乘好 $1/\sqrt d$。下文沿用论文的省略写法。）</p>
+<p>Q、K、V 都是 $N \times d$，而中间产物 S、P 是 $N \times N$。关键在 <strong>N ≫ d</strong>：Gemma 2 的 head_dim 只有 128，序列却动辄 8192——$8192 \times 8192$ 的打分矩阵比 Q、K、V 本身大 64 倍。</p>
+<p><strong>慢的不是计算，是搬运</strong>。朴素实现要把这个 N×N 矩阵完整写进 HBM、再读出来做 softmax、再读一遍去乘 V——和 <a href="#94-带宽瓶颈与算术强度">9.4</a> 是同一件事，只是主角从权重换成了中间矩阵。GPU 内存分三层，越快的越小：</p>
+<table><caption><span class="fignum">表 9-15</span></caption>
+<thead>
+<tr>
+<th>层级</th>
+<th>是什么</th>
+<th style="text-align: right;">带宽</th>
+<th style="text-align: right;">容量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SRAM</td>
+<td>GPU 芯片内部的高速缓存</td>
+<td style="text-align: right;">19 TB/s</td>
+<td style="text-align: right;">~20 MB</td>
+</tr>
+<tr>
+<td>HBM</td>
+<td>平时说的"显存"</td>
+<td style="text-align: right;">1.5 TB/s</td>
+<td style="text-align: right;">40 GB</td>
+</tr>
+<tr>
+<td>DRAM</td>
+<td>CPU 内存</td>
+<td style="text-align: right;">12.8 GB/s</td>
+<td style="text-align: right;">&gt;1 TB</td>
+</tr>
+</tbody>
+</table>
+<p>SRAM 比 HBM 快约 13 倍，但装不下 N×N。FlashAttention 的目标（论文标题里的 <strong>IO-Awareness</strong>，IO 感知）：<strong>重排计算顺序，让 N×N 矩阵从头到尾不落地 HBM</strong>。</p>
+<figure id="fig-flashattention-fig"><img src="../figures/flashattention-fig.png" alt="FlashAttention 总览：左为 GPU 内存金字塔，中为分块双重循环示意，右为 GPT-2 上五个 kernel 融合成一个后的耗时对比"><figcaption><span class="fignum">图 9-2</span>FlashAttention 总览：左为 GPU 内存金字塔，中为分块双重循环示意，右为 GPT-2 上五个 kernel 融合成一个后的耗时对比</figcaption></figure>
+<p><em>图源：Dao et al. 2022，<a href="https://arxiv.org/abs/2205.14135">FlashAttention</a>，Figure 1。</em></p>
+<p><strong>核心思路 = 切块（tiling）</strong>。Q 沿行方向切成小块，K、V 也切成小块。外层循环取一块 K/V 搬进 SRAM，内层循环再取一块 Q 搬进来，打分、softmax、乘 V 全在 SRAM 里对小块做完，只把结果写回 HBM。图中间的橙色小方块就是驻留 SRAM 的当前块，虚线框 "Compute Block on SRAM" 是全部计算发生的地方。</p>
+<p>右侧柱状图是收益：PyTorch 朴素实现在 GPT-2 上的注意力约 17 ms，拆成 Matmul、Dropout、Softmax、Mask、Matmul 五个独立 kernel（GPU 程序调用），段与段之间都要经 HBM 一进一出；FlashAttention 把五步融合成一个 kernel（fused kernel），约 2 ms。</p>
+<p><strong>拦路虎：softmax 是"全行运算"</strong>。切块后每次只能看到一行分数的一小段，而 softmax 的分母要对整行求和。解决它要先复习数值稳定技巧：</p>
+<p>$$A_{ij} = \frac{e^{s_{ij} - m}}{\sum_{j'} e^{s_{ij'} - m}}, \qquad m = \max_{j'} s_{ij'}$$</p>
+<p>这就是 <a href="02-attention.html#23-softmax-归一化的轴">2.3</a> 的第 ③ 步，只是对第 i 行先求出最大值 m，每个分数都减掉它再取指数——数学上完全等价（分子分母同乘 $e^{-m}$），但指数最大只到 $e^0 = 1$，永不上溢。于是一行 softmax 只由两个统计量决定：<strong>行最大值 m</strong>，和<strong>减完最大值后的指数和 ℓ</strong>（就是分母）。</p>
+<p><strong>在线（online）softmax</strong>：这两个统计量可以分块滚动更新——看到新块时，把旧统计量换算到新的最大值基准下再合并。这是整个算法的数学地基，下面逐行看。</p>
+<figure id="fig-flashattention-algo"><img src="../figures/flashattention-algo.png" alt="FlashAttention 算法伪代码（Algorithm 1），红框标出四处 HBM 读写：Load K/V 块、Load Q/O/ℓ/m 块、Write O、Write ℓ/m"><figcaption><span class="fignum">图 9-3</span>FlashAttention 算法伪代码（Algorithm 1），红框标出四处 HBM 读写：Load K/V 块、Load Q/O/ℓ/m 块、Write O、Write ℓ/m</figcaption></figure>
+<p><em>图源：Dao et al. 2022，<a href="https://arxiv.org/abs/2205.14135">FlashAttention</a>，Algorithm 1；红框为本文所加的标注。</em></p>
+<p>符号约定：</p>
+<table><caption><span class="fignum">表 9-16</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$M$</td>
+<td>SRAM 容量（能装多少个数）</td>
+</tr>
+<tr>
+<td>$B_r, B_c$</td>
+<td>块的行数 / 列数（r = row，c = column）</td>
+</tr>
+<tr>
+<td>$T_r, T_c$</td>
+<td>Q 方向 / K 方向各切多少块</td>
+</tr>
+<tr>
+<td>$O$</td>
+<td>输出矩阵，逐块累加出来</td>
+</tr>
+<tr>
+<td>$\ell \in \mathbb{R}^N$</td>
+<td>每行 softmax 的分母（指数和）</td>
+</tr>
+<tr>
+<td>$m \in \mathbb{R}^N$</td>
+<td>每行迄今见过的最大分数，初始 $-\infty$</td>
+</tr>
+<tr>
+<td>$\tilde{m}, \tilde{P}, \tilde{\ell}$</td>
+<td>波浪号 = 只看当前块算出的"局部量"</td>
+</tr>
+</tbody>
+</table>
+<p><strong>第 1 行（定块大小）</strong>：$B_c = \lceil M/4d \rceil$（⌈⌉ 是向上取整）。除以 4d 是因为 SRAM 要同时装 4 个宽度为 d 的块：$K_j, V_j, Q_i, O_i$。</p>
+<p><strong>第 2–4 行（初始化与切块）</strong>：O 全 0；ℓ 全 0（还没累加过任何指数）；m 全 $-\infty$（还没见过任何分数）。Q、O、ℓ、m 按行切成 $T_r$ 块，K、V 切成 $T_c$ 块。</p>
+<p><strong>第 5–8 行（双重循环 + 装载）</strong>：外层循 K/V 块 j（Load 进 SRAM），内层循 Q 块 i（把 $Q_i, O_i, \ell_i, m_i$ 也 Load 进来）。之后 9–12 行全部 on-chip。</p>
+<p><strong>第 9–10 行（小块打分 + 局部 softmax 半成品）</strong>：</p>
+<p>$$S_{ij} = Q_i K_j^\top \in \mathbb{R}^{B_r \times B_c}$$</p>
+<p>这是 N×N 大矩阵里的一小格。然后取局部行最大值 $\tilde{m}_{ij}$，算 $\tilde{P}_{ij} = \exp(S_{ij} - \tilde{m}_{ij})$（逐元素），再求局部行和 $\tilde{\ell}_{ij}$。注意 $\tilde{P}$ 还没除分母——真正的分母要等所有块看完才知道。</p>
+<p><strong>第 11 行（合并统计量，在线 softmax 的心脏）</strong>：</p>
+<p>$$m_i^{\text{new}} = \max(m_i, \tilde{m}_{ij}), \qquad \ell_i^{\text{new}} = e^{m_i - m_i^{\text{new}}}\,\ell_i + e^{\tilde{m}_{ij} - m_i^{\text{new}}}\,\tilde{\ell}_{ij}$$</p>
+<p>旧的和是按旧最大值减出来的，新的局部和是按局部最大值减出来的，<strong>基准不同不能直接相加</strong>；各乘 $e^{\text{旧基准} - \text{新基准}}$ 换算到同一基准再加——像把美元和日元都先换成人民币再求总额。</p>
+<p><strong>第 12 行（同样的换算更新输出）</strong>：</p>
+<p>$$O_i \leftarrow \text{diag}(\ell_i^{\text{new}})^{-1}\Big(\text{diag}(\ell_i)\, e^{m_i - m_i^{\text{new}}}\, O_i + e^{\tilde{m}_{ij} - m_i^{\text{new}}}\, \tilde{P}_{ij} V_j\Big)$$</p>
+<p>四步：旧输出乘回旧分母（还原成未归一化的加权和）→ 换算基准 → 加上本块贡献 $\tilde{P}_{ij}V_j$ → 除以新分母重新归一化。（diag(ℓ) 表示每行各乘/除自己的 ℓ 值。）</p>
+<p><strong>第 13 行</strong>：把 $\ell_i, m_i$ 写回 HBM，供下一轮外层循环继续累加。全部块走完，<strong>O 与标准注意力逐位一致——这是精确算法，不是近似</strong>。</p>
+<p><strong>用 4 个数验证在线合并</strong>。某一行的完整分数是 [1, 3 | 2, 5]，切成两块：</p>
+<table><caption><span class="fignum">表 9-17</span></caption>
+<thead>
+<tr>
+<th>步骤</th>
+<th style="text-align: right;">m</th>
+<th style="text-align: right;">ℓ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>看完块 1 [1, 3]</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">$e^{-2} + e^{0} = 1.135$</td>
+</tr>
+<tr>
+<td>块 2 [2, 5] 的局部量</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">$e^{-3} + e^{0} = 1.050$</td>
+</tr>
+<tr>
+<td>按第 11 行合并</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">$e^{3-5} \times 1.135 + e^{0} \times 1.050 = 1.203$</td>
+</tr>
+<tr>
+<td>对照：一次算整行</td>
+<td style="text-align: right;">5</td>
+<td style="text-align: right;">$e^{-4} + e^{-2} + e^{-3} + e^{0} = 1.203$ ✓</td>
+</tr>
+</tbody>
+</table>
+<p>每行只用记两个数，就能分块滚出精确的 softmax。</p>
+<p><strong>总账</strong>：</p>
+<table><caption><span class="fignum">表 9-18</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>标准注意力</th>
+<th>FlashAttention</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>N×N 矩阵</td>
+<td>完整读写 HBM 多次</td>
+<td>从不落地，SRAM 里算完就丢</td>
+</tr>
+<tr>
+<td>额外显存</td>
+<td>$O(N^2)$</td>
+<td>$O(N)$（只存 O、ℓ、m）</td>
+</tr>
+<tr>
+<td>kernel 数</td>
+<td>5 个独立</td>
+<td>1 个融合</td>
+</tr>
+<tr>
+<td>结果</td>
+<td>精确</td>
+<td>同样精确</td>
+</tr>
+</tbody>
+</table>
+<p>省的是 IO 不是 FLOPs（重算反而略多），但瓶颈本来就在 IO——所以净赚。这正是 <a href="#96-激活显存与-chunked-prefill">9.6</a> 里"二次项被消掉"的出处。</p>
+<h3 id="98-flashattention-2把外层循环换到-q" class="anchored" data-num="9.8"><span class="clause">9.8</span><span class="htext">FlashAttention-2：把外层循环换到 Q</span><button class="cite" type="button" data-ref="9.8" aria-label="复制章节引用">§</button></h3>
+<p>v2（2023）比 v1 又快约 2 倍，主要动作只有一个：<strong>内外循环对调——外层循 Q，内层循 K/V</strong>。为什么这么改收益巨大：</p>
+<blockquote>
+<p><strong>Q 方向是"各干各的"的独立维度，K/V 方向是"必须累加"的归约维度。并行要沿独立维度切，归约应留在每个工人内部串行做。v1 恰好放反了。</strong></p>
+</blockquote>
+<p><strong>先看清依赖结构</strong>。输出的第 t 行 = Q 的第 t 行 + 全部 K/V。所以不同 Q 块之间完全独立、可同时算；不同 K/V 块的贡献则要累加进同一组 $O_i, \ell_i, m_i$——这是归约（reduction），有先后依赖，还共享同一组累加器。</p>
+<p>改考卷的比喻：每个学生的总分 = 所有题目得分之和。v1 是"外层循题目"——每道题都要把全班成绩单挨个取出、加一笔、放回；v2 是"外层循学生"——拿起一个学生的卷子一口气改完所有题，总分一次写上。<strong>学生之间毫无瓜葛，可以分给不同老师同时改，零冲突。</strong></p>
+<p><strong>这决定了 GPU 吃不吃得满</strong>。三个术语：</p>
+<table><caption><span class="fignum">表 9-19</span></caption>
+<thead>
+<tr>
+<th>术语</th>
+<th>是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SM</td>
+<td>GPU 内部的"小工厂"，A100 有 108 个，同时开工才吃满算力</td>
+</tr>
+<tr>
+<td>thread block</td>
+<td>分发给 SM 的最小任务包，一个包进一个工厂</td>
+</tr>
+<tr>
+<td>warp</td>
+<td>任务包内部的一小队线程（32 个）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>v1 的并行切分 = (样本, 头)</strong>，并行度 = batch × 头数。长序列恰恰是 batch 开不大的场景（<a href="#94-带宽瓶颈与算术强度">9.4</a> 的表）：batch 2 × 16 头 = 32 个任务包，而 SM 有 108 个，<strong>七成 GPU 闲着</strong>。想把外层的 K/V 循环也拆给多个任务包并行？不行——它们要读改写同一组 $O_i, \ell_i, m_i$，会互相覆盖（竞争条件），除非加锁，代价很大。归约维度没法白白并行。</li>
+<li><strong>v2 的并行切分 = (样本, 头, Q 块)</strong>：每个任务包独自扫完所有 K/V 块，累加出自己那几行输出，写一次完事。batch 2 × 16 头 × (8192 / 128) 块 = <strong>2048 个任务包</strong>，全部 SM 喂饱。序列越长任务包越多——<strong>恰好在最需要 FlashAttention 的场景（小 batch、长序列）收益最大</strong>。</li>
+</ul>
+<pre><code>v1:  并行 = (batch, head)          包内: 外循 K/V、内循 Q   ← 归约在外层，拆不动
+v2:  并行 = (batch, head, Q 块)    包内: 只循 K/V           ← 归约收进包内，天然安全
+</code></pre>
+<p><strong>附带的大红利：输出不再反复搬</strong>。v1 里同一个 $O_i$ 要被"Load—改—Write"$T_c$ 次（算法图第 8、12、13 行）；v2 里一个任务包全程把 $O_i, \ell_i, m_i$ 留在寄存器/SRAM 滚动累加，<strong>扫完全部 K/V 才写回一次</strong>。</p>
+<p><strong>同一个道理在 warp 尺度重演</strong>：v1 包内各 warp 分摊 K/V 切片，算出的是同一批输出行的部分和，最后要经共享内存同步合并；v2 各 warp 分摊 Q 的行，各管各的、零通信。</p>
+<table><caption><span class="fignum">表 9-20</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>v1（外循 K/V）</th>
+<th>v2（外循 Q）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>并行度</td>
+<td>batch × 头数</td>
+<td>batch × 头数 × Q 块数</td>
+</tr>
+<tr>
+<td>O 的 HBM 写回</td>
+<td>每个 Q 块 $T_c$ 次</td>
+<td>每个 Q 块 1 次</td>
+</tr>
+<tr>
+<td>warp 协作</td>
+<td>同步合并部分和</td>
+<td>零通信</td>
+</tr>
+</tbody>
+</table>
+<p>v2 另有两个小优化：分母 $\text{diag}(\ell)^{-1}$ 从每步做一次推迟到最后只做一次（GPU 上非矩阵乘运算的吞吐远低于矩阵乘）；统计量从存 m、ℓ 两个变成只存一个 logsumexp。v3（2024）是 Hopper 架构（H100）专属的异步流水 + FP8，思想不变。三代论文见附录 D，以及 <code>papers/README.md</code> 的 E.2 节。</p>
+<h3 id="99-量化gptqawqsmoothquant" class="anchored" data-num="9.9"><span class="clause">9.9</span><span class="htext">量化：GPTQ、AWQ、SmoothQuant</span><button class="cite" type="button" data-ref="9.9" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：量化就是把 16 位的权重（有时连激活一起）四舍五入成 8 位或 4 位。直接四舍五入在大模型上会崩，因为有少数"离群"的通道特别大。三种主流方法各自对付一种问题：GPTQ 用输入的相关性把舍入误差补偿到还没量化的权重上；AWQ 按激活大小找出重要的通道、先放大再量化；SmoothQuant 把激活里的离群值"搬"到权重上，让 W8A8 变得可行。</strong></p>
+<p><strong>为什么要量化：接 <a href="#94-带宽瓶颈与算术强度">9.4</a></strong></p>
+<p>解码是带宽瓶颈，速度几乎完全由"每步要读多少字节的权重"决定。Gemma 2 27B（按 2 TB/s 带宽算）：</p>
+<table><caption><span class="fignum">表 9-21</span></caption>
+<thead>
+<tr>
+<th>精度</th>
+<th style="text-align: right;">每参数位数</th>
+<th style="text-align: right;">权重大小</th>
+<th style="text-align: right;">每步读权重</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bf16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">54.5 GB</td>
+<td style="text-align: right;">27.2 ms</td>
+</tr>
+<tr>
+<td>int8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">27.2 GB</td>
+<td style="text-align: right;">13.6 ms</td>
+</tr>
+<tr>
+<td>int4（group 128）</td>
+<td style="text-align: right;">约 4.16</td>
+<td style="text-align: right;">约 14.2 GB</td>
+<td style="text-align: right;">约 7.1 ms</td>
+</tr>
+</tbody>
+</table>
+<p>int4 那行多出的 0.16 位是每 128 个权重共用的一个 fp16 缩放因子和一个 4 位零点（GPTQ 论文的存法）。<strong>单 batch 解码时，权重字节数减半，速度大致翻倍</strong>——这是量化和 <a href="#94-带宽瓶颈与算术强度">9.4</a> 的<a href="#tab-arith-methods">表 9-9</a>里其他手段的区别：它直接砍分母。</p>
+<p><strong>两种量化对象</strong></p>
+<table><caption><span class="fignum">表 9-22</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>量化什么</th>
+<th>省什么</th>
+<th>难点</th>
+<th>代表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>只量化权重</strong>（W4A16 等）</td>
+<td>权重存成 int4，计算前还原成 fp16</td>
+<td>显存、带宽</td>
+<td>低位数下的精度</td>
+<td>GPTQ、AWQ</td>
+</tr>
+<tr>
+<td><strong>权重 + 激活</strong>（W8A8）</td>
+<td>两者都是 int8，直接用整数矩阵乘</td>
+<td>还省算力</td>
+<td><strong>激活的离群值</strong></td>
+<td>SmoothQuant</td>
+</tr>
+</tbody>
+</table>
+<p><strong>最朴素的做法：逐组四舍五入（RTN）</strong></p>
+<p>$$Q(w) = \Delta\cdot\text{Round}\!\left(\frac{w}{\Delta}\right), \qquad \Delta = \frac{\max|w|}{2^{N-1}}$$</p>
+<p>一组权重里绝对值最大的那个决定步长 $\Delta$，其余都按这个格子取整。（公式按 AWQ 论文的写法。）问题出在 $\max$：组里只要有一个特别大的数，$\Delta$ 就被撑大，其他所有数都量化得很粗。</p>
+<p><strong>难点：离群特征</strong></p>
+<p>LLM.int8()（Dettmers et al. 2022）最早把这件事量化清楚：</p>
+<ul>
+<li>模型到约 <strong>6.7B</strong> 参数时出现"相变"，所有层都开始出现<strong>幅度极大的特征维度</strong></li>
+<li>6.7B 模型里每条序列约 15 万个离群值，却只集中在 <strong>6 个特征维度</strong>上</li>
+<li>这些维度的幅度可比其他维度大到 <strong>20 倍</strong></li>
+</ul>
+<p>它的解法是混合精度：这约 0.1% 的维度用 16 位算，其余 99.9% 用 int8。论文报告到 175B 都没有性能下降（零样本准确率；困惑度表只覆盖到 13B）。缺点是混合精度对硬件不友好，后面三种方法都在设法绕开它。</p>
+<p><strong>GPTQ：量化一列，就把误差补到还没量化的列上</strong></p>
+<p>Frantar et al. 2022（ICLR 2023）。目标是逐层最小化<strong>输出</strong>误差，而不是权重本身的误差：</p>
+<p>$$\arg\min_{\widehat W}\; \big\|WX - \widehat W X\big\|_2^2$$</p>
+<p>X 是校准数据在这一层的输入（论文用的是 C4 里随机抽的 128 段、每段 2048 token）。这个目标的海森矩阵是 $H = 2XX^\top$——它只和输入有关，描述的是"输入的各维度之间有多相关"。</p>
+<p>做法沿用 OBQ（Optimal Brain Quantization）：一次量化一列权重，把产生的误差按 $H^{-1}$ 分摊到<strong>还没量化</strong>的那些列上：</p>
+<p>$$\delta_F = -\frac{w_q - \text{quant}(w_q)}{[H_F^{-1}]_{qq}}\cdot (H_F^{-1})_{:,q}$$</p>
+<p><strong>直觉</strong>：如果第 3 维和第 7 维的输入高度相关，那么第 3 列权重四舍五入多出来的误差，可以通过微调第 7 列来抵消——反正两者总是一起出现，输出看到的是它们的合力。所以 <strong>GPTQ 能补偿多少，取决于输入的相关性有多强</strong>。</p>
+<p>让它能跑到 175B 的三个工程改动：</p>
+<table><caption><span class="fignum">表 9-23</span></caption>
+<thead>
+<tr>
+<th>改动</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>所有行按<strong>同一顺序</strong>量化</td>
+<td>每行共享同一个 $H^{-1}$，不用每行各算一遍</td>
+</tr>
+<tr>
+<td>惰性批量更新：一次处理 128 列</td>
+<td>把大量小更新攒成矩阵乘，提高 GPU 利用率</td>
+</tr>
+<tr>
+<td>Cholesky 分解 + 阻尼（对角线加平均值的 1%）</td>
+<td>数值稳定</td>
+</tr>
+</tbody>
+</table>
+<p>论文结果：175B 模型约 <strong>4 个 GPU 小时</strong>量化到 3~4 位，精度损失可忽略。⚠️ 常被引用的"OPT-175B 单卡跑"和"A100 上约 3.25 倍、A6000 上约 4.5 倍加速"都是 <strong>3 位</strong>模型的结果（约 63 GB，4 位放不进一张 80 GB 的 A100）。</p>
+<p><strong>AWQ：重要的权重由激活决定，放大它再量化</strong></p>
+<p>Lin et al. 2023（MLSys 2024 最佳论文）。两个观察：</p>
+<ol>
+<li>只保护 <strong>1%</strong> 的"显著"权重，就能大幅降低量化误差</li>
+<li>哪些权重显著，要看<strong>激活</strong>的大小，不是看权重本身的大小——对应输入通道经常很大的那几列，对输出的影响最大</li>
+</ol>
+<p>但混合精度不好用（同上），于是 AWQ 换了个等价变换：<strong>把显著通道的权重乘以 s，对应的输入除以 s</strong>，数学上输出不变：</p>
+<p>$$Q(w\cdot s)\cdot\frac{x}{s} \quad\text{vs}\quad Q(w)\cdot x$$</p>
+<p><strong>为什么放大能降误差</strong>（论文的推导）：四舍五入的误差平均约 $0.25\Delta$，与 w 本身无关；放大一个权重通常不会改变组内最大值，所以 $\Delta$ 基本不变。于是放大后的误差 ≈ 原误差 × $\frac{1}{s}$。显著通道的相对误差被压小了。但 s 不能太大：s 大到改变了组内最大值，$\Delta$ 跟着变大，其他通道的误差就会上升（论文在 OPT-6.7B 上 s = 2 最好）。</p>
+<p>缩放因子按 $s = s_X^\alpha$ 选，$s_X$ 是每个输入通道激活的平均幅度，$\alpha$ 在 [0, 1] 上网格搜索。<strong>不需要反向传播，也不需要重建</strong>，所以不容易对校准集过拟合。全文用 group size 128。论文配套的推理框架 TinyChat 在桌面和移动 GPU 上比 HuggingFace 的 fp16 实现快 3 倍以上。</p>
+<p><strong>SmoothQuant：把激活的难度搬给权重</strong></p>
+<p>Xiao et al. 2022（ICML 2023），目标是 <strong>W8A8</strong>。出发点是一个不对称：<strong>权重好量化，激活难量化</strong>——激活的离群值能比大多数值大约 100 倍，而且固定出现在少数通道上。</p>
+<p>既然离群是按<strong>通道</strong>出现的，就逐通道除掉它，再把这个因子乘到权重上：</p>
+<p>$$Y = \big(X\,\text{diag}(s)^{-1}\big)\cdot\big(\text{diag}(s)\,W\big) = \hat X \hat W, \qquad s_j = \frac{\max(|X_j|)^\alpha}{\max(|W_j|)^{1-\alpha}}$$</p>
+<p>$\alpha$ 控制"难度"在两边怎么分：$\alpha = 0.5$ 是 OPT 和 BLOOM 全系的通用甜点，GLM-130B 用 0.75，LLaMA 系用 0.8~0.85。缩放因子在多数位置都能离线并进前一层（线性层、LayerNorm）的参数里，不增加额外的 kernel 调用；只有输入来自残差相加时需要单独处理。</p>
+<p>论文结果：在 OPT-175B、BLOOM-176B、GLM-130B、MT-NLG 530B 上验证，最高 <strong>1.56 倍</strong>加速、<strong>2 倍</strong>显存节省，530B 模型能放进单台机器。</p>
+<p><strong>三者对照</strong></p>
+<table><caption><span class="fignum">表 9-24</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>GPTQ</th>
+<th>AWQ</th>
+<th>SmoothQuant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>量化对象</td>
+<td>权重（3~4 位）</td>
+<td>权重（3~4 位）</td>
+<td>权重 + 激活（8 位）</td>
+</tr>
+<tr>
+<td>核心手段</td>
+<td>二阶误差补偿</td>
+<td>按激活缩放显著通道</td>
+<td>按通道把激活的幅度迁到权重</td>
+</tr>
+<tr>
+<td>利用了什么</td>
+<td><strong>输入之间的相关性</strong>（$H = 2XX^\top$）</td>
+<td><strong>通道重要性不均</strong></td>
+<td><strong>离群值按通道出现</strong></td>
+</tr>
+<tr>
+<td>需要校准数据</td>
+<td>要</td>
+<td>要（不反传）</td>
+<td>要（只统计最大值）</td>
+</tr>
+<tr>
+<td>主要收益</td>
+<td>显存、带宽</td>
+<td>显存、带宽</td>
+<td>还省算力（整数矩阵乘）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>玩具实验：三种方法分别在什么条件下起作用</strong></p>
+<p>用 numpy 搭一个 512×512 的线性层（高斯权重），量化到 INT4（非对称、group 128）。GPTQ 和 AWQ 用 4096 条校准输入，误差在另外 4096 条同分布的测试输入上算：输出相对误差 $\|WX - \widehat WX\|/\|WX\|$，5 个随机种子取平均。输入的结构拆成两个独立的因素：</p>
+<ul>
+<li><strong>相关性</strong> ρ：每一维方差中来自 64 个共享隐因子的比例，ρ = 0 即各维独立</li>
+<li><strong>离群通道</strong>：固定 6 个输入通道放大 20 倍</li>
+</ul>
+<p>GPTQ 和 AWQ 都是按论文思路写的简化版（GPTQ 不做 act-order 和惰性批量更新，AWQ 只搜 α 不做 clipping）。<strong>这是机制演示，不代表真实模型上的数字</strong>。代码见 <code>transformer/experiments/quant_toy.py</code>：</p>
+<table><caption><span class="fignum">表 9-25</span></caption>
+<thead>
+<tr>
+<th>输入 X 的结构</th>
+<th style="text-align: right;">RTN</th>
+<th style="text-align: right;">GPTQ</th>
+<th style="text-align: right;">AWQ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>各维独立</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;">0.104（+3%）</td>
+<td style="text-align: right;">0.101（0%）</td>
+</tr>
+<tr>
+<td>各维相关（ρ = 0.9）</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;"><strong>0.047（−53%）</strong></td>
+<td style="text-align: right;">0.101（0%）</td>
+</tr>
+<tr>
+<td>各维独立 + 离群通道</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;">0.104（+3%）</td>
+<td style="text-align: right;"><strong>0.064（−36%）</strong></td>
+</tr>
+<tr>
+<td>各维相关 + 离群通道</td>
+<td style="text-align: right;">0.101</td>
+<td style="text-align: right;">0.043（−58%）</td>
+<td style="text-align: right;">0.064（−37%）</td>
+</tr>
+</tbody>
+</table>
+<p>GPTQ 的收益随相关程度变化（无离群通道）：</p>
+<table><caption><span class="fignum">表 9-26</span></caption>
+<thead>
+<tr>
+<th>ρ</th>
+<th style="text-align: right;">0</th>
+<th style="text-align: right;">0.3</th>
+<th style="text-align: right;">0.6</th>
+<th style="text-align: right;">0.9</th>
+<th style="text-align: right;">0.99</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPTQ 相对 RTN</td>
+<td style="text-align: right;">+3%</td>
+<td style="text-align: right;">−5%</td>
+<td style="text-align: right;">−23%</td>
+<td style="text-align: right;">−53%</td>
+<td style="text-align: right;">−71%</td>
+</tr>
+</tbody>
+</table>
+<p>读法：</p>
+<ul>
+<li><strong>GPTQ 只在输入各维相关时起作用</strong>，降多少取决于相关有多强。输入各维独立时 $H$ 接近对角阵，没有别的列可以帮忙抵消误差；这里甚至比 RTN 略差，因为补偿拟合了校准集里的噪声</li>
+<li><strong>AWQ 只在有离群通道时起作用</strong>，降约 36%，与输入相不相关无关；没有离群通道时，网格搜索选出的 α 是随机的，也没有收益</li>
+<li><strong>两种结构同时存在时，谁更有用取决于各自有多强</strong>。上表 ρ = 0.9 时 GPTQ 胜过 AWQ，但这不是普遍结论</li>
+</ul>
+<p>同一个实验做 W8A8（激活整张张量共用一个步长、权重逐输出通道，ρ = 0.9，6 个离群通道放大 100 倍）：直接量化误差 0.079，SmoothQuant（α = 0.5）之后 0.014。</p>
+<blockquote>
+<p><strong>三种方法不是互相替代，而是各自利用了激活的一种统计结构：GPTQ 用相关性，AWQ 用不均匀，SmoothQuant 用"离群值固定出现在少数通道"。</strong></p>
+</blockquote>
+<h3 id="910-量化与2-bit--参数那个上限" class="anchored" data-num="9.10"><span class="clause">9.10</span><span class="htext">量化与"2 bit / 参数"那个上限</span><button class="cite" type="button" data-ref="9.10" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：2 bit/参数 是模型里"知识"的信息量，不是每个参数需要的存储位数。int8 不掉容量、int4 掉到约 0.7 bit/参数，说明决定损失的不只是"位数够不够装下信息"，还有"量化方法能不能找准信息存在哪"。训练得越充分的模型，冗余越少，量化越伤。</strong></p>
+<p><strong>先把 <a href="08-knowledge-storage.html#82-容量2-bit--参数">8.2</a> 的数字说准</strong></p>
+<p>Allen-Zhu &amp; Li 2024（<em>Physics of Language Models 3.3</em>）的原始结论：</p>
+<table><caption><span class="fignum">表 9-27</span></caption>
+<thead>
+<tr>
+<th>条件</th>
+<th style="text-align: right;">知识容量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每条知识在训练中出现 1000 次，bf16</td>
+<td style="text-align: right;"><strong>2 bit/参数</strong></td>
+</tr>
+<tr>
+<td>同上，量化到 int8</td>
+<td style="text-align: right;">2 bit/参数（不变）</td>
+</tr>
+<tr>
+<td>同上，量化到 <strong>int4</strong></td>
+<td style="text-align: right;"><strong>0.7 bit/参数</strong></td>
+</tr>
+<tr>
+<td>每条知识只出现 100 次（训练不足）</td>
+<td style="text-align: right;">约 1 bit/参数</td>
+</tr>
+</tbody>
+</table>
+<p>他们做 int4 量化用的是 GPTQ。</p>
+<p><strong>矛盾：4 位明明大于 2 位，为什么还会掉？</strong></p>
+<p>一个很自然的推理是"8 位远大于 2 位所以无损，4 位开始伤害，这是信息论算出来的边界"（本文早先的版本就是这么写的，见附录 A.4）。但它只解释了一半：4 位<strong>也</strong>大于 2 位，按纯信息量比较，int4 也应该装得下。实际却掉到了 0.7，损失了 65%。</p>
+<p>原因在于：<strong>"信息量是 2 bit"不等于"每个参数的高 2 位存着信息、低 14 位是空的"</strong>。知识是分散编码在所有参数的所有位上的（接 <a href="08-knowledge-storage.html#83-叠加superposition">8.3</a> 的叠加）。逐个参数四舍五入，相当于对每个数字<strong>独立</strong>地做有损压缩，而一个好的压缩器应该知道哪些组合重要、在全局上分配位数。打个比方：一个 54 GB 的文件里只有 6.8 GB 信息，理论上能压到 7 GB 左右；但"把每个字节的低 4 位清零"不是好的压缩办法。</p>
+<p><strong>证据一：量化方法越聪明，同样位数下损失越小</strong></p>
+<table><caption><span class="fignum">表 9-28</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>位数</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RTN</td>
+<td>8</td>
+<td>LLM.int8() 发现直接量化在 6.7B 以上就出问题，要单独处理离群维度</td>
+</tr>
+<tr>
+<td>GPTQ / AWQ</td>
+<td>3~4</td>
+<td>用二阶信息或激活统计，在组内重新分配误差</td>
+</tr>
+<tr>
+<td>QuIP#（Tseng et al. 2024）</td>
+<td>≤ 4，主打 2</td>
+<td>随机 Hadamard 变换打散离群值 + E8 格点<strong>向量</strong>码本 + 微调</td>
+</tr>
+<tr>
+<td>AQLM（Egiazarian et al. 2024）</td>
+<td>&lt; 3</td>
+<td>多码本加法量化，号称首个在 3 位以下做到精度—体积帕累托最优的方案</td>
+</tr>
+</tbody>
+</table>
+<p>越往下越不是"逐个数取整"，而是<strong>把一组参数当成一个向量来编码</strong>——更接近真正的压缩器。</p>
+<p>Dettmers &amp; Zettlemoyer 2022 曾得出"在总位数固定时，4 位几乎总是最优"（同样的位数预算，4 位的大模型胜过 8 位的小模型）。QuIP# 明确反驳了这个结论：用它的方法，3 位比 4 位的扩展性更好。<strong>"最优位数"不是信息论定死的常数，它随量化方法的进步往下走。</strong></p>
+<p><strong>证据二：在约束下训练，比事后量化好得多</strong></p>
+<p>BitNet b1.58（Ma et al. 2024）<strong>从头训练</strong>时就把权重限制在 {-1, 0, 1}（每参数 log₂3 ≈ 1.58 位，激活 8 位），在 3B 规模上困惑度追平作者自己复现的 fp16 LLaMA（训练 100B token）。⚠️ 基线是作者自己训练的，规模也只到 3B，结论还需更大规模验证。</p>
+<p>这和 <a href="02-attention.html#25-gqa为什么-kv-比-q-窄一半">2.5</a> 的逻辑完全一样：<strong>GQA 必须从一开始就选，因为权重要在约束下长出来</strong>。事后量化（PTQ）是把一个"按 16 位训练出来"的模型硬塞进 4 位；量化感知训练（QAT）是让模型从一开始就学会只用这几个格子来编码知识。</p>
+<p><strong>证据三：训练越充分，越难量化</strong></p>
+<p>Kumar et al. 2024（<em>Scaling Laws for Precision</em>）发现：<strong>训练数据越多，事后量化带来的损失越大</strong>，以至于对要量化部署的模型来说，继续加预训练数据最终会<strong>有害</strong>（量化后的 loss 反而变差）。论文验证到 1.7B 参数、26B token。</p>
+<p><strong>这正好是 2 bit 上限的直接推论</strong>（这一句是本文的解释，论文没有这样表述）：训练不足时，每个参数实际装的信息远不到上限，冗余很多，四舍五入丢掉的大多是冗余；训练越充分，信息越接近装满，冗余越少，每丢一点都是真东西。Allen-Zhu &amp; Li 的"100 次曝光只有 1 bit/参数"说的是同一件事的另一面。</p>
+<p class="warn">⚠️ 实践中常听到"Llama 3 比 Llama 2 更难量化"，与此方向一致，但属于社区观察，这里没有找到系统的原始测量，待核实。</p>
+<p><strong>证据四：精度翻倍，记忆容量几乎不涨</strong></p>
+<p>Morris et al. 2025（<em>How much do language models memorize?</em>）用<strong>均匀随机数据</strong>（完全没有可泛化的规律）测 GPT 架构的记忆容量，得到约 <strong>3.6 bit/参数</strong>（bf16 训练）。把精度从 bf16 翻倍到 fp32，容量只从 3.51 涨到 3.83——<strong>多出来的 16 位几乎都没用来存东西</strong>。</p>
+<p class="warn">⚠️ 这个 3.6 和 Allen-Zhu &amp; Li 的 2 测的不是同一个量：前者是记随机比特串，后者是记有结构的知识三元组，模型规模和训练设置也不同，两个数不能直接比大小。但两者都指向同一个量级：<strong>模型实际用到的信息量，是每参数几个 bit，而不是 16 个。</strong></p>
+<p><strong>放回 Gemma 2 27B</strong></p>
+<table><caption><span class="fignum">表 9-29</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">大小</th>
+<th style="text-align: right;">对应每参数位数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bf16 权重文件</td>
+<td style="text-align: right;">54.5 GB</td>
+<td style="text-align: right;">16</td>
+</tr>
+<tr>
+<td>int4（group 128）</td>
+<td style="text-align: right;">约 14.2 GB</td>
+<td style="text-align: right;">约 4.16</td>
+</tr>
+<tr>
+<td>按 2 bit/参数 估的知识量</td>
+<td style="text-align: right;">6.8 GB</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>按 3.6 bit/参数 估的记忆容量</td>
+<td style="text-align: right;">约 12.3 GB</td>
+<td style="text-align: right;">3.6</td>
+</tr>
+</tbody>
+</table>
+<p>int4 文件仍然比 2 bit 估算大一倍，所以从信息量上看 <strong>int4 还有余量，余量能不能保住取决于量化方法</strong>；再往下到 2~3 位，就进入了要靠向量量化、微调或 QAT 才能守住的区间。</p>
+<blockquote>
+<p><strong>2 bit/参数 给的是"最少需要多少信息"，不是"每个参数最少要几位"。两者之间的差距，就是量化方法还能继续进步的空间；而模型训练得越充分，这个差距越小。</strong></p>
+</blockquote>
+<h3 id="911-采样截掉分布的尾巴保证输出的格式" class="anchored" data-num="9.11"><span class="clause">9.11</span><span class="htext">采样：截掉分布的尾巴，保证输出的格式</span><button class="cite" type="button" data-ref="9.11" aria-label="复制章节引用">§</button></h3>
+<p><a href="#90-走一遍生成第-100-个-token">9.0</a> ④ 走过一遍从 logits 到 token 的流程：软截断、除以温度、截尾巴、softmax、抽签。这一节讲两件那里没展开的事：几种"截尾巴"的方法到底有什么区别，以及怎样保证输出一定符合某种格式（比如合法的 JSON）。</p>
+<p><strong>① 为什么要截尾巴。</strong> Gemma 2 的词表有 256000 个词，每一步绝大多数词的概率都极小。单个看可以忽略，但个数太多，加起来不小。温度又会放大这个问题：$p_i \propto p_i^{1/T}$ 在 T &gt; 1 时把小概率抬得比大概率多，尾巴的总份额随之暴涨。不截掉，就有相当大的概率抽到一个毫不相干的词。</p>
+<p><strong>② 四种方法：</strong></p>
+<table><caption><span class="fignum">表 9-30</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>怎么做</th>
+<th>固定的是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>温度 T</strong></td>
+<td>所有 logits 除以 T</td>
+<td>不删词，只把分布拉平（T &gt; 1）或压尖（T &lt; 1）</td>
+</tr>
+<tr>
+<td><strong>top-k</strong>（Fan et al. 2018，生成故事时用 k = 10）</td>
+<td>只留概率最高的 k 个</td>
+<td>留下的<strong>个数</strong></td>
+</tr>
+<tr>
+<td><strong>top-p</strong>，又叫 nucleus 采样（Holtzman et al.，ICLR 2020）</td>
+<td>从高到低排序，留下累计概率刚达到 p 的最小集合</td>
+<td>留下的<strong>总概率</strong></td>
+</tr>
+<tr>
+<td><strong>min-p</strong>（Nguyen et al.，ICLR 2025）</td>
+<td>阈值 $= p_{base} \times p_{max}$，概率不低于阈值的都留下</td>
+<td>每个词相对于<strong>最大那个词</strong>的比例</td>
+</tr>
+</tbody>
+</table>
+<p>截断之后再 softmax，只在留下的词里重新分配概率。下面的例子都按"先温度、后截断"计算；min-p 论文说 HF Transformers 和 vLLM 里也是这个顺序。</p>
+<figure id="fig-sampling-truncation"><img src="../figures/sampling-truncation.png" alt="截尾巴的三种办法。左：「埃菲尔铁塔位于」在温度 1.5 下，巴黎 19.2%、法国 5.4%、罗马 1.6%，1 万个尾巴词每个只有 0.0074%、合起来 73.7%。不截断时抽到尾巴的概率 73.7%；top-k = 3 保留前 3 个，抽到尾巴 0%；top-p = 0.9 要凑够 90% 只能把 8644 个尾巴词也放进来，共保留 8647 个，抽到尾巴 70.8%；min-p = 0.1 的阈值是 1.92%，只保留巴黎和法国。右：「我最喜欢的水果是」在温度 1 下，苹果、香蕉、橙子、葡萄都是合理答案；top-k = 3 把葡萄截掉了，top-p = 0.9 和 min-p = 0.1 都保留 4 个水果。"><figcaption><span class="fignum">图 9-4</span>截尾巴的三种办法。左：「埃菲尔铁塔位于」在温度 1.5 下，巴黎 19.2%、法国 5.4%、罗马 1.6%，1 万个尾巴词每个只有 0.0074%、合起来 73.7%。不截断时抽到尾巴的概率 73.7%；top-k = 3 保留前 3 个，抽到尾巴 0%；top-p = 0.9 要凑够 90% 只能把 8644 个尾巴词也放进来，共保留 8647 个，抽到尾巴 70.8%；min-p = 0.1 的阈值是 1.92%，只保留巴黎和法国。右：「我最喜欢的水果是」在温度 1 下，苹果、香蕉、橙子、葡萄都是合理答案；top-k = 3 把葡萄截掉了，top-p = 0.9 和 min-p = 0.1 都保留 4 个水果。</figcaption></figure>
+<p>（分布是示意值，尾巴简化成 1 万个等概率词。图和下面的数由 <code>fig_sampling.py</code> 生成并检查。）</p>
+<p><strong>例 1：模型很确定，但温度高。</strong> 上文「埃菲尔铁塔位于」，T = 1 时巴黎 80%、法国 12%、罗马 2%，1 万个尾巴词合计 6%。此时三种截断都只留头部，不会抽到尾巴。温度升到 1.5 后，巴黎降到 19.2%，尾巴合计涨到 <strong>73.7%</strong>：</p>
+<ul>
+<li><strong>top-p = 0.9</strong> 要凑够 90% 的总概率，头部只有 26.2%，只好把 8644 个尾巴词也放进来，抽到尾巴的概率是 <strong>70.8%</strong>。</li>
+<li><strong>min-p = 0.1</strong> 的阈值是 0.1 × 19.2% = 1.92%，每个尾巴词只有 0.0074%，全部挡掉。</li>
+<li><strong>top-k = 3</strong> 也挡住了尾巴。</li>
+</ul>
+<p><strong>例 2：模型不确定。</strong> 上文「我最喜欢的水果是」，苹果 30%、香蕉 25%、橙子 20%、葡萄 15%，四个都合理。top-k = 3 固定只留 3 个，把同样合理的葡萄截掉了；而在例 1 里，它又把不太对的罗马留了下来。min-p 的阈值是 3%，四个水果都保留。</p>
+<p>所以三者的差别在于<strong>谁来决定留多少</strong>：top-k 不管模型多确定都留 k 个；top-p 看总概率，尾巴一厚就被拖下水；min-p 让阈值跟着 $p_{max}$ 走，模型确定时阈值高、留得少，不确定时阈值低、留得多。</p>
+<p><strong>③ min-p 的证据与争议。</strong></p>
+<ul>
+<li><strong>设置</strong>：Mistral 7B，在 GPQA 和 GSM8K 上比较各种采样方法的准确率。min-p 取 $p_{base} = 0.1$，top-p 取 0.9，温度从 0.7 扫到 3。</li>
+<li><strong>关键对比</strong>（论文表 2，GPQA）：T = 1 时两者差不多（min-p 25.89%，top-p 25.00%）；温度越高差距越大，T = 2 时 26.34% 对 6.47%，T = 3 时 24.55% 对 0.46%。作者据此主张 min-p 在高温下仍能保持连贯，可以同时兼顾质量和多样性。</li>
+<li><strong>反驳</strong>：Schaeffer、Kazdan、Denisov-Blanch 2025（<em>Min-p, Max Exaggeration</em>）重新检验了原论文的证据：人工评测有遗漏数据、统计检验用错；在超参数个数相同的条件下扫一遍，min-p 不优于基线；LLM 评委部分的方法说明不清。他们的结论是，原论文的证据不足以支持"min-p 改善质量、多样性或两者的权衡"。（只核对了这篇的摘要。）</li>
+<li><strong>笔者的理解</strong>："阈值随 $p_{max}$ 变、挡住单个很小的尾巴词"这个机制是成立的，例 1 就能算出来；但"在实际任务上更好"有争议。表 2 只比了一组固定超参数，这正是反驳论文指出的问题。</li>
+</ul>
+<p><strong>④ 随机性和事实性。</strong> <a href="08-knowledge-storage.html#84-幻觉是解压伪影">8.4</a> 的<a href="08-knowledge-storage.html#tab-hallucination-views">表 8-1</a>里提到，Lee et al.（NeurIPS 2022）发现 top-p 每一步引入的随机性会伤害事实性。他们的理由是：一句话开头时说什么都可以，越往后可选的正确说法越少，随机性的危害越大。他们提出 factual-nucleus 采样，让句内第 t 个 token 的 p 逐步衰减：</p>
+<p>$$p_t = \max\{\omega,\ p \cdot \lambda^{t-1}\}$$</p>
+<p>λ 是衰减系数，ω 是下限，每开始一句新话就把 p 重置。在 1.3B 模型上取 p = 0.9、λ = 0.9、ω = 0.3 时，事实性接近贪心解码，多样性是贪心的 11 倍、重复度改善 4.6 倍，但多样性仍不如 top-p 0.9。</p>
+<p><strong>⑤ 结构化输出：把格式规则变成 logit mask。</strong> 要让输出一定是合法 JSON，或者一定匹配某个正则（比如年龄字段只能是数字），办法是每一步把不合法的 token 的 logit 设成 $-\infty$，也就是 <a href="01-basics.html#15-输入输出词表能不能不同">1.5</a> 提到的 logit mask。难点在于"哪些 token 合法"：朴素做法是每一步把 256000 个词逐个检查一遍，每生成一个 token 都要花 $O(N)$。</p>
+<p>Willard &amp; Louf 2023（开源库 Outlines）的做法：</p>
+<ol>
+<li>把正则表达式转成有限状态机（FSM），状态表示"规则已经匹配到哪一步"。</li>
+<li><strong>生成之前</strong>，为每个状态建一张表：词表里哪些 token 的整个字符串能从这个状态被状态机吃下去。token 可能是多个字符，比如在"只能是数字"的状态下，"12" 可以，"1a" 不行。</li>
+<li>生成时查当前状态的表，表外的 token 全部 mask 掉，正常采样，再让状态机前进。</li>
+</ol>
+<p>表在生成前一次建好，之后每一步只是一次哈希查表，平均 $O(1)$。论文还用下推自动机把同样的思路推广到上下文无关文法，所以 JSON 这种有嵌套的结构也能处理。mask 发生在 softmax 之前，可以和 top-p、min-p 叠加：格式规则决定哪些词能选，截断方法决定在能选的词里有多随机。</p>
+<p>（本节的五篇论文读过全文：Fan et al. 2018、Holtzman et al. 2020、Nguyen et al. 2025、Lee et al. 2022、Willard &amp; Louf 2023。）</p>
+<nav class="pager" aria-label="翻页"><a class="prev" href="08-knowledge-storage.html"><span class="dir">← 上一章</span>8 知识存储在哪</a><a class="next" href="10-post-training.html"><span class="dir">下一章 →</span>10 预训练之后</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

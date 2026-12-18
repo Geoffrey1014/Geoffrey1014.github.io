@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title> 附录 C：符号速查 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch cur" href="#附录-c符号速查"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="附录-c符号速查" class="anchored"><span class="htext">附录 C：符号速查</span><button class="cite" type="button" data-ref="附录 C：符号速查" aria-label="复制章节引用">§</button></h2>
+<table><caption><span class="fignum">表 13-38</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>d_model</code> / <code>d</code></td>
+<td>残差流宽度，4608</td>
+</tr>
+<tr>
+<td><code>L</code></td>
+<td>层数，46</td>
+</tr>
+<tr>
+<td><code>n_h</code></td>
+<td>Query head 数，32</td>
+</tr>
+<tr>
+<td><code>n_kv</code></td>
+<td>KV head 数，16</td>
+</tr>
+<tr>
+<td><code>d_head</code></td>
+<td>每个头的维度，128</td>
+</tr>
+<tr>
+<td><code>d_ffn</code></td>
+<td>FFN 中间宽度，36864</td>
+</tr>
+<tr>
+<td><code>V</code></td>
+<td>词表大小，256128</td>
+</tr>
+<tr>
+<td><code>t</code></td>
+<td>当前序列长度</td>
+</tr>
+<tr>
+<td><code>P</code></td>
+<td>总参数量</td>
+</tr>
+<tr>
+<td><code>E</code></td>
+<td>embedding 表</td>
+</tr>
+<tr>
+<td><code>A</code></td>
+<td>注意力权重矩阵（t × t），softmax 之后的结果；9.7 里记作 $P$</td>
+</tr>
+<tr>
+<td>$s_{ij}$ / $S$</td>
+<td>注意力打分：缩放后的点积 $q_i\cdot k_j/\sqrt{d_{\text{head}}}$（2.3）；$S$ 是它们排成的矩阵（9.7）。9.7 里大写带下标的 $S_{ij}$ 指一个分块小矩阵</td>
+</tr>
+<tr>
+<td><code>p</code></td>
+<td>模型预测分布</td>
+</tr>
+<tr>
+<td><code>y</code></td>
+<td>目标分布（通常 one-hot）</td>
+</tr>
+<tr>
+<td><code>α</code></td>
+<td>投机解码接受率</td>
+</tr>
+<tr>
+<td>$\rho_t$</td>
+<td>PPO / GRPO 中新旧策略的概率比（PPO 论文记作 $r_t(\theta)$，10.8 改记 $\rho_t$ 以免和奖励 r 混淆）</td>
+</tr>
+<tr>
+<td>$\hat A_t$, $\lambda$</td>
+<td>优势估计；GAE 的衰减系数（10.8）</td>
+</tr>
+<tr>
+<td>$G$</td>
+<td>GRPO 每题采样的回答数（10.8）</td>
+</tr>
+<tr>
+<td>$r$</td>
+<td>10.2–10.8 中为奖励；10.9 中为 LoRA 的秩</td>
+</tr>
+<tr>
+<td>$\beta$</td>
+<td>5.6 中为 Adam 的动量系数 $\beta_1, \beta_2$；10.2–10.8 中为 KL 惩罚系数</td>
+</tr>
+<tr>
+<td>$A$, $B$（10.9）</td>
+<td>LoRA 的两个低秩矩阵，与注意力权重 $A$ 无关</td>
+</tr>
+<tr>
+<td>$n$, $K$（12）</td>
+<td>题目数、每题采样次数</td>
+</tr>
+<tr>
+<td>SE</td>
+<td>标准误：样本均值的标准差（11.3、12.1）</td>
+</tr>
+<tr>
+<td><code>N</code></td>
+<td>序列长度（9.7–9.8 沿用 FlashAttention 论文记号，= 本文的 t）</td>
+</tr>
+<tr>
+<td><code>m</code>, <code>ℓ</code></td>
+<td>在线 softmax 的行最大值、行指数和（分母）；带波浪号为单块局部量</td>
+</tr>
+<tr>
+<td><code>B_r</code>, <code>B_c</code></td>
+<td>FlashAttention 的块行数 / 块列数</td>
+</tr>
+<tr>
+<td>$\theta_i$, $b$</td>
+<td>RoPE 第 i 对维度的旋转频率；base（config 里的 <code>rope_theta</code>），见 2.8</td>
+</tr>
+<tr>
+<td>$\lambda_i$</td>
+<td>RoPE 第 i 对维度的波长，$2\pi/\theta_i$</td>
+</tr>
+<tr>
+<td>$m$, $n$</td>
+<td>2.8–2.9 中为 q、k 所在的位置，与 9.7 在线 softmax 的行最大值 $m$ 无关</td>
+</tr>
+<tr>
+<td>$L$, $L'$</td>
+<td>2.9 中为训练长度、目标长度</td>
+</tr>
+<tr>
+<td>$s$</td>
+<td>2.9 中为上下文放大倍数 $L'/L$；9.9 的 AWQ / SmoothQuant 中为逐通道缩放因子</td>
+</tr>
+<tr>
+<td>$m_h$</td>
+<td>ALiBi 第 h 个头的斜率（2.10）</td>
+</tr>
+<tr>
+<td>$c^{KV}$, $d_c$</td>
+<td>MLA 缓存的压缩向量及其维度（512），见 2.11</td>
+</tr>
+<tr>
+<td>$d_h^R$</td>
+<td>MLA 解耦 RoPE 通道的维度（64）</td>
+</tr>
+<tr>
+<td>$N_E$, $k$</td>
+<td>MoE 的专家数、每 token 激活的专家数（3.6–3.7）</td>
+</tr>
+<tr>
+<td>$f_i$, $P_i$</td>
+<td>负载均衡损失里专家 i 的实际 token 比例、平均路由概率</td>
+</tr>
+<tr>
+<td>$b_i$, $\gamma$</td>
+<td>DeepSeek-V3 无辅助损失均衡中的专家偏置及其更新步长（3.7 中的 γ 与 2.9 YaRN 的 γ 无关）</td>
+</tr>
+<tr>
+<td>$H$</td>
+<td>GPTQ 中逐层目标的海森矩阵 $2XX^\top$（9.9）</td>
+</tr>
+<tr>
+<td>$\Delta$</td>
+<td>量化步长（9.9）</td>
+</tr>
+</tbody>
+</table>
+<nav class="pager" aria-label="翻页"><a class="prev" href="B-automation-limits.html"><span class="dir">← 上一章</span> 附录 B：延伸——自动化的边界（非技术）</a><a class="next" href="D-references.html"><span class="dir">下一章 →</span> 附录 D：参考文献</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2 Attention · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch cur" href="#2-attention"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-sec" href="#20-基础attentionsoftmax-与位置编码"><span class="nav-num">2.0</span><span class="nav-txt">基础：attention、softmax 与位置编码</span></a>
+<a class="nav-sec" href="#21-head_dim-与-d_model-已经解耦"><span class="nav-num">2.1</span><span class="nav-txt">head_dim 与 d_model 已经解耦</span></a>
+<a class="nav-sec" href="#22-先投影再切头"><span class="nav-num">2.2</span><span class="nav-txt">先投影，再切头</span></a>
+<a class="nav-sec" href="#23-softmax-归一化的轴"><span class="nav-num">2.3</span><span class="nav-txt">Softmax 归一化的轴</span></a>
+<a class="nav-sec" href="#24-token-mixing-vs-channel-mixing"><span class="nav-num">2.4</span><span class="nav-txt">token mixing vs channel mixing</span></a>
+<a class="nav-sec" href="#25-gqa为什么-kv-比-q-窄一半"><span class="nav-num">2.5</span><span class="nav-txt">GQA：为什么 K/V 比 Q 窄一半</span></a>
+<a class="nav-sec" href="#26-为什么甜点区落在-816-组"><span class="nav-num">2.6</span><span class="nav-txt">为什么甜点区落在 8~16 组</span></a>
+<a class="nav-sec" href="#27-cross-attention"><span class="nav-num">2.7</span><span class="nav-txt">Cross-attention</span></a>
+<a class="nav-sec" href="#28-rope把位置写成旋转角"><span class="nav-num">2.8</span><span class="nav-txt">RoPE：把位置写成旋转角</span></a>
+<a class="nav-sec" href="#29-rope-的长度外推为什么超出训练长度就失效"><span class="nav-num">2.9</span><span class="nav-txt">RoPE 的长度外推：为什么超出训练长度就失效</span></a>
+<a class="nav-sec" href="#210-rope-之外alibi-与-nope"><span class="nav-num">2.10</span><span class="nav-txt">RoPE 之外：ALiBi 与 NoPE</span></a>
+<a class="nav-sec" href="#211-mla把-kv-cache-再压一个数量级"><span class="nav-num">2.11</span><span class="nav-txt">MLA：把 KV cache 再压一个数量级</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="2-attention" class="anchored" data-num="2"><span class="clause">2</span><span class="htext">Attention</span><button class="cite" type="button" data-ref="2" aria-label="复制章节引用">§</button></h2>
+<h3 id="20-基础attentionsoftmax-与位置编码" class="anchored" data-num="2.0"><span class="clause">2.0</span><span class="htext">基础：attention、softmax 与位置编码</span><button class="cite" type="button" data-ref="2.0" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：attention 让每个 token 去前文里"查"和自己有关的 token，按相关程度把它们的内容加权平均，作为自己的新信息；softmax 负责把"相关程度"变成加起来为 1 的权重；位置编码负责告诉模型谁在前、谁在后。</strong> 这一节先把三样东西的公式和图摆出来，2.1 之后再逐个展开细节。</p>
+<p><strong>① attention 在做什么</strong></p>
+<p>每个 token 的向量 $x$ 先被三个矩阵投影成三种身份：</p>
+<table><caption><span class="fignum">表 2-1</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>公式</th>
+<th>直觉</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>query</td>
+<td>$q = xW_Q$</td>
+<td>我在找什么</td>
+</tr>
+<tr>
+<td>key</td>
+<td>$k = xW_K$</td>
+<td>我身上有什么标签</td>
+</tr>
+<tr>
+<td>value</td>
+<td>$v = xW_V$</td>
+<td>被选中时我交出去的内容</td>
+</tr>
+</tbody>
+</table>
+<p>把一句话的 t 个 token 叠成矩阵 $X$（每行一个 token），一个头的计算就是一行公式：</p>
+<p>$$Q = XW_Q,\quad K = XW_K,\quad V = XW_V, \qquad \text{Attention}(Q,K,V) = \text{softmax}\!\Big(\frac{QK^\top}{\sqrt{d_{\text{head}}}} + M\Big)\,V$$</p>
+<p>$M$ 是 mask：可以看的位置填 0，不能看的（因果模型里是"未来"的位置）填 $-\infty$。</p>
+<figure id="fig-attention-flow"><img src="../figures/attention-flow.png" alt="一个头里的 attention：X 投影成 Q、K、V；Q 和 K 的点积除以 √d 得到打分，未来位置被 mask 成 −∞；逐行 softmax 得到注意力权重 A，每行和为 1；A 乘 V 得到输出 Z，例如 z₃ = 0.21·v₁ + 0.15·v₂ + 0.64·v₃"><figcaption><span class="fignum">图 2-1</span>一个头里的 attention：X 投影成 Q、K、V；Q 和 K 的点积除以 √d 得到打分，未来位置被 mask 成 −∞；逐行 softmax 得到注意力权重 A，每行和为 1；A 乘 V 得到输出 Z，例如 z₃ = 0.21·v₁ + 0.15·v₂ + 0.64·v₃</figcaption></figure>
+<p>按图走一遍（数字沿用 <a href="#23-softmax-归一化的轴">2.3</a> 的例子，看第 3 个 token 那一行）：</p>
+<ol>
+<li><strong>打分</strong>：$q_3$ 和 $k_1, k_2, k_3$ 分别做点积再除以 $\sqrt d$，得到 $[0.33,\ 0,\ 1.45]$。点积越大，说明"我要找的"和"你的标签"越对得上。</li>
+<li><strong>mask</strong>：$k_4$ 是未来的 token，第 3 个 token 生成时还看不到它，打分设成 $-\infty$。</li>
+<li><strong>softmax</strong>：逐行把打分变成权重 $[0.21,\ 0.15,\ 0.64,\ 0]$，非负且加起来是 1。</li>
+<li><strong>取值</strong>：用这组权重对 value 加权平均，$z_3 = 0.21\,v_1 + 0.15\,v_2 + 0.64\,v_3$。注意 V 不参与打分，只在这一步被取用。</li>
+</ol>
+<p><strong>多头</strong>：上面是一个头。Gemma 2 27B 每层有 32 个头，各自用自己的 $W_Q, W_K, W_V$ 独立做一遍，输出拼起来再乘 $W_O$，加回残差流：</p>
+<p>$$\text{MultiHead}(X) = \text{Concat}(\text{head}_1, \dots, \text{head}_{32})\,W_O$$</p>
+<p>Gemma 2 27B 一个头里的形状（t 是序列长度）：</p>
+<table><caption><span class="fignum">表 2-2</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>形状</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$X$</td>
+<td>$t \times 4608$</td>
+<td>残差流</td>
+</tr>
+<tr>
+<td>$Q, K, V$（单头）</td>
+<td>$t \times 128$</td>
+<td>head_dim = 128，见 <a href="#21-head_dim-与-d_model-已经解耦">2.1</a></td>
+</tr>
+<tr>
+<td>打分 $QK^\top$、权重 $A$</td>
+<td>$t \times t$</td>
+<td>每个 query 对每个 key 一个数，这就是 attention 随长度平方增长的来源</td>
+</tr>
+<tr>
+<td>单头输出 $AV$</td>
+<td>$t \times 128$</td>
+<td></td>
+</tr>
+<tr>
+<td>32 头拼接后</td>
+<td>$t \times 4096$</td>
+<td>再乘 $W_O$（$4096 \times 4608$）回到 $t \times 4608$</td>
+</tr>
+</tbody>
+</table>
+<p>细节在后面：投影和切头的顺序见 <a href="#22-先投影再切头">2.2</a>，softmax 的轴和 $\sqrt d$ 见 <a href="#23-softmax-归一化的轴">2.3</a>，哪些步骤跨位置见 <a href="#24-token-mixing-vs-channel-mixing">2.4</a>，K/V 头比 Q 头少一半见 <a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a>。</p>
+<p><strong>② softmax：把一组打分变成概率</strong></p>
+<p>$$\text{softmax}(z)_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$$</p>
+<p>两步：先取指数，任何实数都变成正数；再除以总和，加起来正好是 1。名字的意思是"软的 argmax"：argmax 把全部权重给最大的那一个，softmax 大部分给最大的，其余按差距分一点。</p>
+<figure id="fig-softmax-steps"><img src="../figures/softmax-steps.png" alt="softmax 的三步：打分 [2, 1, 0.5, −1] 取指数后变成 [7.39, 2.72, 1.65, 0.37]，除以总和 12.12 得到 [0.61, 0.22, 0.14, 0.03]；如果打分整体放大 4 倍，结果变成 [0.980, 0.018, 0.002, 0.000]，几乎全部给最大的那个"><figcaption><span class="fignum">图 2-2</span>softmax 的三步：打分 [2, 1, 0.5, −1] 取指数后变成 [7.39, 2.72, 1.65, 0.37]，除以总和 12.12 得到 [0.61, 0.22, 0.14, 0.03]；如果打分整体放大 4 倍，结果变成 [0.980, 0.018, 0.002, 0.000]，几乎全部给最大的那个</figcaption></figure>
+<p>从图里能读出三个性质：</p>
+<ul>
+<li><strong>输出非负、加起来是 1</strong>，所以能当加权平均的系数。</li>
+<li><strong>保持大小顺序</strong>：打分大的，权重也大。</li>
+<li><strong>放大差距，而且对尺度很敏感</strong>：打分 $[2, 1, 0.5, -1]$ 的最大权重是 0.61；同一组打分乘 4，最大权重变成 0.98，几乎成了 argmax。这就是 attention 打分要除以 $\sqrt{d_{\text{head}}}$ 的原因：点积的数值随维度变大，不除就会落进这种"几乎只看一个"的饱和区，梯度很小（推导见 <a href="#23-softmax-归一化的轴">2.3</a>，更多性质见 <a href="11-math.html#113-概率论">11.3</a>）。</li>
+</ul>
+<p><strong>③ 位置编码：告诉模型顺序</strong></p>
+<p><strong>为什么需要。</strong> 看上面的公式，attention 只比较向量的内容，不知道每个向量排在第几位。如果不加任何位置信息、也不加因果 mask，把输入的词打乱顺序，每个词的输出只是跟着换了位置，数值完全不变。"狗咬人"和"人咬狗"会得到同样的结果。所以位置信息必须额外放进去，主流有两种放法：</p>
+<figure id="fig-positional-encoding"><img src="../figures/positional-encoding.png" alt="两种位置编码。左：正弦位置编码的热图，每一行是一个位置的编码向量，左边的维度随位置变化快，右边的变化慢。右：RoPE 把 q、k 按各自的位置旋转，位置 (1, 3) 和 (5, 7) 都相差 2，转完后夹角相同，点积都是 0.657"><figcaption><span class="fignum">图 2-3</span>两种位置编码。左：正弦位置编码的热图，每一行是一个位置的编码向量，左边的维度随位置变化快，右边的变化慢。右：RoPE 把 q、k 按各自的位置旋转，位置 (1, 3) 和 (5, 7) 都相差 2，转完后夹角相同，点积都是 0.657</figcaption></figure>
+<p><strong>(a) 正弦位置编码：加在输入上</strong>（原始 Transformer，Vaswani et al. 2017）。给第 $m$ 个位置造一个和 embedding 同样长的向量 $p_m$，直接加到 embedding 上：</p>
+<p>$$p_{m,\,2i} = \sin\!\big(m \,/\, 10000^{2i/d}\big), \qquad p_{m,\,2i+1} = \cos\!\big(m \,/\, 10000^{2i/d}\big), \qquad x_m \leftarrow x_m + p_m$$</p>
+<p>每一对维度 $(2i, 2i+1)$ 是一个以固定频率转动的"指针"。左图里，前面的维度频率高，位置每变一下就变很多，分辨相邻的词；后面的维度频率低，要走很远才变一点，分辨大范围的距离。像钟表的秒针和时针，合起来每个位置的编码都不一样。GPT-2 用的是另一种加法：每个位置一个可学习的向量，训练出来，而不是用公式算。</p>
+<p><strong>(b) RoPE：加在注意力里</strong>（Gemma 2、Llama、Qwen、DeepSeek 都用）。不往残差流里加东西，而是在算点积之前，把 q 和 k 按各自的位置旋转。同样把向量两两分组，每一对看成平面上的一个点，第 $m$ 个位置的 q 转 $m\theta_i$ 角：</p>
+<p>$$\begin{pmatrix} q'_{2i} \\ q'_{2i+1} \end{pmatrix} = \begin{pmatrix} \cos m\theta_i & -\sin m\theta_i \\ \sin m\theta_i & \cos m\theta_i \end{pmatrix} \begin{pmatrix} q_{2i} \\ q_{2i+1} \end{pmatrix}, \qquad \theta_i = 10000^{-2i/d}$$</p>
+<p>k 也一样，只是用它自己的位置 $n$。好处是点积只剩相对位置：</p>
+<p>$$q'_m \cdot k'_n = q^\top R_{n-m}\, k$$</p>
+<p>右图是二维的情况：q 在位置 1、k 在位置 3，和 q 在位置 5、k 在位置 7，两者都相差 2。两个向量各自转了不同的角度，但夹角一样，点积都是 0.657。模型从打分里读到的只有"相隔多远"，不是"各在第几位"。为什么这样、频率怎么设、超出训练长度为什么失效，见 <a href="#28-rope把位置写成旋转角">2.8</a>–<a href="#210-rope-之外alibi-与-nope">2.10</a>。</p>
+<p>（三张图由 <code>fig_attention_basics.py</code> 生成。脚本会检查 attention 图的打分经 softmax 后正好回到 2.3 的那张权重表，以及 RoPE 两个例子的点积相等。）</p>
+<h3 id="21-head_dim-与-d_model-已经解耦" class="anchored" data-num="2.1"><span class="clause">2.1</span><span class="htext">head_dim 与 d_model 已经解耦</span><button class="cite" type="button" data-ref="2.1" aria-label="复制章节引用">§</button></h3>
+<p><code>head_dim = d_model / n_heads</code> 只是原始论文的<strong>约定</strong>（512/8=64），不是数学要求。</p>
+<p><strong>真正的形状约束只有两条</strong>：Q 和 K 的 head_dim 必须相同（点积要求）；<code>W_O</code> 的输出必须是 <code>d_model</code>（残差要求）。中间那个宽度 <code>n_h × d_head</code> <strong>完全自由</strong>。</p>
+<p>Gemma 2 全系都不遵守约定：</p>
+<table><caption><span class="fignum">表 2-3</span></caption>
+<thead>
+<tr>
+<th>型号</th>
+<th style="text-align: right;">d_model</th>
+<th style="text-align: right;">heads</th>
+<th style="text-align: right;">d_model/heads</th>
+<th style="text-align: right;">实际 head_dim</th>
+<th>内部宽度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2B</td>
+<td style="text-align: right;">2304</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">288</td>
+<td style="text-align: right;"><strong>256</strong></td>
+<td>2048（窄）</td>
+</tr>
+<tr>
+<td>9B</td>
+<td style="text-align: right;">3584</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">224</td>
+<td style="text-align: right;"><strong>256</strong></td>
+<td>4096（<strong>宽于 d_model</strong>）</td>
+</tr>
+<tr>
+<td>27B</td>
+<td style="text-align: right;">4608</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">144</td>
+<td style="text-align: right;"><strong>128</strong></td>
+<td>4096（窄）</td>
+</tr>
+</tbody>
+</table>
+<p>9B 那行说明这不是单向的"瓶颈设计"，两个维度是<strong>各自独立调参</strong>的。</p>
+<p><strong>为什么 27B 选 128 不选 144</strong>：</p>
+<ol>
+<li><strong>硬件</strong> — FlashAttention 等 kernel 通常只对 <code>head_dim ∈ {64,128,256}</code> 优化。144 = 16×9 带因子 3，要 pad 到 160/192，白白浪费</li>
+<li><strong>KV cache 与 d_model 解耦</strong> — KV cache ∝ <code>n_kv × d_head</code>，可以放大 d_model 而不让 cache 跟着膨胀</li>
+<li><strong>d_model 是为别的事选的</strong> — 4608 = 512×9，方便张量并行切分</li>
+</ol>
+<p><strong>实际后果（会算错）</strong>：</p>
+<ul>
+<li>KV cache 用 144 算 → 424 KiB，比真实的 368 KiB 多 15%</li>
+<li><code>W_Q</code> 会被算成 4608×4608 = 21.2M，实际 4608×4096 = 18.9M</li>
+</ul>
+<blockquote>
+<p><strong><code>head_dim</code> 必须从 config 读，绝不能自己除。</strong></p>
+</blockquote>
+<p><strong>趋势</strong>：Gemma 3 27B（5376/32 = 168 ≠ 128）、DeepSeek-V3 的 MLA（见 <a href="#211-mla把-kv-cache-再压一个数量级">2.11</a>）都解耦了。<code>head_dim</code> 锁在 128 附近由 kernel 决定，<code>d_model</code> 和 <code>n_heads</code> 各按容量和并行度独立调。</p>
+<h3 id="22-先投影再切头" class="anchored" data-num="2.2"><span class="clause">2.2</span><span class="htext">先投影，再切头</span><button class="cite" type="button" data-ref="2.2" aria-label="复制章节引用">§</button></h3>
+<p><strong>"把 4608 切成 32 段"是错误的说法</strong>，正确流程：</p>
+<pre><code>x:  [ x₁ ... x₄₆₀₈ ]              ← 残差流
+      ↓ 乘 4608 × 4096 的稠密矩阵 W_Q
+q:  [ q₁ ... q₄₀₉₆ ]              ← 每个 q 都是全部 4608 个数的加权和
+      ↓  ← 到这一步才切
+    头1: q₁..q₁₂₈ ┊ 头2: q₁₂₉..q₂₅₆ ┊ ... ┊ 头32
+</code></pre>
+<p><strong>切的是投影之后的 4096，不是原来的 4608。</strong> 第 1 个头看的 128 个数是<strong>全部 4608 个分量的 128 种加权组合</strong>，x 的每个分量都参与了每个头。</p>
+<p><strong>4096 &lt; 4608 意味着压缩，不是截断</strong>：</p>
+<ul>
+<li>截断 = 后 512 个数扔了</li>
+<li>压缩 = 4608 个数揉进 4096 个格子，损失均匀摊开</li>
+</ul>
+<p>更重要的是<strong>残差流本身没被削窄</strong>。<code>残差流 = 残差流 + W_O(注意力输出)</code>，原有 4608 维信息一个没少，注意力只是<strong>加</strong>了一份活在 4096 维子空间里的贡献。</p>
+<p><strong>真正紧的瓶颈不在这</strong>：</p>
+<table><caption><span class="fignum">表 2-4</span></caption>
+<thead>
+<tr>
+<th>瓶颈</th>
+<th style="text-align: right;">压缩比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4608 → 4096</td>
+<td style="text-align: right;">11%</td>
+</tr>
+<tr>
+<td>每个头只有 128 维</td>
+<td style="text-align: right;">4608 → 128，<strong>97%</strong></td>
+</tr>
+<tr>
+<td>GQA：32 个 Q 头共用 16 组 KV</td>
+<td style="text-align: right;">一半 KV 被共享</td>
+</tr>
+</tbody>
+</table>
+<p><strong>换来了什么</strong>：每层省 7.1M 参数（46 层共 326M），KV cache 省 11%（414 → 368 KiB）。</p>
+<h3 id="23-softmax-归一化的轴" class="anchored" data-num="2.3"><span class="clause">2.3</span><span class="htext">Softmax 归一化的轴</span><button class="cite" type="button" data-ref="2.3" aria-label="复制章节引用">§</button></h3>
+<p><strong>精确表述</strong>：对某一个头里的某一个 query，它对所有可见 key 的注意力之和 = 1。</p>
+<p><strong>从 q、k 到注意力权重，一共三步</strong>（第 h 个头，第 i 个位置的 query 看第 j 个位置的 key）：</p>
+<p>$$\underbrace{s^{(h)}_{ij} = \frac{q^{(h)}_i \cdot k^{(h)}_j}{\sqrt{d_{\text{head}}}}}_{\text{① 打分}} \qquad \underbrace{s^{(h)}_{ij} \leftarrow -\infty \;\;(j \text{ 不可见时})}_{\text{② mask}} \qquad \underbrace{A^{(h)}_{ij} = \frac{\exp(s^{(h)}_{ij})}{\sum_{j'} \exp(s^{(h)}_{ij'})}}_{\text{③ softmax}}$$</p>
+<table><caption><span class="fignum">表 2-5</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+<th>Gemma 2 27B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$q^{(h)}_i$</td>
+<td>第 i 个 token 在第 h 个头的 query 向量（<a href="#22-先投影再切头">2.2</a> 投影、切头之后）</td>
+<td>128 维</td>
+</tr>
+<tr>
+<td>$k^{(h)}_j$</td>
+<td>第 j 个 token 在同一头（GQA 下是同一组，见 <a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a>）的 key 向量</td>
+<td>128 维</td>
+</tr>
+<tr>
+<td>$s^{(h)}_{ij}$</td>
+<td><strong>打分</strong>（logit）：缩放后的点积，任意实数</td>
+<td>—</td>
+</tr>
+<tr>
+<td>$\sqrt{d_{\text{head}}}$</td>
+<td>缩放因子</td>
+<td>⚠️ 用的是 $\sqrt{144} = 12$，不是 $\sqrt{128}$（见 <a href="A-errata.html#a3-gemma-2-27b-特有的缩放因子">A.3</a>）</td>
+</tr>
+<tr>
+<td>$A^{(h)}_{ij}$</td>
+<td><strong>注意力权重</strong>：softmax 之后，非负、行和为 1</td>
+<td>—</td>
+</tr>
+<tr>
+<td>$j'$</td>
+<td>分母里的求和变量，遍历第 i 行所有可见的 key</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>整张表写成矩阵就是 $S^{(h)} = Q^{(h)}K^{(h)\top}/\sqrt{d_{\text{head}}}$、$A^{(h)} = \text{softmax}(S^{(h)})$（逐行做），再乘 $V$ 得到输出 $A^{(h)}V^{(h)}$。<strong>本文统一用小写 $s_{ij}$ 表示打分、$A$ 表示注意力权重</strong>；<a href="09-memory-compute.html#97-flashattention分块与在线-softmax">9.7</a> 沿用 FlashAttention 论文的记号，那里的 $S$ 就是这里的 $s_{ij}$ 排成的矩阵，$P$ 就是这里的 $A$。</p>
+<p><strong>每一步在干什么</strong>：</p>
+<ul>
+<li><strong>① 打分</strong>：点积衡量"q 问的问题"和"k 宣传的内容"对不对得上（<a href="#24-token-mixing-vs-channel-mixing">2.4</a>）。<strong>为什么除以 $\sqrt{d_{\text{head}}}$</strong>：原论文的解释是，若 q、k 的各分量独立、均值 0、方差 1，点积 $\sum_{c=1}^{d} q_c k_c$ 的方差就是 d——维度越大，打分的数值越大，softmax 会被推到梯度极小的饱和区。除以 $\sqrt d$ 正好把方差拉回 1</li>
+<li><strong>② mask</strong>：因果 mask 把 $j &gt; i$ 的打分设为 $-\infty$，Gemma 局部层再把超出 4096 滑动窗口的也设掉。$e^{-\infty} = 0$，这些位置的权重恰好为 0，也不进分母</li>
+<li><strong>③ softmax</strong>：取指数把所有打分变成正数，再除以这一行的总和，行和就等于 1。softmax 本身的性质（平移不变、指数放大差异、永不为零）见 <a href="11-math.html#113-概率论">11.3</a></li>
+</ul>
+<p><strong>数值例子</strong>（下面那张表 q₃ 那一行是怎么来的；只有 4 个位置，q₃ 只能看 k₁~k₃）：</p>
+<table><caption><span class="fignum">表 2-6</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">k₁</th>
+<th style="text-align: right;">k₂</th>
+<th style="text-align: right;">k₃</th>
+<th style="text-align: right;">k₄</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原始点积 $q_3 \cdot k_j$</td>
+<td style="text-align: right;">4.0</td>
+<td style="text-align: right;">0.0</td>
+<td style="text-align: right;">17.4</td>
+<td style="text-align: right;">（不可见）</td>
+</tr>
+<tr>
+<td>① 除以 $\sqrt{144} = 12$</td>
+<td style="text-align: right;">0.333</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.450</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td>② mask</td>
+<td style="text-align: right;">0.333</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1.450</td>
+<td style="text-align: right;">$-\infty$</td>
+</tr>
+<tr>
+<td>$\exp(\cdot)$</td>
+<td style="text-align: right;">1.396</td>
+<td style="text-align: right;">1.000</td>
+<td style="text-align: right;">4.263</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>③ 除以总和 6.659</td>
+<td style="text-align: right;"><strong>0.21</strong></td>
+<td style="text-align: right;"><strong>0.15</strong></td>
+<td style="text-align: right;"><strong>0.64</strong></td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<p>对照：如果<strong>不除</strong> $\sqrt{d}$，直接对 [4.0, 0, 17.4] 做 softmax，结果是 [0.0000015, 0.00000003, 0.999998]——几乎全部压在 k₃ 上，另外两个位置的梯度接近 0，这就是原论文说的"饱和区"。</p>
+<p class="warn">⚠️ 实际代码不会直接算 $\exp(s_{ij})$：打分一大就会上溢。标准做法是每行先减去这一行的最大值再取指数（结果不变），<a href="09-memory-compute.html#97-flashattention分块与在线-softmax">9.7</a> 的在线 softmax 就建立在这个技巧上。</p>
+<p><strong>三个细节</strong>：</p>
+<ol>
+<li><strong>包括自己</strong> — <code>q_i</code> 和 <code>k_i</code> 那一项也在分母里，且权重往往不小</li>
+<li><strong>"所有"要打折</strong> — causal mask 下只能看 <code>j ≤ i</code>；Gemma 局部层还有 4096 窗口</li>
+<li><strong>头与头不竞争</strong> — 32 个头各自有完整的 1.0 预算，一层里有 <code>32 × t</code> 行，每行独立等于 1</li>
+</ol>
+<p><strong>行随机，不是双随机</strong>：</p>
+<pre><code>        k₁     k₂     k₃     k₄
+q₁     1.00    ·      ·      ·      → 行和 1.00 ✓
+q₂     0.62   0.38    ·      ·      → 行和 1.00 ✓
+q₃     0.21   0.15   0.64    ·      → 行和 1.00 ✓
+q₄     0.30   0.09   0.11   0.50    → 行和 1.00 ✓
+      ─────  ─────  ─────  ─────
+列和   2.13   0.62   0.75   0.50    ← 无约束
+</code></pre>
+<p>含义：<strong>分配出去的注意力守恒，被别人关注的量不设限。</strong></p>
+<p><strong>Attention sink</strong>：因为行和被强制为 1，模型没法"谁都不看"。不需要上下文时，那 1.0 必须找地方倒掉，于是自发倾泻到 BOS 或句首标点上。这不是 bug，是归一化约束的必然产物——也是 StreamingLLM 那类方法必须保留最前面几个 token 的原因。</p>
+<h3 id="24-token-mixing-vs-channel-mixing" class="anchored" data-num="2.4"><span class="clause">2.4</span><span class="htext">token mixing vs channel mixing</span><button class="cite" type="button" data-ref="2.4" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 2-7</span></caption>
+<thead>
+<tr>
+<th>步骤</th>
+<th>混合方向</th>
+<th>可训练参数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>xW_Q, xW_K, xW_V</code></td>
+<td>跨<strong>特征</strong></td>
+<td>✅</td>
+</tr>
+<tr>
+<td><code>QKᵀ</code></td>
+<td>跨<strong>位置</strong></td>
+<td>❌</td>
+</tr>
+<tr>
+<td>softmax</td>
+<td>都不跨（逐行归一化）</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><code>A·V</code></td>
+<td>跨<strong>位置</strong></td>
+<td>❌</td>
+</tr>
+<tr>
+<td><code>·W_O</code></td>
+<td>跨<strong>特征</strong></td>
+<td>✅</td>
+</tr>
+<tr>
+<td>FFN 三个矩阵</td>
+<td>跨<strong>特征</strong></td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>所有参数都在做 channel mixing。跨位置的两步，一个参数都没有。</strong></p>
+</blockquote>
+<p><strong>静态 vs 动态混合</strong>：</p>
+<ul>
+<li>FFN 的 channel mixing 是<strong>静态的</strong> — 矩阵训完固定，对任何输入都一样</li>
+<li>Attention 的 token mixing 是<strong>动态的</strong> — 混合权重 <code>A</code> 每次前向现算，看不同句子结果完全不同</li>
+</ul>
+<p><code>W_Q</code>/<code>W_K</code> 学的不是混合权重，而是<strong>"怎么算出混合权重"的规则</strong>：</p>
+<ul>
+<li><code>W_Q</code> — 这个词该问什么问题</li>
+<li><code>W_K</code> — 这个词该对外宣传自己是什么</li>
+<li>点积 = 问题和宣传对不对得上</li>
+</ul>
+<p>所以 attention 叫 <strong>data-dependent routing</strong>。</p>
+<p><strong>W_Q 和 FFN 矩阵的区别</strong>：结构上<strong>没有任何区别</strong>，都是 <code>4608 × N</code> 的稠密矩阵，都逐位置独立作用。区别 100% 在下游怎么用它的输出——FFN 的输出留在自己这个词里，<code>W_Q</code> 的输出拿去和别的词的 K 点积。</p>
+<p><strong>注意力矩阵 A 不是学出来的</strong>——它不存在于模型文件里，是每次前向临时算出又扔掉的。存盘的只有 <code>W_Q/W_K/W_V/W_O</code>。这也是 Transformer 能处理任意长度序列的原因：A 的尺寸是 <code>t × t</code>，参数量与 t 无关。</p>
+<p><strong>图形化</strong>（行=位置，列=特征）：</p>
+<pre><code>自注意力：沿位置轴（竖着混）    全连接：沿特征轴（横着混）
+      特征 →                        特征 →
+  词1  ░░█░░                    词1  ░░░░░
+  词2  ░░█░░                    词2  ░░░░░
+  词3  ░░█░░                    词3  █████
+  词4  ░░█░░                    词4  ░░░░░
+</code></pre>
+<p><strong>严格说注意力内部大部分也是 position-wise 的</strong>——四个投影都逐位置独立，真正跨位置的只有 <code>A·V</code>。</p>
+<h3 id="25-gqa为什么-kv-比-q-窄一半" class="anchored" data-num="2.5"><span class="clause">2.5</span><span class="htext">GQA：为什么 K/V 比 Q 窄一半</span><button class="cite" type="button" data-ref="2.5" aria-label="复制章节引用">§</button></h3>
+<p><strong>三种方案的对照</strong>：</p>
+<table><caption><span class="fignum">表 2-8</span></caption>
+<thead>
+<tr>
+<th>方案</th>
+<th style="text-align: right;">Q 头</th>
+<th style="text-align: right;">KV 头</th>
+<th style="text-align: right;">KV cache</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MHA（多头，2017 原版）</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">100%</td>
+</tr>
+<tr>
+<td><strong>GQA（分组，Gemma 2 用）</strong></td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;"><strong>16</strong></td>
+<td style="text-align: right;"><strong>50%</strong></td>
+</tr>
+<tr>
+<td>MQA（多查询）</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">3%</td>
+</tr>
+</tbody>
+</table>
+<p>MHA 是每个 Q 头配一个专属的 K/V 头。MQA 走另一个极端，全部 Q 头共用 1 组。<strong>GQA 是中间路线</strong>：分成 16 组，每组 2 个 Q 头共享一组 K/V。</p>
+<pre><code>MHA          GQA（每 2 个 Q 头一组）
+Q₁ Q₂ Q₃ Q₄       Q₁ Q₂    Q₃ Q₄
+ │  │  │  │        ╲  ╱      ╲  ╱
+K₁ K₂ K₃ K₄        KV₁       KV₂
+</code></pre>
+<p><strong>投影矩阵的宽度直接跟着头数走</strong>：</p>
+<p>$$W_Q \text{ 输出} = 32 \times 128 = 4096 \qquad W_K, W_V \text{ 输出} = \mathbf{16} \times 128 = \mathbf{2048}$$</p>
+<p>所以 <code>W_K</code>/<code>W_V</code> 的参数量正好是 <code>W_Q</code> 的一半（9.4M vs 18.9M）。</p>
+<p><strong>这是架构决策，不是部署优化</strong></p>
+<p>这个层次差别最容易搞混：</p>
+<table id="tab-when-fixed"><caption><span class="fignum">表 2-9</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>什么时候定</th>
+<th>能不能事后改</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GQA / MLA</strong>（MLA 见 <a href="#211-mla把-kv-cache-再压一个数量级">2.11</a>）</td>
+<td><strong>建模时</strong>，写进 config</td>
+<td>❌ 改了权重就报废</td>
+</tr>
+<tr>
+<td>量化（见 <a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a>）/ FlashAttention / PagedAttention</td>
+<td>部署时</td>
+<td>✅ 随便换</td>
+</tr>
+<tr>
+<td>投机解码 / chunked prefill</td>
+<td>运行时</td>
+<td>✅ 随便开关</td>
+</tr>
+</tbody>
+</table>
+<p><code>n_kv_heads = 16</code> 写进 config 的那一刻，<code>W_K</code> 的形状就是 4608 × 2048，从随机初始化的第一步起就是这个尺寸。<strong>它和 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> 的<a href="09-memory-compute.html#tab-arith-methods">表 9-9</a>里其他提升算术强度的手段不是一类东西——别的都能在训好的模型上加，GQA 必须一开始就选。</strong></p>
+<p><strong>训练时的两个影响</strong></p>
+<p><strong>① 参数量少了。</strong> 每层 <code>W_K</code> + <code>W_V</code> 从 MHA 的 37.7M 降到 18.9M，46 层共省 <strong>868M</strong>——这些参数从一开始就不存在，不是训完剪掉的。</p>
+<p><strong>② 梯度天然聚合。</strong> MHA 里 <code>K[0]</code> 只服务 <code>Q[0]</code>，梯度来源单一。GQA 里 <code>K[0]</code> 同时被 <code>Q[0]</code> 和 <code>Q[1]</code> 用，反向传播时两股梯度加到同一块权重上：</p>
+<p>$$\frac{\partial L}{\partial W_K^{(0)}} = \left.\frac{\partial L}{\partial W_K^{(0)}}\right|_{Q_0} + \left.\frac{\partial L}{\partial W_K^{(0)}}\right|_{Q_1}$$</p>
+<p>结构上和 tied embedding 那个 $g^{\text{in}} + g^{\text{out}}$ 是同一件事——<strong>共享权重 = 梯度求和</strong>（见 <a href="05-backprop.html#55-梯度的稀疏与稠密">5.5</a>）。</p>
+<p>后果是这组 K/V 被训练成"对两个 Q 头都好用"的<strong>折中表示</strong>，而不是为单个头定制。<strong>这才是 GQA 真正的质量代价所在，也是它无法事后加装的原因：权重必须在这个约束下长出来。</strong></p>
+<p><strong>例外：uptraining 可以低价补票</strong></p>
+<p>GQA 论文的核心贡献之一恰恰是——已训好的 MHA 模型可以改造成 GQA：</p>
+<ol>
+<li>每组的多个 K/V 头<strong>取平均</strong>（mean-pool）合成一个</li>
+<li>用约 <strong>5% 的原始预训练算力</strong>继续训一小段</li>
+</ol>
+<p>论文报告这样恢复的模型质量接近从头训的 GQA。Llama 2 的 34B / 70B 走的就是这条路。</p>
+<p>用 mean-pool 而不是随便挑一个头，正是为了保留组内那几个头的共同信息——和上面"折中表示"是同一个逻辑。</p>
+<p><strong>repeat_kv：16 头复制成 32 头</strong></p>
+<p>解码一个 token（历史长度 t）时的形状变化：</p>
+<pre><code>Q（现算）        [32, 1, 128]
+K（从 cache 取） [16, t, 128]   ← 存的就是 16 份
+                      ↓ repeat_kv，每份复制 2 遍
+                 [32, t, 128]   ← 形状对齐
+                      ↓
+QKᵀ              [32, 1, t]
+</code></pre>
+<p>复制出来的是<strong>完全相同的数据</strong>，不携带任何新信息，纯粹为了让形状对上。因为 attention 是逐头独立计算的，Q 有 32 个头就要跑 32 次，每次都得有一个对应的 <code>K[i]</code>。</p>
+<p><code>n_rep = 32 / 16 = 2</code>，配对方式是相邻的 Q 头共享：</p>
+<table><caption><span class="fignum">表 2-10</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">KV 头</th>
+<th>服务的 Q 头</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td>0, 1</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td>2, 3</td>
+</tr>
+<tr>
+<td style="text-align: right;">…</td>
+<td>…</td>
+</tr>
+<tr>
+<td style="text-align: right;">15</td>
+<td>30, 31</td>
+</tr>
+</tbody>
+</table>
+<p><strong>分工</strong>：存储 16 头（省的是这里），计算 32 头（和 MHA 一样）。</p>
+<p><strong>实际不会真的复制</strong>：<code>repeat_kv</code> 是 HuggingFace 参考实现的朴素写法。生产 kernel（FlashAttention、PagedAttention）直接让 2 个 Q 头读同一块 KV 显存，一次读入 SRAM 供两个头用——既不多占显存，还把 HBM 读取量真的减半了。所以优化实现里 GQA 的收益比朴素实现更大。</p>
+<p><strong>FLOPs 到底省不省</strong></p>
+<p>省，但很少。attention 核心（<code>QKᵀ</code>、<code>A·V</code>）确实不省，<strong>但投影那一步省了</strong>，因为 <code>W_K</code>/<code>W_V</code> 只有一半大：</p>
+<table><caption><span class="fignum">表 2-11</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">每层每 token 的 QKV 投影</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>若用 MHA</td>
+<td style="text-align: right;">113.2 MFLOPs</td>
+</tr>
+<tr>
+<td>GQA-16</td>
+<td style="text-align: right;"><strong>75.5 MFLOPs</strong></td>
+</tr>
+</tbody>
+</table>
+<p>46 层累计省 <strong>1.74 GFLOPs</strong>，占总量（56.2 → 54.5 GFLOPs）约 <strong>3%</strong>。</p>
+<blockquote>
+<p><strong>GQA 省约 3% 的 FLOPs，省 50% 的 KV cache。收益压倒性地在显存和带宽，但不是零。</strong></p>
+</blockquote>
+<h3 id="26-为什么甜点区落在-816-组" class="anchored" data-num="2.6"><span class="clause">2.6</span><span class="htext">为什么甜点区落在 8~16 组</span><button class="cite" type="button" data-ref="2.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>先说清楚：没有能预测出"8"的理论。</strong> GQA 论文是先做实验再解释的。下面几条机制让这个数字显得合理，但不是推导——如果当初实验结果是 4 或 32，同样能编出自洽的故事。</p>
+<p>不过其中有一条是硬约束，它解释了为什么下限卡在 8 而不是更低。</p>
+<p><strong>机制一：组内的注意力模式并没有被合并</strong></p>
+<p>最容易误解的地方。共享 K/V 之后，同组的两个 Q 头<strong>仍然有各自独立的 <code>W_Q</code></strong>：</p>
+<p>$$s_1 = q_1 \cdot k \qquad s_2 = q_2 \cdot k \qquad q_1 \neq q_2$$</p>
+<p>所以它们算出来的注意力分布依然不同，各看各的。<strong>被牺牲的不是"能不能有不同的模式"，而是"能在哪个子空间里匹配"。</strong></p>
+<p>用 <a href="#24-token-mixing-vs-channel-mixing">2.4</a> 的话说：<code>W_Q</code> 学的是"该问什么问题"，<code>W_K</code> 学的是"该宣传自己是什么"。GQA 保留了每个头独立提问的能力，只是让同组的头面对同一份宣传词。</p>
+<p><strong>机制二：key 子空间的预算</strong></p>
+<p>把每层所有 K 投影的总维度加起来，和残差流宽度比：</p>
+<table><caption><span class="fignum">表 2-12</span></caption>
+<thead>
+<tr>
+<th>方案</th>
+<th style="text-align: right;">key 空间总维度</th>
+<th style="text-align: right;">占 d_model (4608)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MHA (32)</td>
+<td style="text-align: right;">4096</td>
+<td style="text-align: right;">88.9%</td>
+</tr>
+<tr>
+<td><strong>GQA-16</strong></td>
+<td style="text-align: right;">2048</td>
+<td style="text-align: right;">44.4%</td>
+</tr>
+<tr>
+<td>GQA-8</td>
+<td style="text-align: right;">1024</td>
+<td style="text-align: right;">22.2%</td>
+</tr>
+<tr>
+<td><strong>MQA (1)</strong></td>
+<td style="text-align: right;"><strong>128</strong></td>
+<td style="text-align: right;"><strong>2.8%</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>MQA 为什么崩得明显，这一行就够了</strong>——全部 32 个头必须在同一个 128 维子空间里找匹配，而残差流有 4608 维，绝大部分信息在 K 侧根本无法被区分。</p>
+<p>2048 维为什么够用，可以接回 <a href="08-knowledge-storage.html#83-叠加superposition">8.3</a> 的叠加：近似正交方向的容量按 $e^{d\varepsilon^2}$ 走。d 从 4096 减到 2048，<strong>容量是开平方而不是减半</strong>——如果原来能装 $10^{40}$ 个方向，现在是 $10^{20}$，对一层需要区分的特征数来说依然绰绰有余。</p>
+<p class="warn">⚠️ 这个论证的前提是特征确实 packed 到接近 JL 上界，属于强假设。当直觉用，别当证明。</p>
+<p><strong>机制三：头本来就大量冗余</strong></p>
+<p>这可能是最实在的经验解释。有一整条线的研究表明多头注意力里大部分头是可裁的：</p>
+<ul>
+<li><strong>Michel et al. 2019</strong>（<em>Are Sixteen Heads Really Better than One?</em>）——测试时剪掉大比例的头，性能几乎不掉，很多层甚至可以只剩一个头</li>
+<li><strong>Voita et al. 2019</strong> —— 只有少数头是"专职"的（位置头、句法头、罕见词头），其余可剪</li>
+</ul>
+<p>如果一层里真正做不同工作的头本来就只有十来个，那么给 32 个 Q 头配 16 组 K/V <strong>根本不是约束</strong>——原本的多样性就没用满。</p>
+<p><strong>机制四：省的量按几何级数衰减</strong></p>
+<p>这是"甜点区必然存在"的原因，也是唯一能推出来的部分。KV cache 正比于组数，每次对半砍：</p>
+<table><caption><span class="fignum">表 2-13</span></caption>
+<thead>
+<tr>
+<th>从 → 到</th>
+<th style="text-align: right;">剩余 cache</th>
+<th style="text-align: right;"><strong>本次新增节省</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>32 → 16</td>
+<td style="text-align: right;">50%</td>
+<td style="text-align: right;"><strong>50 个百分点</strong></td>
+</tr>
+<tr>
+<td>16 → 8</td>
+<td style="text-align: right;">25%</td>
+<td style="text-align: right;">25</td>
+</tr>
+<tr>
+<td>8 → 4</td>
+<td style="text-align: right;">12.5%</td>
+<td style="text-align: right;">12.5</td>
+</tr>
+<tr>
+<td>4 → 2</td>
+<td style="text-align: right;">6.25%</td>
+<td style="text-align: right;">6.25</td>
+</tr>
+<tr>
+<td>2 → 1</td>
+<td style="text-align: right;">3.1%</td>
+<td style="text-align: right;">3.1</td>
+</tr>
+</tbody>
+</table>
+<p><strong>每砍一刀，收益减半。</strong> 而质量代价的走向正相反——前几刀几乎无感（机制三：冗余在被消耗），等冗余耗尽、机制二的子空间预算开始吃紧，代价就陡然上升。</p>
+<p>一条几何衰减的收益曲线，一条先平后陡的代价曲线，<strong>必然有拐点</strong>。拐点的存在是可预测的，位置是经验的。</p>
+<p><strong>机制五：张量并行是硬地板</strong></p>
+<p>这条最实在，也最少被提。TP 切分是按头切的。如果 <code>kv_heads &lt; TP 并行度</code>，同一个 KV 头就必须<strong>在多张卡上各存一份</strong>：</p>
+<pre><code>TP=8, kv_heads=8  →  每卡 1 组 KV        ✅ 内存真省了
+TP=8, kv_heads=4  →  每组被 2 张卡复制    ❌ 总占用回到 8 组的水平
+</code></pre>
+<p><strong>低于 TP 度之后，继续减 KV 头不再省任何内存。</strong> 而 TP=8 是当前的事实标准（单机 8 卡）。</p>
+<p>所以 8 不是一个软性的质量权衡点，而是<strong>继续往下走收益直接归零的位置</strong>。Gemma 2 27B 取 16，还额外留出了 TP=16 的余地。</p>
+<p><strong>归纳</strong></p>
+<table><caption><span class="fignum">表 2-14</span></caption>
+<thead>
+<tr>
+<th>边界</th>
+<th>卡在哪</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>上限（不用 32）</strong></td>
+<td>头本来就冗余，砍到一半白赚（机制三）</td>
+</tr>
+<tr>
+<td><strong>下限（不低于 8）</strong></td>
+<td>张量并行下再减不省内存（机制五）+ key 子空间开始不够（机制二）</td>
+</tr>
+<tr>
+<td><strong>拐点必然存在</strong></td>
+<td>收益几何衰减 vs 代价加速上升（机制四）</td>
+</tr>
+<tr>
+<td><strong>拐点恰好在 8</strong></td>
+<td>纯经验</td>
+</tr>
+</tbody>
+</table>
+<h3 id="27-cross-attention" class="anchored" data-num="2.7"><span class="clause">2.7</span><span class="htext">Cross-attention</span><button class="cite" type="button" data-ref="2.7" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：Q 来自解码器，K/V 来自编码器。</strong></p>
+<p>自注意力里 Q、K、V 都从同一序列算出。cross-attention 唯一的改动就是把 K/V 的来源换掉：</p>
+<p>$$\text{Self}: \; Q,K,V = xW_Q,\, xW_K,\, xW_V \qquad \text{Cross}: \; Q = \underbrace{y}_{\text{解码器}}W_Q, \;\; K,V = \underbrace{x}_{\text{编码器输出}}W_K, W_V$$</p>
+<p>其余部分——softmax、多头、$W_O$、残差——<strong>一模一样</strong>。它不是新机制，只是同一个机制换了数据来源。</p>
+<p>用 <a href="#24-token-mixing-vs-channel-mixing">2.4</a> 那套说法：$W_Q$ 学"目标端这个位置该问什么"，$W_K$ 学"源端这个位置该宣传什么"。cross-attention 就是让<strong>译文去查原文</strong>。</p>
+<p><strong>三种注意力的对照</strong>（源长 $S$、目标长 $T$）：</p>
+<table><caption><span class="fignum">表 2-15</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>Q 来自</th>
+<th>K/V 来自</th>
+<th>注意力矩阵</th>
+<th>mask</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编码器自注意力</td>
+<td>源</td>
+<td>源</td>
+<td>$S \times S$</td>
+<td>无（双向）</td>
+</tr>
+<tr>
+<td>解码器自注意力</td>
+<td>目标</td>
+<td>目标</td>
+<td>$T \times T$</td>
+<td><strong>因果</strong></td>
+</tr>
+<tr>
+<td><strong>交叉注意力</strong></td>
+<td><strong>目标</strong></td>
+<td><strong>源</strong></td>
+<td>$T \times S$</td>
+<td><strong>无因果 mask</strong></td>
+</tr>
+</tbody>
+</table>
+<p>两个关键点：</p>
+<ol>
+<li><strong>注意力矩阵是长方形的</strong>——自注意力永远是方阵，cross-attention 一般不是</li>
+<li><strong>没有因果 mask</strong>——生成第 1 个词时就能看到整句原文，完全合理；因果性只约束目标端自己。（但仍需 padding mask，源句长短不一）</li>
+</ol>
+<p><strong>数据流</strong></p>
+<pre><code>编码器（双向读完整源文）
+   &quot;The cat sat&quot;
+        ↓
+   编码器输出 [S, d] ──────┐
+                          │  一次算好 K/V，之后反复用
+解码器每层三个子层：        ↓
+   &quot;猫&quot; → 自注意力(因果) → 交叉注意力(Q 从这来) → FFN → &quot;坐&quot;
+</code></pre>
+<p><strong>decoder 层有三个子层</strong>，比 decoder-only 多一个，所以每层多一套 $W_Q/W_K/W_V/W_O$。</p>
+<p>还有个容易忽略的自由度：$W_K, W_V$ 把<strong>编码器的</strong> $d_{model}$ 映射到解码器的头维度——<strong>两侧的 $d_{model}$ 可以不一样</strong>。Whisper 就利用了这点。</p>
+<p><strong>历史：cross-attention 才是原版</strong></p>
+<table><caption><span class="fignum">表 2-16</span></caption>
+<thead>
+<tr>
+<th>年份</th>
+<th>事件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2014</td>
+<td>Bahdanau——attention 诞生，<strong>就是 cross-attention</strong>（RNN 解码器查 RNN 编码器状态）</td>
+</tr>
+<tr>
+<td>2017</td>
+<td>Vaswani——<strong>self-attention 才被提出</strong>，把 attention 转向序列内部</td>
+</tr>
+</tbody>
+</table>
+<p>Attention 最初的动机就是解决 seq2seq 的信息瓶颈：原来整句原文要压进一个固定向量，长句必然丢信息。也因此 <strong>cross-attention 矩阵有很强的可解释性</strong>——翻译模型里它近似就是词对齐表，画出来能看到 "cat" 对上"猫"。self-attention 的注意力图就没这么干净。</p>
+<p><strong>KV cache 的差别很大</strong></p>
+<table><caption><span class="fignum">表 2-17</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>缓存内容</th>
+<th>随生成增长吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解码器自注意力</td>
+<td>已生成的 $T$ 个 token 的 K/V</td>
+<td>✅ 每步 +1</td>
+</tr>
+<tr>
+<td><strong>交叉注意力</strong></td>
+<td>源序列的 $S$ 个 K/V</td>
+<td>❌ <strong>算一次，固定不变</strong></td>
+</tr>
+</tbody>
+</table>
+<p>编码器输出在解码开始前就定了，源端 K/V <strong>整个生成过程算一次就够</strong>。HF 的 encoder-decoder 模型每层缓存 4 个张量（自注意力 K/V + 交叉注意力 K/V），后两个是静态的。</p>
+<p><strong>所以对"输入长、输出短"的任务，encoder-decoder 在 cache 上有真实优势</strong>——Whisper 把 30 秒音频编码一次，之后每个字都白嫖那份 K/V。换成 decoder-only，音频 token 会一直躺在不断增长的同一个 cache 里。</p>
+<p><strong>Decoder-only 怎么做到同样的事</strong></p>
+<p>直接拼接，靠因果 mask：</p>
+<pre><code>[原文 tokens] [分隔符] [译文 tokens]
+ ←── 译文的每个位置都能回看这一段 ──→
+</code></pre>
+<p>功能等价，但两处不同：</p>
+<ol>
+<li><strong>原文只能被因果地看一遍</strong>，不能双向编码（除非用 prefix-LM mask：前缀双向、续写因果）</li>
+<li><strong>原文的 K/V 混在同一个不断增长的 cache 里</strong>，不再是独立的固定块</li>
+</ol>
+<p>换来的是架构简单——一个栈、一套词表、没有两套 $d_{model}$ 要对齐。<a href="01-basics.html#15-输入输出词表能不能不同">1.5</a> 讲的"输入输出词表能不能不同"，根源也在这：<strong>cross-attention 那条路上没有回灌，所以源端词表可以独立</strong>。</p>
+<p><strong>现在哪里还在用</strong></p>
+<table><caption><span class="fignum">表 2-18</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th>编码</th>
+<th>解码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whisper</td>
+<td>音频频谱</td>
+<td>文本</td>
+</tr>
+<tr>
+<td>部分 VLM（如 Flamingo 系）</td>
+<td>图像</td>
+<td>文本</td>
+</tr>
+<tr>
+<td>T5 / 翻译专用模型</td>
+<td>源语言</td>
+<td>目标语言</td>
+</tr>
+</tbody>
+</table>
+<p>判断标准很实用：<strong>当输入不是"可以续写下去的同类东西"时，把它塞进同一个自回归序列就很别扭</strong>，这时 cross-attention 更自然。反过来，LLaVA 那类把图像投影成软 token 直接插进文本流的做法走的是 decoder-only 路线——两条路都能通。</p>
+<h3 id="28-rope把位置写成旋转角" class="anchored" data-num="2.8"><span class="clause">2.8</span><span class="htext">RoPE：把位置写成旋转角</span><button class="cite" type="button" data-ref="2.8" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：RoPE 不往残差流里加任何东西，而是在算点积之前，把 q 和 k 按各自的位置转一个角度。转完以后，两者的点积只和"差了几个位置"有关。</strong></p>
+<p><strong>先说为什么需要位置编码。</strong> <a href="#24-token-mixing-vs-channel-mixing">2.4</a> 说过，跨位置的两步（$QK^\top$、$A\cdot V$）一个参数都没有，四个投影又都逐位置独立。所以如果什么都不加，在双向注意力里把句子里的词打乱顺序，每个词得到的输出只是跟着换了位置，内容完全不变（因果 mask 会带进一点顺序信息，见 <a href="#210-rope-之外alibi-与-nope">2.10</a>）。"狗咬人"和"人咬狗"对它来说是同一件事。位置信息必须从外面塞进去。</p>
+<p><strong>两种塞法</strong>：</p>
+<table><caption><span class="fignum">表 2-19</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>做法</th>
+<th>代表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>加在输入上（绝对位置）</td>
+<td>第 m 个位置的 embedding 加上一个位置向量 $p_m$</td>
+<td>原始 Transformer 的正弦编码、GPT-2 的可学习位置表</td>
+</tr>
+<tr>
+<td>加在注意力里（相对位置）</td>
+<td>只改 q·k 的打分，不碰残差流</td>
+<td><strong>RoPE</strong>、ALiBi、T5 bias</td>
+</tr>
+</tbody>
+</table>
+<p>Gemma 2、Llama、Qwen、DeepSeek 都用 RoPE。这也是 <a href="04-normalization-residual.html#42-几何图像投影与缩放">4.2</a> 那句"Gemma 用 RoPE，没有加性位置编码"的出处。</p>
+<p><strong>机制：两两一组，各自旋转</strong></p>
+<p>把 128 维的 q 拆成 64 对 $(q_{2i}, q_{2i+1})$，每一对看成平面上的一个点。第 m 个位置的 q，第 i 对转 $m\theta_i$ 角：</p>
+<p>$$\begin{pmatrix} q'_{2i} \\ q'_{2i+1} \end{pmatrix} = \begin{pmatrix} \cos m\theta_i & -\sin m\theta_i \\ \sin m\theta_i & \cos m\theta_i \end{pmatrix} \begin{pmatrix} q_{2i} \\ q_{2i+1} \end{pmatrix}$$</p>
+<p>k 也一样，只是用它自己的位置 n。记作 $q'_m = R_m q$、$k'_n = R_n k$。</p>
+<p><strong>为什么点积只剩相对位置</strong>：旋转矩阵有两个性质，$R_m^\top = R_{-m}$（转回去），$R_{-m}R_n = R_{n-m}$（转两次 = 转角度之和）。于是</p>
+<p>$$q'^\top_m k'_n = (R_m q)^\top (R_n k) = q^\top R_m^\top R_n\, k = q^\top R_{n-m}\, k$$</p>
+<p>绝对位置 m、n 消掉了，只剩 $n-m$。（<a href="#23-softmax-归一化的轴">2.3</a> 的打分还要再除以 $\sqrt{d_{\text{head}}}$，这是个常数，不影响这里的结论。）用二维平面想更直观：两个向量同时转同一个角度，夹角不变，点积不变；所以只有"两者各转了多少"的<strong>差</strong>会影响结果。</p>
+<p><strong>数值验证</strong>（随机 128 维 q、k，$\theta$ 按下式取）：</p>
+<table><caption><span class="fignum">表 2-20</span></caption>
+<thead>
+<tr>
+<th>(m, n)</th>
+<th style="text-align: right;">相对距离</th>
+<th style="text-align: right;">$q'^\top_m k'_n$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(10, 3)</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3.81497</td>
+</tr>
+<tr>
+<td>(1007, 1000)</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3.81497</td>
+</tr>
+<tr>
+<td>(7, 0)</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">3.81497</td>
+</tr>
+</tbody>
+</table>
+<p>三者在 $10^{-12}$ 内相等。旋转也不改变向量长度（$\|q'\| = \|q\|$），所以 RoPE 只动方向，不动 <a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a> 那套尺度。</p>
+<p><strong>频率怎么设</strong></p>
+<p>$$\theta_i = b^{-2i/d}, \qquad i = 0, 1, \dots, \tfrac{d}{2}-1$$</p>
+<p>$d$ 是 head_dim（Gemma 2 27B 为 128），$b$ 叫 <strong>base</strong>（config 里的 <code>rope_theta</code>），原论文和 Gemma 2 都取 10000。（RoFormer 式 (15) 写成 $10000^{-2(i-1)/d}$、$i$ 从 1 起，和这里是同一组数；但它 §3.3 证远程衰减时又写成 $10000^{-2i/d}$，论文自己前后差了一位下标，不影响结论。）</p>
+<p>这是一组<strong>几何级数</strong>，从转得最快到转得最慢排开。换成"转一整圈要走多少个 token"（波长 $\lambda_i = 2\pi/\theta_i$）更好理解：</p>
+<table><caption><span class="fignum">表 2-21</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">第 i 对</th>
+<th style="text-align: right;">$\theta_i$</th>
+<th style="text-align: right;">波长 $\lambda_i$（token）</th>
+<th>能分辨什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">6.3</td>
+<td>相邻几个词的先后</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">$10^{-1}$</td>
+<td style="text-align: right;">63</td>
+<td>短语内</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">$10^{-2}$</td>
+<td style="text-align: right;">628</td>
+<td>段落内</td>
+</tr>
+<tr>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">$10^{-3}$</td>
+<td style="text-align: right;">6,283</td>
+<td>篇章</td>
+</tr>
+<tr>
+<td style="text-align: right;">63</td>
+<td style="text-align: right;">$\approx 1.2\times10^{-4}$</td>
+<td style="text-align: right;"><strong>54,410</strong></td>
+<td>只够当"远/近"的粗刻度</td>
+</tr>
+</tbody>
+</table>
+<p>跟钟表一样：秒针分辨细节、时针分辨大范围，几根针合起来既精确又不重复。高频对负责近处的精细顺序，低频对负责远处的大致距离。</p>
+<p><strong>"远程衰减"</strong>：RoFormer 论文（§3.4.3，用 Abel 变换）证明了 $q^\top R_{n-m} k$ 的一个上界随 $|n-m|$ 增大而下降，意思是距离越远，打分天然越弱。⚠️ 这是对<strong>上界</strong>的结论，不是说每一对 q、k 的分数都单调衰减；实际模型的注意力也会跨很远去找东西。</p>
+<p><strong>RoPE 在代码里在哪一步</strong>：在 <a href="#22-先投影再切头">2.2</a> 投影、切头之后，点积之前，对 Q 和 K 做（<strong>不对 V 做</strong>）。因为它作用在 K 上，所以 KV cache 里存的是<strong>已经转好</strong>的 K。这一点到 <a href="#211-mla把-kv-cache-再压一个数量级">2.11</a> MLA 那里会变成麻烦。</p>
+<h3 id="29-rope-的长度外推为什么超出训练长度就失效" class="anchored" data-num="2.9"><span class="clause">2.9</span><span class="htext">RoPE 的长度外推：为什么超出训练长度就失效</span><button class="cite" type="button" data-ref="2.9" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：训练时最慢的那几对维度连一圈都没转完，模型只见过它们的一小段角度。推理时序列一长，这些维度转到了没见过的角度，打分就乱了。各种扩展方法的本质，都是想办法让新长度下的角度落回训练时见过的范围。</strong></p>
+<p><strong>问题出在低频维度</strong></p>
+<p>接 <a href="#28-rope把位置写成旋转角">2.8</a> 那张波长表。Gemma 2 27B 的训练长度是 8192：</p>
+<table id="tab-rope-wavelength"><caption><span class="fignum">表 2-22</span></caption>
+<thead>
+<tr>
+<th>维度对</th>
+<th>波长 vs 8192</th>
+<th>训练时见过的角度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 0~49 对（高频、中频）</td>
+<td>波长 &lt; 8192</td>
+<td>转过一圈以上，<strong>0~2π 全见过</strong></td>
+</tr>
+<tr>
+<td>第 50~63 对（低频，共 14 对）</td>
+<td>波长 &gt; 8192</td>
+<td><strong>没转满一圈</strong>；最慢那对只转到约 54°</td>
+</tr>
+</tbody>
+</table>
+<p>高频维度不怕长：位置 9000 的角度和位置 900 的角度，模 2π 之后训练时都见过。低频维度不一样，位置超过 8192 时它会转到 54° 以外，<strong>这些角度在训练数据里从来没出现过</strong>。$W_Q$、$W_K$ 是在"低频维度只会落在 0°~54°"的前提下学出来的，现在前提被打破了。</p>
+<p>YaRN 论文（§3.2）对这一点的表述是：有些维度的波长比预训练时见过的最大长度还长，这些维度在整个训练长度内都没转满一圈，所以它们实际上编码的是<strong>绝对位置</strong>而不是相对位置——这就是 RoPE 明明是相对编码、却外推不了的原因。PI 论文给的是另一个角度的解释：外推时注意力分数没有上界，可能"灾难性地"变大。两种说法指向同一件事：<strong>位置编码这个输入出了分布</strong>（out of distribution）。现象是困惑度在超过训练长度后陡然上升。</p>
+<p><strong>办法一：位置插值（Position Interpolation, PI）</strong></p>
+<p>Chen et al. 2023（Meta）的思路最直接：既然超出的角度没见过，那就<strong>把位置号压缩</strong>，让新长度塞回旧范围。目标长度 $L'$、训练长度 $L$：</p>
+<p>$$f'(x, m) = f\!\left(x,\; \frac{mL}{L'}\right)$$</p>
+<p>扩到 2 倍时，位置 16384 被当作 8192 来转，位置 1 被当作 0.5 来转。所有角度都落回见过的区间，代价是相邻 token 的角度差缩小了 $L'/L$ 倍。</p>
+<p>论文结果：LLaMA 7B~65B 从 2048 扩到 32768，<strong>1000 步以内</strong>的微调即可。它还从理论上比较了两者：插值后注意力分数的上界比外推<strong>至少小约 600 倍</strong>。</p>
+<p class="warn">⚠️ PI 的缺点也很直接：<strong>所有维度一视同仁地压缩</strong>。高频维度本来就不需要帮忙（见<a href="#tab-rope-wavelength">表 2-22</a>），被压缩后反而损失了分辨相邻 token 的能力。</p>
+<p><strong>办法二：NTK-aware 缩放（改 base）</strong></p>
+<p class="warn">⚠️ 出处是社区：Reddit r/LocalLLaMA 上用户 bloc97 的帖子（2023 年；具体月份待核实），后来被 YaRN 论文整理引用。</p>
+<p>思路：不压位置号，改 base。设放大倍数 $s = L'/L$：</p>
+<p>$$b' = b \cdot s^{d/(d-2)}$$</p>
+<p>效果是<strong>高频几乎不变，低频压缩最多</strong>——正好对症。指数 $d/(d-2)$ 的作用是让最低频那对恰好被压缩 s 倍，和 PI 对齐（YaRN 附录 A.2 的推导）；其余维度压缩得越来越少，最高频那对完全不动。Gemma 2 若想扩到 4 倍，base 从 10000 变成约 40890。</p>
+<p>"NTK" 来自神经正切核理论（Neural Tangent Kernel）里"网络难以学习高频信号"的结论，用来论证不该压高频。名字有点唬人，实际操作就是改一个数。同一批社区作者还提出了 <strong>Dynamic NTK</strong>（emozilla）：s 随当前序列长度动态变化，短序列完全不缩放。</p>
+<p><strong>办法三：YaRN</strong></p>
+<p>Peng et al. 2023 把前两种做法合起来，再加一个修正。两部分：</p>
+<p><strong>① NTK-by-parts：按波长分段处理。</strong> 设 $r = L/\lambda_i$（训练长度内第 i 对能转几圈）：</p>
+<table><caption><span class="fignum">表 2-23</span></caption>
+<thead>
+<tr>
+<th>区段</th>
+<th>条件</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>高频</td>
+<td>转了很多圈（$r &gt; \beta$）</td>
+<td><strong>不动</strong></td>
+</tr>
+<tr>
+<td>低频</td>
+<td>一圈都没转满（$r &lt; \alpha$）</td>
+<td><strong>完全按 PI 插值</strong>，频率除以 s</td>
+</tr>
+<tr>
+<td>中间</td>
+<td>$\alpha \le r \le \beta$</td>
+<td>两者线性过渡</td>
+</tr>
+</tbody>
+</table>
+<p>写成公式是 $h(\theta_i) = (1-\gamma)\,\theta_i/s + \gamma\,\theta_i$，$\gamma$ 从 0（低频）线性升到 1（高频）。论文说 Llama 系列取 $\alpha = 1, \beta = 32$ 效果好。这比 NTK-aware 的"连续改 base"更精确地落实了"高频别动、低频要压"。</p>
+<p><strong>② 注意力温度。</strong> 插值后注意力分布会变"平"，YaRN 在 <a href="#23-softmax-归一化的轴">2.3</a> 的第 ① 步里多除一个温度 t，打分变成 $s_{mn} = q_m^\top k_n / (t\sqrt{d_{\text{head}}})$，对 LLaMA / Llama 2 的经验公式是</p>
+<p>$$\sqrt{1/t} = 0.1\ln s + 1$$</p>
+<p>s = 4 时约 1.14，s = 32 时约 1.35。</p>
+<p>论文结果：和之前的方法比，少用约 <strong>10 倍</strong> token（对比 Code Llama）、<strong>2.5 倍</strong>训练步数（对比 PI，400 步 vs 1000 步），是第一个把 Llama 2（7B/13B）有效上下文扩到 <strong>128K</strong> 的方法。DeepSeek-V2/V3 的 128K 长上下文就是用 YaRN 扩的（V2 取 $s=40, \alpha=1, \beta=32$），Qwen3 部署更长上下文时也用 YaRN。</p>
+<p><strong>办法四：训练时就放大 base</strong></p>
+<p>不等推理时补救，<strong>训练（或续训）时就把 base 调大</strong>，让低频维度转得更慢、训练长度内就够用：</p>
+<table><caption><span class="fignum">表 2-24</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">base</th>
+<th style="text-align: right;">上下文</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Llama 2 / Gemma 2</td>
+<td style="text-align: right;">10,000</td>
+<td style="text-align: right;">4K / 8K</td>
+<td>config</td>
+</tr>
+<tr>
+<td>Code Llama</td>
+<td style="text-align: right;">1,000,000</td>
+<td style="text-align: right;">训练 16K，测到 100K 仍有提升</td>
+<td>Rozière et al. 2023</td>
+</tr>
+<tr>
+<td>Llama 2 Long（RoPE ABF）</td>
+<td style="text-align: right;">500,000</td>
+<td style="text-align: right;">32K（7B/13B；34B/70B 训练长度为 16K）</td>
+<td>Xiong et al. 2023</td>
+</tr>
+<tr>
+<td>Llama 3</td>
+<td style="text-align: right;">500,000</td>
+<td style="text-align: right;">8K</td>
+<td>config</td>
+</tr>
+</tbody>
+</table>
+<p>base 从 10000 调到 500000，最慢那对的波长从 5.4 万变成约 256 万 token。</p>
+<p><strong>Llama 3.1 的做法</strong>是在 base 500000 之上再做一层分段缩放（config 里 <code>rope_type: "llama3"</code>，<code>factor: 8</code>），从 8K 扩到 128K。按 transformers 的实现：</p>
+<table><caption><span class="fignum">表 2-25</span></caption>
+<thead>
+<tr>
+<th>波长</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&lt; 2048（= 8192 / <code>high_freq_factor</code> 4）</td>
+<td>不动</td>
+</tr>
+<tr>
+<td>&gt; 8192（= 8192 / <code>low_freq_factor</code> 1）</td>
+<td>频率除以 8，等于 PI</td>
+</tr>
+<tr>
+<td>2048 ~ 8192</td>
+<td>两者平滑过渡</td>
+</tr>
+</tbody>
+</table>
+<p>思路和 YaRN 的 NTK-by-parts 一样，但<strong>没有温度项</strong>。</p>
+<p><strong>归纳</strong></p>
+<table><caption><span class="fignum">表 2-26</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>改什么</th>
+<th>高频</th>
+<th>低频</th>
+<th>要不要微调</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直接外推</td>
+<td>不改</td>
+<td>正常</td>
+<td><strong>出分布</strong></td>
+<td>—</td>
+</tr>
+<tr>
+<td>PI</td>
+<td>位置号 × L/L'</td>
+<td>被误伤</td>
+<td>压回范围</td>
+<td>需要（≤1000 步）</td>
+</tr>
+<tr>
+<td>NTK-aware</td>
+<td>base ↑</td>
+<td>几乎不变</td>
+<td>压回范围</td>
+<td>可以不调，调了更好</td>
+</tr>
+<tr>
+<td>YaRN</td>
+<td>分段 + 温度</td>
+<td>不变</td>
+<td>压回范围</td>
+<td>少量（~400 步）</td>
+</tr>
+<tr>
+<td>训练时大 base</td>
+<td>base ↑↑</td>
+<td>不变</td>
+<td>训练内就够</td>
+<td>在训练阶段解决</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>所有 RoPE 扩展方法都在做同一件事：让推理时的旋转角落回训练时见过的范围；区别只在于"压谁、压多少"。</strong></p>
+</blockquote>
+<p>（这条路走得最远的是 LongRoPE（Ding et al. 2024）：用搜索为每个维度找各自的缩放因子，宣称扩到 2048K token。）</p>
+<p class="warn">⚠️ <strong>困惑度不掉 ≠ 能用上长上下文。</strong> 上面这些方法主要用困惑度和"大海捞针"评估。RULER（Hsieh et al. 2024）用更难的多针检索、多跳追踪、聚合等任务测了 17 个模型：它们都标称支持 32K 以上，但<strong>只有一半在 32K 时还能保持令人满意的表现</strong>。位置编码只解决了"别出分布"，模型能不能真的用好远处的信息，还取决于长文本训练数据。</p>
+<h3 id="210-rope-之外alibi-与-nope" class="anchored" data-num="2.10"><span class="clause">2.10</span><span class="htext">RoPE 之外：ALiBi 与 NoPE</span><button class="cite" type="button" data-ref="2.10" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：ALiBi 把"距离越远、分数越低"直接写成线性惩罚，困惑度外推得好，但远处其实被压没了；NoPE 干脆不加位置编码，靠因果 mask 自己推断位置，小规模实验里长度泛化最好，大模型上还没被单独验证。主流仍是 RoPE + <a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a> 的扩展方法，2025 年起的新趋势是 RoPE 层和 NoPE 层按层混用。</strong></p>
+<p><strong>ALiBi：给远处的 key 扣分</strong></p>
+<p>Press et al. 2021（<em>Train Short, Test Long</em>，ICLR 2022）。不改 q、k，直接在打分上加一个和距离成正比的负偏置：</p>
+<p>$$s_{ij} = \frac{q_i \cdot k_j}{\sqrt{d_{\text{head}}}} - m_h \cdot (i - j), \qquad j \le i$$</p>
+<table><caption><span class="fignum">表 2-27</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$i - j$</td>
+<td>query 和 key 隔了几个位置</td>
+</tr>
+<tr>
+<td>$m_h$</td>
+<td>第 h 个头的斜率，<strong>固定，不训练</strong></td>
+</tr>
+</tbody>
+</table>
+<p>（$s_{ij}$ 就是 <a href="#23-softmax-归一化的轴">2.3</a> 的打分，ALiBi 只在第 ① 步之后多减一项。论文写法是 $\text{softmax}(q_iK^\top + m\cdot[-(i-1),\dots,-2,-1,0])$，正文为简洁省略了 $\sqrt{d}$ 缩放；论文脚注说明偏置项<strong>不</strong>乘这个缩放因子，所以上式只缩放点积。）</p>
+<p>斜率是一组几何级数：n 个头时从 $2^{-8/n}$ 开始，公比也是 $2^{-8/n}$。8 个头就是 $\tfrac12, \tfrac14, \dots, \tfrac1{256}$。斜率大的头只看眼前几个词，斜率小的头能看远——和 RoPE 的多频率是同一个"多把尺子"的思路。论文提到试过让斜率可训练，外推效果反而不好。</p>
+<p><strong>整个网络里不加任何位置向量</strong>，也不旋转，只多一次加法。</p>
+<p>论文结果：1.3B 模型在 1024 长度上训练、在 2048 上测试，困惑度和直接在 2048 上训练的正弦编码模型相同，训练快 11%、显存省 11%（图 5 给的显存节省区间是 6%~11%）。BLOOM（176B）和 MPT 用的是 ALiBi。</p>
+<p><strong>ALiBi 外推得"好"，好在哪、限度在哪</strong></p>
+<p>偏置随距离线性增长，远处的 key 在 softmax 之后几乎为 0。所以序列再长，<strong>远处的 token 对输出也几乎没影响</strong>，困惑度自然不会爆。</p>
+<p>但这也是它的限度。Chi et al. 2022（ACL 2023）做了感受野分析：两个 token 离得远时，ALiBi 和<strong>窗口注意力</strong>几乎一样，它很可能根本没用上训练长度以外的信息。FIRE 论文（Li et al. 2023）的实验里，ALiBi 在长文本基准 SCROLLS 上得分最低。</p>
+<blockquote>
+<p><strong>ALiBi 的外推，是靠"不看远处"换来的。</strong> 困惑度不升，不等于模型用上了远处的信息。</p>
+</blockquote>
+<p><strong>NoPE：什么都不加</strong></p>
+<p>Kazemnejad et al. 2023（NeurIPS 2023）。decoder-only 模型<strong>完全不加位置编码</strong>，在他们的长度泛化任务上，比正弦、T5 bias、ALiBi、RoPE 这些显式编码都好。论文还证明了 NoPE 理论上既能表示绝对位置、也能表示相对位置，训练后学到的注意力模式最像 T5 的相对位置偏置。</p>
+<p><strong>没有位置编码，模型怎么知道顺序？</strong> 靠因果 mask。第 i 个 token 只能看见前 i 个，"能看见多少个"本身就随位置变。Haviv et al. 2022 更早观察到，去掉位置编码的因果语言模型依然和标准模型有竞争力，他们的<strong>猜想</strong>是：因果注意力让模型能推断出每个 token 前面有多少个 token。⚠️ 注意这只适用于因果 mask；双向注意力（BERT）不加位置编码就真的分不清顺序（见 <a href="#28-rope把位置写成旋转角">2.8</a> 开头）。</p>
+<p class="warn">⚠️ <strong>NoPE 的限度</strong>：</p>
+<ul>
+<li>主实验是约 <strong>1.07 亿参数</strong>的模型、从头训练在合成任务和小规模推理任务上，不能直接推到大模型的自然语言长文本</li>
+<li>论文附录的 1B 规模实验里，超过训练长度后 RoPE 的困惑度爆掉，NoPE 和 ALiBi 能撑到约 2 倍训练长度；但微调后几种编码表现接近</li>
+<li>Wang et al. 2024 指出 NoPE <strong>同样有上下文长度上限</strong>，超过后注意力分布会被"分散"，需要逐头调温度来补救</li>
+<li>纯 NoPE 的大模型目前几乎没有</li>
+</ul>
+<p><strong>混合路线：RoPE 管近处，NoPE 管远处</strong></p>
+<table><caption><span class="fignum">表 2-28</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th>做法</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cohere Command A</td>
+<td>滑动窗口注意力和全局注意力按 <strong>3:1</strong> 交替；窗口层用 RoPE，全局层<strong>不用位置编码</strong></td>
+<td>Command A 技术报告（2025），方案来自 Yang et al. 2025</td>
+</tr>
+<tr>
+<td>Llama 4（iRoPE）</td>
+<td>部分注意力层"不带位置编码"，推理时对注意力做<strong>温度缩放</strong>以改善长度泛化；Scout 标称 1000 万 token</td>
+<td>Meta 官方博客（2025-04）</td>
+</tr>
+</tbody>
+</table>
+<p>道理接 <a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>：RoPE 出问题的是低频维度、也就是远距离。窗口层只看 4096 以内，走不到没见过的角度；全局层干脆不用位置编码，也就不存在"没见过的角度"。Yang et al. 报告这样做 KV cache 减少近 4 倍，长、短上下文都不输全局 RoPE 基线（这些是作者自报结果，短文本基准有涨有跌）。</p>
+<p>Gemma 2 的局部/全局交替（<a href="09-memory-compute.html#91-kv-cache">9.1</a>）是同一套骨架，只是它的全局层还带着 RoPE。</p>
+<p><strong>对比</strong></p>
+<table><caption><span class="fignum">表 2-29</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>位置信息在哪</th>
+<th>额外参数</th>
+<th>超出训练长度（困惑度）</th>
+<th>用上远处信息</th>
+<th>代表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正弦（2017）</td>
+<td>加在输入上</td>
+<td>0</td>
+<td>差</td>
+<td>差</td>
+<td>原始 Transformer</td>
+</tr>
+<tr>
+<td>可学习绝对位置</td>
+<td>加在输入上</td>
+<td>表长 × d</td>
+<td><strong>不能</strong>（超出表长没有向量）</td>
+<td>—</td>
+<td>GPT-2、BERT</td>
+</tr>
+<tr>
+<td>T5 bias</td>
+<td>打分上加可学习标量</td>
+<td>每头 32 个桶，各层共享</td>
+<td>中</td>
+<td>中</td>
+<td>T5</td>
+</tr>
+<tr>
+<td><strong>RoPE</strong></td>
+<td>旋转 q、k</td>
+<td>0</td>
+<td>差，<strong>但可扩展</strong>（<a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>）</td>
+<td>扩展 + 长文本训练后好</td>
+<td>Llama、Gemma、Qwen、DeepSeek</td>
+</tr>
+<tr>
+<td>ALiBi</td>
+<td>打分上加线性惩罚</td>
+<td>0</td>
+<td><strong>好</strong></td>
+<td>弱（远处被压没了）</td>
+<td>BLOOM、MPT</td>
+</tr>
+<tr>
+<td>NoPE</td>
+<td>不加，靠因果 mask</td>
+<td>0</td>
+<td>小规模实验好，也有上限</td>
+<td>待核实（缺大模型证据）</td>
+<td>混合架构的全局层</td>
+</tr>
+</tbody>
+</table>
+<p>T5 bias 那行的细节：32 个桶按对数划分，超过 128 的距离全部归入同一个桶；每个头一套偏置，各层共享（Raffel et al. 2019）。正弦编码那行有个历史注脚：原论文选正弦，理由之一就是希望它"可能让模型外推到比训练时更长的序列"——后来的实验（如 ALiBi 论文）表明并没有做到。</p>
+<blockquote>
+<p><strong>位置编码只决定"超过训练长度时会不会出分布"，不决定"模型能不能用好长上下文"，后者主要靠长文本数据。</strong></p>
+</blockquote>
+<h3 id="211-mla把-kv-cache-再压一个数量级" class="anchored" data-num="2.11"><span class="clause">2.11</span><span class="htext">MLA：把 KV cache 再压一个数量级</span><button class="cite" type="button" data-ref="2.11" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：GQA 靠"几个头共用同一份 K/V"省 cache，MLA（Multi-head Latent Attention，DeepSeek-V2 提出）换了个思路：每个 token 只缓存一个 512 维的压缩向量，每个头的 K/V 都从这个向量现场还原出来。推理时再用矩阵结合律把"还原"这一步并进 Q 和 O 的投影里，所以实际上连还原都不用做。代价是一处 RoPE 的不兼容，需要额外开一条 64 维的小通道来补。</strong></p>
+<p><strong>和 GQA 的根本区别</strong></p>
+<p><a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a> 的 GQA 是<strong>共享</strong>：两个 Q 头读同一份 K/V，所以同组的头只能面对同一份"宣传词"（<a href="#26-为什么甜点区落在-816-组">2.6</a> 机制一）。MLA 是<strong>压缩</strong>：所有头共用一个低维的潜在向量，但每个头用自己的上投影矩阵从里面解出<strong>各自不同</strong>的 K 和 V。</p>
+<pre><code>GQA:   h ──W_K──→ [16 组 K] ──复制──→ 32 个头    缓存：16 组完整的 K/V
+MLA:   h ──W_DKV──→ c (512 维) ──W_UK_i, W_UV_i──→ 128 个头各自的 K/V
+                     ↑ 只缓存这个
+</code></pre>
+<p><strong>机制一：低秩联合压缩</strong></p>
+<p>DeepSeek-V2 论文式 (9)~(11)：</p>
+<p>$$c_t^{KV} = W^{DKV} h_t, \qquad k_t^{C} = W^{UK} c_t^{KV}, \qquad v_t^{C} = W^{UV} c_t^{KV}$$</p>
+<table><caption><span class="fignum">表 2-30</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+<th>DeepSeek-V2/V3 取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$h_t$</td>
+<td>第 t 个 token 的残差流输入</td>
+<td>5120 / 7168 维</td>
+</tr>
+<tr>
+<td>$c_t^{KV}$</td>
+<td>压缩后的潜在向量，<strong>唯一缓存的东西</strong></td>
+<td>$d_c = 512$（$= 4d_h$）</td>
+</tr>
+<tr>
+<td>$W^{DKV}$</td>
+<td>下投影（D = down）</td>
+<td>$d_c \times d$</td>
+</tr>
+<tr>
+<td>$W^{UK}, W^{UV}$</td>
+<td>上投影（U = up），还原出全部头的 K、V</td>
+<td>$n_h d_h \times d_c$</td>
+</tr>
+<tr>
+<td>$n_h, d_h$</td>
+<td>头数、每头维度</td>
+<td>128、128</td>
+</tr>
+</tbody>
+</table>
+<p>"联合"是指 K 和 V <strong>从同一个</strong> $c$ 还原，不是各压一份。Q 也做了类似的压缩（$d_c' = 1536$），但论文说明那只是为了省<strong>训练时的激活显存</strong>，和 KV cache 无关。</p>
+<p><strong>机制二：权重吸收——推理时根本不还原</strong></p>
+<p>如果推理时真要先用 $W^{UK}$ 把 c 还原成 128 个头的 K，那省下的只是显存，计算一点没少。关键在于矩阵乘法的结合律。看第 i 个头的打分（先忽略 RoPE）：</p>
+<p>$$q_i^\top k_{j,i} = \big(W^{UQ}_i c_t^Q\big)^\top \big(W^{UK}_i c_j^{KV}\big) = c_t^{Q\top}\,\underbrace{\big(W^{UQ\top}_i W^{UK}_i\big)}_{\text{可以预先乘好}}\,c_j^{KV}$$</p>
+<p>中间那个矩阵和 token 无关，部署前乘好即可。于是 query 直接被投影到 512 维的潜在空间，<strong>和缓存里的 c 直接点积</strong>，K 从来不需要显式算出来。V 那边同理，$W^{UV}$ 并进输出投影 $W^O$。论文附录 C 的说法是把 $W^{UK}$ 吸收进 $W^{UQ}$、把 $W^{UV}$ 吸收进 $W^O$。</p>
+<p><strong>机制三：解耦 RoPE——吸收为什么会被 RoPE 打断</strong></p>
+<p>回到 <a href="#28-rope把位置写成旋转角">2.8</a> 结尾那句"RoPE 作用在 K 上"。带上 RoPE 之后：</p>
+<p>$$\big(R_t W^{UQ}_i c_t^Q\big)^\top \big(R_j W^{UK}_i c_j^{KV}\big) = c_t^{Q\top}\, W^{UQ\top}_i \,\underbrace{R_{j-t}}_{\text{随位置变}}\, W^{UK}_i\, c_j^{KV}$$</p>
+<p>旋转矩阵夹在两个投影中间，而且随相对位置变化，<strong>没法预先乘成一个固定矩阵</strong>。论文原话的意思是：一个与当前 token 位置相关的 RoPE 矩阵会夹在 $W^Q$ 和 $W^{UK}$ 之间，而矩阵乘法不满足交换律。硬做的话，每生成一个 token 都得把整个前缀的 K 重新算一遍。</p>
+<p>DeepSeek 的解法是<strong>把位置信息拆到一条单独的小通道</strong>（式 (14)~(17)）：</p>
+<p>$$q_{t,i} = [\,q_{t,i}^{C};\; q_{t,i}^{R}\,], \qquad k_{t,i} = [\,k_{t,i}^{C};\; k_t^{R}\,], \qquad k_t^R = \text{RoPE}(W^{KR} h_t)$$</p>
+<table><caption><span class="fignum">表 2-31</span></caption>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">维度</th>
+<th>带 RoPE？</th>
+<th>能吸收？</th>
+<th>缓存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$k^C$（内容）</td>
+<td style="text-align: right;">128 / 头</td>
+<td>否</td>
+<td>✅</td>
+<td>存 c（512 维，所有头共用）</td>
+</tr>
+<tr>
+<td>$k^R$（位置）</td>
+<td style="text-align: right;">$d_h^R = 64$</td>
+<td>是</td>
+<td>❌</td>
+<td>单独存，<strong>所有头共用一份</strong></td>
+</tr>
+</tbody>
+</table>
+<p>于是每个 token 每层只缓存 $d_c + d_h^R = 512 + 64 = 576$ 个数。位置那一份 $k^R$ 是所有头共享的——它本身就是一个 MQA。（DeepSeek-V2/V3 用 YaRN 扩长上下文时，也只对这条 $k^R$ 通道做缩放，见 <a href="#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>。）</p>
+<p><strong>账：每 token 每层缓存多少个数</strong></p>
+<p>DeepSeek-V2 论文表 1（$l$ = 层数，单位是元素个数，与存储精度无关）：</p>
+<table><caption><span class="fignum">表 2-32</span></caption>
+<thead>
+<tr>
+<th>方案</th>
+<th>每 token 缓存</th>
+<th>能力（论文评价）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MHA</td>
+<td>$2n_h d_h l$</td>
+<td>强</td>
+</tr>
+<tr>
+<td>GQA</td>
+<td>$2n_g d_h l$</td>
+<td>中</td>
+</tr>
+<tr>
+<td>MQA</td>
+<td>$2d_h l$</td>
+<td>弱</td>
+</tr>
+<tr>
+<td><strong>MLA</strong></td>
+<td>$(d_c + d_h^R)\,l \approx \tfrac{9}{2}d_h l$</td>
+<td><strong>更强</strong></td>
+</tr>
+</tbody>
+</table>
+<p>$576 = 4.5 \times 128$，相当于<strong>只有 2.25 组的 GQA</strong>。论文的说法是：cache 只相当于 2.25 组 GQA，性能却比 MHA 还强。</p>
+<p>换成具体模型（bf16，每元素 2 字节）：</p>
+<table><caption><span class="fignum">表 2-33</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">每层每 token 缓存元素</th>
+<th style="text-align: right;">层数</th>
+<th style="text-align: right;"><strong>每 token KV cache</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Gemma 2 27B（GQA-16）</td>
+<td style="text-align: right;">$2 \times 16 \times 128 = 4096$</td>
+<td style="text-align: right;">46</td>
+<td style="text-align: right;"><strong>368 KiB</strong></td>
+</tr>
+<tr>
+<td>DeepSeek-V3 若用 MHA</td>
+<td style="text-align: right;">$2 \times 128 \times 128 = 32768$</td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;">3.81 MiB</td>
+</tr>
+<tr>
+<td><strong>DeepSeek-V3（MLA）</strong></td>
+<td style="text-align: right;"><strong>576</strong></td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;"><strong>68.6 KiB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>V3 的总参数是 Gemma 2 27B 的 25 倍，每 token 的 KV cache 却只有它的 <strong>1/5.4</strong>；和同尺寸 MHA 比是 <strong>1/57</strong>。这就是"再压一个数量级"的意思。（68.6 KiB 和 DeepSeek 自己在 ISCA 2025 论文里给的 70.272 KB 一致，后者按 1 KB = 1000 B 计。）</p>
+<p class="warn">⚠️ <strong>那个 93.3% 不全是 MLA 的功劳。</strong> DeepSeek-V2 摘要说相对 DeepSeek 67B "KV cache 减少 93.3%"。但论文同时提到部署时把 KV cache 的每个元素平均压到 <strong>6 bit</strong>。按两者的 config 自己算（推论，论文没有这样拆）：</p>
+<table><caption><span class="fignum">表 2-34</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">每 token 元素数</th>
+<th style="text-align: right;">字节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DeepSeek 67B（95 层，GQA-8）</td>
+<td style="text-align: right;">194,560</td>
+<td style="text-align: right;">389,120（bf16）</td>
+</tr>
+<tr>
+<td>DeepSeek-V2（60 层，MLA）</td>
+<td style="text-align: right;">34,560</td>
+<td style="text-align: right;">25,920（6 bit）</td>
+</tr>
+</tbody>
+</table>
+<p>只看元素个数，减少 82.2%；再算上 6 bit 量化，减少 93.3%。所以 93.3% 应该是 <strong>MLA + KV 量化</strong> 合起来的结果。</p>
+<p><strong>MLA 的质量真的不输 MHA 吗</strong></p>
+<p>论文附录 D 的消融：</p>
+<table><caption><span class="fignum">表 2-35</span></caption>
+<thead>
+<tr>
+<th>实验</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>D.1：7B 稠密模型，1.33T token</td>
+<td>MHA 明显强于 GQA 和 MQA（MMLU：MQA 37.9 / GQA-8 41.2 / MHA 45.2）</td>
+</tr>
+<tr>
+<td>D.2：小 MoE（~16B）和大 MoE（~250B）</td>
+<td>MLA 比 MHA 好，cache 只有 MHA 的 14% 和 4%（MMLU：48.7 → 50.0；57.5 → 59.0）</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 不是每项都赢：小 MoE 上 C-Eval MLA 略低（51.6 → 50.9）。到 V3 报告里，措辞也收成了"与标准 MHA 性能相当"。所以稳妥的说法是<strong>和 MHA 打平或略好</strong>，而不是全面超越。</p>
+<p><strong>为什么压缩比共享更好：一个表达力的论证</strong></p>
+<p>TransMLA（Meng et al. 2025）证明了：<strong>在 KV cache 相同的前提下，任何 GQA 都能写成 MLA，反过来不行</strong>。直觉是 GQA 的 K 必须对组内每个头<strong>一模一样</strong>，而 MLA 只要求所有头的 K 都落在同一个 512 维子空间里，每个头可以取不同的线性组合。GQA 是 MLA 的一个特例（上投影矩阵取成"复制"的那种）。</p>
+<p>接 <a href="#26-为什么甜点区落在-816-组">2.6</a> 机制二的说法：GQA 砍的是 key 子空间的<strong>总维度</strong>；MLA 砍的是缓存的维度，但每个头看到的 key 仍然各不相同。</p>
+<p><strong>代价：推理变成算力密集</strong></p>
+<p>吸收之后，128 个 Q 头全都和同一个 576 维的 c（以及共享的 $k^R$）做点积——推理时的形态<strong>相当于一个 head_dim 很大的 MQA</strong>（这是从上面公式推出的结构，不是论文原话）。每个头每步要做 576 维而不是 128 维的点积，于是：</p>
+<ul>
+<li>DeepSeek 官方的 FlashMLA 技术博客分析过，解码阶段的 MLA kernel 在 128 个 Q 头时是<strong>算力瓶颈</strong>而不是带宽瓶颈——和 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> 讲的"解码是带宽瓶颈"正好相反</li>
+<li>Kimi K2 沿用 MLA，但把头数从 128 减到 64，技术报告给的理由是 128 头在 128K 长度下推理 FLOPs 多 83%</li>
+<li>Kimi K2 报告还指出，因为 K 在推理时不显式算出来，<strong>QK-Norm 用不了</strong>，只好改用 QK-Clip 来稳定训练</li>
+</ul>
+<p><strong>它属于架构层，但可以"补票"</strong></p>
+<p><a href="#25-gqa为什么-kv-比-q-窄一半">2.5</a> 那张表把 MLA 和 GQA 都放在"建模时定"。MLA 也有和 GQA uptraining 类似的补票路线：</p>
+<table><caption><span class="fignum">表 2-36</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>做法</th>
+<th>报告结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MHA2MLA（Ji et al. 2025）</td>
+<td>部分维度保留 RoPE + 对 K、V 联合做 SVD 初始化</td>
+<td>只用原数据量 0.3%~0.6% 微调；Llama2-7B 的 KV cache 减少 92.19%，LongBench 只降 0.5%</td>
+</tr>
+<tr>
+<td>TransMLA（Meng et al. 2025）</td>
+<td>把 GQA 模型等价改写成 MLA 后再压缩</td>
+<td>LLaMA-2-7B 压掉 93% KV cache，8K 长度推理加速 10.6 倍，需约 6B token 微调恢复</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 以上都是作者自报结果，尚未见独立复现。</p>
+<p><strong>归纳</strong></p>
+<table><caption><span class="fignum">表 2-37</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>MHA</th>
+<th>GQA</th>
+<th>MLA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>怎么省</td>
+<td>—</td>
+<td>头之间<strong>共享</strong> K/V</td>
+<td>所有头共用一个<strong>压缩</strong>向量</td>
+</tr>
+<tr>
+<td>每个头的 K</td>
+<td>各不相同</td>
+<td>组内相同</td>
+<td><strong>各不相同</strong></td>
+</tr>
+<tr>
+<td>和 RoPE</td>
+<td>直接兼容</td>
+<td>直接兼容</td>
+<td>要拆出一条解耦通道</td>
+</tr>
+<tr>
+<td>解码瓶颈</td>
+<td>带宽</td>
+<td>带宽</td>
+<td>偏向算力</td>
+</tr>
+<tr>
+<td>Gemma 2 / DeepSeek-V3 每 token cache</td>
+<td>—</td>
+<td>368 KiB</td>
+<td>68.6 KiB</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>GQA 是"少存几份"，MLA 是"存一份压缩包，用的时候连解压都省掉"。</strong> 能省掉解压靠的是矩阵结合律；唯一挡路的 RoPE，被拆成了一条 64 维的旁路。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="01-basics.html"><span class="dir">← 上一章</span>1 基础概念</a><a class="next" href="03-ffn.html"><span class="dir">下一章 →</span>3 FFN</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

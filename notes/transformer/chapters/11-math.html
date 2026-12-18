@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>11 用到的数学 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch cur" href="#11-用到的数学"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<a class="nav-sec" href="#111-微积分"><span class="nav-num">11.1</span><span class="nav-txt">微积分</span></a>
+<a class="nav-sec" href="#112-线性代数"><span class="nav-num">11.2</span><span class="nav-txt">线性代数</span></a>
+<a class="nav-sec" href="#113-概率论"><span class="nav-num">11.3</span><span class="nav-txt">概率论</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h1 class="part">第六部分：数学工具箱</h1>
+<h2 id="11-用到的数学" class="anchored" data-num="11"><span class="clause">11</span><span class="htext">用到的数学</span><button class="cite" type="button" data-ref="11" aria-label="复制章节引用">§</button></h2>
+<p>本章是<strong>查阅用</strong>的，不必顺读。每一条都标了"文档里在哪用到"，按需回跳。</p>
+<h3 id="111-微积分" class="anchored" data-num="11.1"><span class="clause">11.1</span><span class="htext">微积分</span><button class="cite" type="button" data-ref="11.1" aria-label="复制章节引用">§</button></h3>
+<p><strong>导数：斜率</strong></p>
+<p>$$f'(x) = \lim_{h\to 0}\frac{f(x+h) - f(x)}{h}$$</p>
+<p>读作"$x$ 变一个单位，$f$ 变多少"。实践中用<strong>中心差分</strong>做数值验证（比单边差分精度高一阶）：</p>
+<p>$$f'(x) \approx \frac{f(x+h)-f(x-h)}{2h}, \qquad h \sim 10^{-6}$$</p>
+<p>本文档所有推导都用它验过。→ <a href="05-backprop.html#51-梯度是什么">5.1</a></p>
+<p><strong>偏导 vs 全微分</strong></p>
+<table><caption><span class="fignum">表 11-1</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>谁在变</th>
+<th>形式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>偏导</strong> $\partial f/\partial u$</td>
+<td>只有 $u$，其余冻结</td>
+<td>一个数</td>
+</tr>
+<tr>
+<td><strong>全微分</strong> $df$</td>
+<td>所有变量一起变</td>
+<td>各项之和</td>
+</tr>
+</tbody>
+</table>
+<p>$$df = \frac{\partial f}{\partial u}du + \frac{\partial f}{\partial v}dv + \dots$$</p>
+<p><strong>长方形直觉</strong>：$f = uv$ 是面积，两边各增一点：</p>
+<pre><code>        u        du
+     ┌───────┬────┐
+   v │  uv   │v·du│ ← 宽 du，高 v
+     ├───────┼────┤
+  dv │  u·dv │ ▪▪ │ ← du·dv，二阶小，扔掉
+     └───────┴────┘
+        ↑
+     宽 u，高 dv
+</code></pre>
+<p>$$df = v\,du + u\,dv$$</p>
+<p>角落那块是两个小量相乘，$du,dv$ 各缩小 10 倍它缩小 <strong>100 倍</strong>，可忽略。</p>
+<p><strong>为什么重要</strong>：<a href="05-backprop.html#53-为什么必须倒着走">5.3</a> 的扇出规则就是全微分——$x$ 走了残差和支路两条路，两份贡献必须<strong>相加</strong>（$2.0 + 3.0 = 5.0$）。只算一条是偏导，不是答案。</p>
+<p><strong>求导四法则</strong></p>
+<table><caption><span class="fignum">表 11-2</span></caption>
+<thead>
+<tr>
+<th>法则</th>
+<th>公式</th>
+<th>文档里</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>和</td>
+<td>$(u+v)' = u' + v'$</td>
+<td>残差 $x + F(x)$</td>
+</tr>
+<tr>
+<td>积</td>
+<td>$(uv)' = u'v + uv'$</td>
+<td>$y=wx$ 的两个梯度</td>
+</tr>
+<tr>
+<td>商</td>
+<td>$\left(\frac uv\right)' = \frac{u'v-uv'}{v^2}$</td>
+<td><a href="04-normalization-residual.html#44-雅可比与-0-次齐次">4.4</a> 推 norm 的雅可比</td>
+</tr>
+<tr>
+<td>复合（链式）</td>
+<td>$\big(f(g(x))\big)' = f'(g)\cdot g'(x)$</td>
+<td>反向传播的全部</td>
+</tr>
+</tbody>
+</table>
+<p><strong>商法则不是独立规则</strong>——把 $\frac uv$ 写成 $uv^{-1}$，用积法则 + 链式法则即得：</p>
+<p>$$(uv^{-1})' = u'v^{-1} + u(-v^{-2}v') = \frac{u'v - uv'}{v^2}$$</p>
+<p><strong>那个减号的直觉</strong>：分子变大 → 分式变大（同向，加）；分母变大 → 分式变小（反向，减）。</p>
+<p><strong>链式法则：斜率相乘</strong></p>
+<p>$$\frac{\partial L}{\partial w} = \frac{\partial L}{\partial y}\cdot\frac{\partial y}{\partial u}\cdot\frac{\partial u}{\partial w}$$</p>
+<p>齿轮比喻：传动比 3 接传动比 2 = 总传动比 6。→ <a href="05-backprop.html#52-链式法则斜率相乘">5.2</a></p>
+<p>多路径时各路<strong>相加</strong>（全微分）：</p>
+<p>$$\frac{\partial L}{\partial x_j} = \sum_i \frac{\partial L}{\partial \hat x_i}\cdot\frac{\partial \hat x_i}{\partial x_j}$$</p>
+<p><strong>常用导数速查</strong></p>
+<table><caption><span class="fignum">表 11-3</span></caption>
+<thead>
+<tr>
+<th>$f(x)$</th>
+<th>$f'(x)$</th>
+<th>文档里</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$x^n$</td>
+<td>$nx^{n-1}$</td>
+<td>平方误差 $(\hat y-y)^2$</td>
+</tr>
+<tr>
+<td>$e^x$</td>
+<td>$e^x$</td>
+<td>softmax</td>
+</tr>
+<tr>
+<td>$\ln x$</td>
+<td>$1/x$</td>
+<td>CE loss</td>
+</tr>
+<tr>
+<td>$\sqrt x$</td>
+<td>$\frac{1}{2\sqrt x}$</td>
+<td>$\sigma$ 从 $\sigma^2$ 反解</td>
+</tr>
+<tr>
+<td>$\text{ReLU}(x)$</td>
+<td>$1$（$x&gt;0$）或 $0$</td>
+<td><a href="03-ffn.html#33-非线性的两种类型">3.3</a></td>
+</tr>
+<tr>
+<td>$\text{sigmoid}(x)=\sigma$</td>
+<td>$\sigma(1-\sigma)$</td>
+<td>Bradley-Terry</td>
+</tr>
+<tr>
+<td>$\tanh x$</td>
+<td>$1-\tanh^2 x$</td>
+<td>—</td>
+</tr>
+<tr>
+<td>$\text{GELU}(x) = x\Phi(x)$</td>
+<td>$\Phi(x) + x\phi(x)$</td>
+<td><a href="03-ffn.html#31-geglu-的三个矩阵">3.1</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>两个组合结果特别干净</strong>：</p>
+<p>$$\frac{\partial}{\partial z_j}\text{softmax}(z)_i = p_i(\delta_{ij} - p_j) \qquad\Longrightarrow\qquad \boxed{\frac{\partial L_{CE}}{\partial z_k} = p_k - y_k}$$</p>
+<p>softmax 的 $p(1-p)$ 和 log 的 $1/p$ 恰好抵消。→ <a href="06-cross-entropy.html#64-为什么是这个公式">6.4</a></p>
+<p><strong>两个词的 softmax 就是 sigmoid。</strong> 两个 logit 为 $z_1, z_2$ 时，分子分母同除以 $e^{z_1}$：</p>
+<p>$$p_1 = \frac{e^{z_1}}{e^{z_1}+e^{z_2}} = \frac{1}{1+e^{-(z_1-z_2)}} = \sigma(z_1 - z_2), \qquad \sigma(x) = \frac{1}{1+e^{-x}}$$</p>
+<p>只有差值 $z_1 - z_2$ 起作用（softmax 平移不变，<a href="#113-概率论">11.3</a>），所以常把第二个 logit 设为 0，写成 $p = \sigma(z)$。sigmoid 的导数 $\sigma(1-\sigma)$ 也就是上式 softmax 导数在 $i = j$ 时的 $p(1-p)$。二分类、DPO 和 Bradley-Terry 里的 sigmoid 都是这么来的。→ <a href="06-cross-entropy.html#64-为什么是这个公式">6.4</a> ②</p>
+<p><strong>雅可比矩阵</strong></p>
+<p>多进多出时，"导数"变成矩阵：</p>
+<p>$$J_{ij} = \frac{\partial y_i}{\partial x_j} \qquad(\text{行=输出，列=输入})$$</p>
+<table><caption><span class="fignum">表 11-4</span></caption>
+<thead>
+<tr>
+<th>函数</th>
+<th>雅可比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逐元素操作（ReLU）</td>
+<td><strong>对角阵</strong>，只存对角线即可</td>
+</tr>
+<tr>
+<td>norm、softmax</td>
+<td><strong>稠密</strong>，非对角线非零</td>
+</tr>
+</tbody>
+</table>
+<p>反向传播传梯度就是乘转置：$g_{\text{in}} = J^\top g_{\text{out}}$。→ <a href="04-normalization-residual.html#44-雅可比与-0-次齐次">4.4</a>、<a href="05-backprop.html#53-为什么必须倒着走">5.3</a></p>
+<p><strong>Kronecker delta</strong></p>
+<p>$$\delta_{ij} = \begin{cases}1 & i=j\\ 0 & i\ne j\end{cases}$$</p>
+<p>就是单位矩阵 $I$ 的分量写法，也是"只有下标相同才有直接贡献"的紧凑记号。→ <a href="04-normalization-residual.html#44-雅可比与-0-次齐次">4.4</a></p>
+<h3 id="112-线性代数" class="anchored" data-num="11.2"><span class="clause">11.2</span><span class="htext">线性代数</span><button class="cite" type="button" data-ref="11.2" aria-label="复制章节引用">§</button></h3>
+<p><strong>向量与内积</strong></p>
+<p>$$\langle u, v\rangle = u^\top v = u\cdot v = \sum_i u_iv_i$$</p>
+<p>三种写法同一个东西。<strong>对应位置相乘再全部加起来，结果是一个数。</strong></p>
+<p>$$\langle [1,2,3],\ [4,5,6]\rangle = 4+10+18 = 32$$</p>
+<p>内积在文档里有三种不同含义，但算法一样：</p>
+<table><caption><span class="fignum">表 11-5</span></caption>
+<thead>
+<tr>
+<th>出处</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="02-attention.html#23-softmax-归一化的轴">2.3</a> attention</td>
+<td>$q\cdot k$ = 相似度，"问题和宣传对不对得上"</td>
+</tr>
+<tr>
+<td><a href="01-basics.html#13-embedding查表不是矩阵乘">1.3</a> 出口</td>
+<td>$\langle h, E_k\rangle$ = logit 打分</td>
+</tr>
+<tr>
+<td><a href="04-normalization-residual.html#42-几何图像投影与缩放">4.2</a></td>
+<td>$\|v\|^2 = \langle v,v\rangle$ = 长度平方</td>
+</tr>
+</tbody>
+</table>
+<p><strong>长度（范数）</strong></p>
+<p>$$\|v\| = \sqrt{\sum_i v_i^2}$$</p>
+<p>就是勾股定理推广到 $d$ 维：每加一个坐标轴，它垂直于前面所有轴张成的空间，于是再用一次勾股定理，多一个平方项。</p>
+<p>$$\text{RMS}(v) = \frac{\|v\|}{\sqrt d}$$</p>
+<p>→ <a href="04-normalization-residual.html#42-几何图像投影与缩放">4.2</a>、<a href="04-normalization-residual.html#43-rmsnorm">4.3</a></p>
+<p><strong>矩阵乘法</strong></p>
+<p>$$(AB)_{ij} = \sum_k A_{ik}B_{kj}$$</p>
+<p><strong>形状是最好的检查工具</strong>：$(m\times n)(n\times p) = (m\times p)$，中间的 $n$ 必须对上并消掉。</p>
+<table><caption><span class="fignum">表 11-6</span></caption>
+<thead>
+<tr>
+<th>类型</th>
+<th>形状</th>
+<th>算术强度</th>
+<th>文档里</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>矩阵×向量</td>
+<td>$(n\times d)(d\times 1)$</td>
+<td><strong>低</strong>（每权重用一次）</td>
+<td>解码 1 个 token</td>
+</tr>
+<tr>
+<td>矩阵×矩阵</td>
+<td>$(n\times d)(d\times k)$</td>
+<td><strong>高</strong>（每权重用 $k$ 次）</td>
+<td>prefill、大 batch</td>
+</tr>
+</tbody>
+</table>
+<p>这个区别是 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> 和 <a href="09-memory-compute.html#95-投机解码">9.5</a> 的全部基础。</p>
+<p><strong>转置</strong></p>
+<p>$$(A^\top)_{ij} = A_{ji}, \qquad (AB)^\top = B^\top A^\top$$</p>
+<p><strong>为什么反向传播到处是转置</strong>：内积移项的必然结果——</p>
+<p>$$\langle u,\ Av\rangle = \langle A^\top u,\ v\rangle$$</p>
+<p>展开成求和就一目了然，两边都是 $\sum_{i,j}u_iA_{ij}v_j$，只是加的顺序不同。→ <a href="05-backprop.html#53-为什么必须倒着走">5.3</a></p>
+<p><strong>外积与秩 1</strong></p>
+<p>$$（uv^\top)_{ij} = u_iv_j$$</p>
+<p>内积出一个数，<strong>外积出一个矩阵</strong>。它的秩恒为 1——所有列都是 $u$ 的倍数。</p>
+<table><caption><span class="fignum">表 11-7</span></caption>
+<thead>
+<tr>
+<th>出处</th>
+<th>用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="04-normalization-residual.html#44-雅可比与-0-次齐次">4.4</a></td>
+<td>$\hat x\hat x^\top$、$\mathbf{1}\mathbf{1}^\top$ 是雅可比的两项</td>
+</tr>
+<tr>
+<td><a href="05-backprop.html#53-为什么必须倒着走">5.3</a></td>
+<td>参数更新 $\Delta W = -\eta\,g\,x^\top$ 是秩 1 的</td>
+</tr>
+<tr>
+<td><a href="08-knowledge-storage.html#81-为什么是-ffn">8.1</a></td>
+<td>ROME 编辑事实用的就是秩 1 修改</td>
+</tr>
+</tbody>
+</table>
+<p>$\mathbf 1 = [1,1,\dots,1]^\top$，所以 $\mathbf{1}\mathbf{1}^\top$ 是全 1 矩阵。</p>
+<p><strong>正交与高维直觉</strong></p>
+<p>$$u \perp v \iff \langle u,v\rangle = 0$$</p>
+<p><strong>高维空间里随机两个向量几乎必然接近垂直</strong>。实测随机向量夹角余弦的绝对值：</p>
+<table><caption><span class="fignum">表 11-8</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">维度</th>
+<th style="text-align: right;">平均 $|\cos\theta|$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">0.527</td>
+</tr>
+<tr>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">0.087</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>4608</strong></td>
+<td style="text-align: right;"><strong>0.012</strong></td>
+</tr>
+</tbody>
+</table>
+<p>维度越高越接近正交。<strong>这条性质撑起了文档里两个重要结论</strong>：</p>
+<ul>
+<li><a href="08-knowledge-storage.html#83-叠加superposition">8.3</a> 叠加：能塞进指数级多的近似正交方向，$\sim e^{d\varepsilon^2}$</li>
+<li><a href="04-normalization-residual.html#47-pre-ln-vs-post-ln">4.7</a> 残差流：近似垂直的向量相加走勾股定理，所以是 $\sqrt L$ 而非 $L$</li>
+</ul>
+<p><strong>单位矩阵</strong></p>
+<p>$$I v = v, \qquad IA = AI = A$$</p>
+<p>反向传播里 $I$ 代表"梯度原样通过"——<a href="04-normalization-residual.html#47-pre-ln-vs-post-ln">4.7</a> 那个"纯直通项"就是它。</p>
+<h3 id="113-概率论" class="anchored" data-num="11.3"><span class="clause">11.3</span><span class="htext">概率论</span><button class="cite" type="button" data-ref="11.3" aria-label="复制章节引用">§</button></h3>
+<p><strong>分布与期望</strong></p>
+<p>概率分布：$p_i \ge 0$ 且 $\sum_i p_i = 1$。期望是加权平均：</p>
+<p>$$\mathbb{E}[X] = \sum_i p_i x_i$$</p>
+<p><a href="07-information-theory.html#71-熵从编码讲起">7.1</a> 的熵就是"码长的期望"。</p>
+<p><strong>标准正态分布：PDF、CDF、Φ 与 erf</strong></p>
+<p>标准正态分布（μ=0，σ=1）的概率密度函数（PDF）：</p>
+<p>$$\varphi(z) = \frac{1}{\sqrt{2\pi}}\,e^{-z^2/2}$$</p>
+<p>密度不是概率——连续分布取到任意一个精确值的概率严格为 0，真正有意义的是<strong>一段区间下方的面积</strong>。</p>
+<p>CDF（累积分布函数）对任意分布的通用定义是"从 −∞ 累加到 x 的面积"；PDF 恒 ≥0，所以 CDF 只增不减，从 0 爬到 1。标准正态的 CDF 专门记作大写 Φ：</p>
+<p>$$\Phi(x) = P(Z\le x) = \int_{-\infty}^{x}\varphi(z)\,dz$$</p>
+<p>关键性质：Φ(0)=0.5（左右对称）；Φ(−x)=1−Φ(x)；两端分别趋于 0 和 1 但永远碰不到。</p>
+<p><strong>为什么会冒出 erf</strong>：这个积分没有初等函数的原函数（跟 sin、cos、log 一样），数学家把这一类"高斯型积分"单独定义成误差函数：</p>
+<p>$$\text{erf}(x) = \frac{2}{\sqrt\pi}\int_0^x e^{-t^2}\,dt$$</p>
+<p>奇函数，erf(0)=0，值域 (−1,1)，跟 Φ 是同一族 S 形曲线，只是中心和量程不同。</p>
+<p><strong>推导：换元把 Φ 变成 erf 的形式</strong>（令 z=√2·t）：</p>
+<p>$$\Phi(x) = \int_{-\infty}^{x}\frac{1}{\sqrt{2\pi}}e^{-z^2/2}dz = \frac{1}{\sqrt\pi}\int_{-\infty}^{x/\sqrt2}e^{-t^2}dt$$</p>
+<p>从 0 处拆成两段：前段是总面积的一半 √π/2，后段代入 erf 定义，化简得：</p>
+<p>$$\boxed{\Phi(x) = \frac12\Big[1+\text{erf}\big(x/\sqrt2\big)\Big]}$$</p>
+<p><strong>关键值表</strong>：</p>
+<table><caption><span class="fignum">表 11-9</span></caption>
+<thead>
+<tr>
+<th>x</th>
+<th style="text-align: right;">−2.0</th>
+<th style="text-align: right;">−1.0</th>
+<th style="text-align: right;">−0.5</th>
+<th style="text-align: right;">0</th>
+<th style="text-align: right;">0.5</th>
+<th style="text-align: right;">1.0</th>
+<th style="text-align: right;">2.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Φ(x)</td>
+<td style="text-align: right;">0.0228</td>
+<td style="text-align: right;">0.1587</td>
+<td style="text-align: right;">0.3085</td>
+<td style="text-align: right;">0.5000</td>
+<td style="text-align: right;">0.6915</td>
+<td style="text-align: right;">0.8413</td>
+<td style="text-align: right;">0.9772</td>
+</tr>
+</tbody>
+</table>
+<p><strong>回到 GELU</strong>（见 <a href="03-ffn.html#31-geglu-的三个矩阵">3.1</a>）：GELU(x)=x·Φ(x) 用的正是这个 Φ——"x 有多大概率会被判定为该保留"的软性开关，处处光滑可导，这是它比 ReLU 训练更稳的来源之一。库函数里的 <code>torch.erf</code> 算的就是上面这个积分，算力紧张时也常用 tanh 近似整条 GELU 曲线省算力。</p>
+<p><strong>Softmax：把任意实数变成分布</strong></p>
+<p>$$p_i = \frac{e^{z_i}}{\sum_j e^{z_j}}$$</p>
+<p>$z$ 叫 <strong>logits</strong>，可以是任意实数（有正有负）。指数把它们全变成正数，除以总和让它们加起来等于 1。</p>
+<p><strong>三个性质</strong>：</p>
+<table><caption><span class="fignum">表 11-10</span></caption>
+<thead>
+<tr>
+<th>性质</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>平移不变</strong></td>
+<td>$\text{softmax}(z) = \text{softmax}(z+c)$，绝对尺度被丢弃</td>
+</tr>
+<tr>
+<td><strong>指数放大差异</strong></td>
+<td>$[1,2,3]\to[0.09,0.24,0.67]$；$[10,20,30]\to$ 几乎 $[0,0,1]$</td>
+</tr>
+<tr>
+<td><strong>永不为零</strong></td>
+<td>输出严格大于 0，这是 <a href="05-backprop.html#55-梯度的稀疏与稠密">5.5</a> 出口梯度稠密的原因</td>
+</tr>
+</tbody>
+</table>
+<p><strong>温度</strong>：$p_i \propto e^{z_i/T}$。$T\to 0$ 退化成取最大值（贪心），$T\to\infty$ 趋于均匀分布。</p>
+<p><strong>似然与对数似然</strong></p>
+<p>模型给一整句话的概率是连乘（链式法则的直觉、逐项拆解见 <a href="00-cheatsheet.html#04-概念地图五个词分别在哪一层">0.4</a>）：</p>
+<p>$$P(w_1\dots w_n) = \prod_t P(w_t\mid w_{&lt;t})$$</p>
+<p>几千个小数连乘会<strong>数值下溢</strong>（直接变成 0），所以取对数变加法：</p>
+<p>$$\log P = \sum_t \log P(w_t\mid w_{&lt;t})$$</p>
+<p>取负号变成最小化，就是 CE loss。→ <a href="06-cross-entropy.html#64-为什么是这个公式">6.4</a></p>
+<p><strong>熵、交叉熵、KL</strong></p>
+<p>$$H(p) = -\sum_k p_k\log p_k, \qquad H(p,q) = -\sum_k p_k\log q_k$$</p>
+<p>$$H(p,q) = H(p) + D_{KL}(p\|q)$$</p>
+<p>三者的完整讲解在第 <a href="07-information-theory.html">7</a> 章，这里只列公式。$D_{KL} \ge 0$ 且仅当 $q=p$ 时取零——<strong>这就是它能当"分布距离"用的全部依据</strong>（虽然它不对称，不是真正的距离）。</p>
+<p><strong>Bradley-Terry 模型</strong></p>
+<p>把"A 比 B 好"这种比较，转成概率：</p>
+<p>$$P(a \succ b) = \sigma\big(r_a - r_b\big) = \frac{1}{1+e^{-(r_a-r_b)}}$$</p>
+<p>只依赖<strong>分数之差</strong>，所以 $r$ 的绝对值没有意义（整体加个常数不变），和 softmax 的平移不变是同一件事。→ <a href="10-post-training.html#102-rlhf-本体两步">10.2</a></p>
+<p><strong>One-hot 与求和塌缩</strong></p>
+<p>$$y = [0,\dots,1,\dots,0] \qquad\Longrightarrow\qquad \sum_k y_k f_k = f_{\text{正确那个}}$$</p>
+<p>因为 $0 \times$ 任何数 $= 0$。<strong>这个塌缩在文档里出现过两次</strong>，机制完全相同：</p>
+<table><caption><span class="fignum">表 11-11</span></caption>
+<thead>
+<tr>
+<th>出处</th>
+<th>塌缩成</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="01-basics.html#13-embedding查表不是矩阵乘">1.3</a> embedding</td>
+<td>矩阵乘 → <strong>查表</strong>（$O(d)$ 而非 $O(Vd)$）</td>
+</tr>
+<tr>
+<td><a href="06-cross-entropy.html#61-公式与直觉">6.1</a> CE loss</td>
+<td>25.6 万项求和 → <strong>一次索引</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>one-hot 遇上求和，必然退化成索引。</strong></p>
+</blockquote>
+<p><strong>方差、标准误与中心极限定理</strong>（<a href="12-eval-statistics.html">12</a> 章用）</p>
+<table><caption><span class="fignum">表 11-12</span></caption>
+<thead>
+<tr>
+<th>概念</th>
+<th>公式</th>
+<th>一句话</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方差</td>
+<td>$\text{Var}(X) = \mathbb{E}[(X - \mathbb{E}X)^2]$</td>
+<td>偏离均值的平均平方距离</td>
+</tr>
+<tr>
+<td>0/1 变量的方差</td>
+<td>$p(1-p)$</td>
+<td>p = 0.5 时最大（0.25），p 接近 0 或 1 时趋于 0</td>
+</tr>
+<tr>
+<td>独立和的方差</td>
+<td>$\text{Var}(X + Y) = \text{Var}X + \text{Var}Y$</td>
+<td>不独立时要加 $2\,\text{Cov}(X,Y)$</td>
+</tr>
+<tr>
+<td>样本均值的方差</td>
+<td>$\text{Var}(\bar X) = \sigma^2 / n$</td>
+<td>n 个独立样本平均，方差缩小 n 倍</td>
+</tr>
+<tr>
+<td><strong>标准误</strong></td>
+<td>$\text{SE} = \sigma / \sqrt n$</td>
+<td>样本均值的标准差；<strong>样本量翻 4 倍，误差才减半</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>中心极限定理</strong>：不管单个 $X_i$ 是什么分布（哪怕只取 0 和 1），只要独立同分布、方差有限，n 足够大时 $\bar X$ 近似服从正态分布 $\mathcal{N}(\mu, \sigma^2/n)$。所以"$\bar x \pm 1.96\,\text{SE}$"能当 95% 区间用——1.96 满足 $\Phi(1.96) = 0.975$（上面关键值表里 x = 2.0 对应 0.9772，略大一点），两侧各留 2.5%，中间正好 95%。"n 足够大"是前提，n 小时它会失灵（见 <a href="12-eval-statistics.html#121-一个分数也是一次抽样">12.1</a>）。</p>
+<p><strong>全方差公式</strong>：随机性分两层时（先抽 Y，再在 Y 给定的条件下抽 X），</p>
+<p>$$\text{Var}(X) = \underbrace{\mathbb{E}\big[\text{Var}(X \mid Y)\big]}_{\text{层内}} + \underbrace{\text{Var}\big(\mathbb{E}[X \mid Y]\big)}_{\text{层间}}$$</p>
+<p>评测里 Y 是"抽到哪道题"、X 是"这道题这次答没答对"：层间方差是题目难度不同带来的，层内方差是同一题多次作答的随机性。<a href="12-eval-statistics.html#122-多次采样两种方差只有一种能靠重跑消掉">12.2</a> 的分解就是它。</p>
+<nav class="pager" aria-label="翻页"><a class="prev" href="10-post-training.html"><span class="dir">← 上一章</span>10 预训练之后</a><a class="next" href="12-eval-statistics.html"><span class="dir">下一章 →</span>12 评测统计：一个分数有多可信</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5 梯度与反向传播 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch cur" href="#5-梯度与反向传播"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<a class="nav-sec" href="#51-梯度是什么"><span class="nav-num">5.1</span><span class="nav-txt">梯度是什么</span></a>
+<a class="nav-sec" href="#52-链式法则斜率相乘"><span class="nav-num">5.2</span><span class="nav-txt">链式法则：斜率相乘</span></a>
+<a class="nav-sec" href="#53-为什么必须倒着走"><span class="nav-num">5.3</span><span class="nav-txt">为什么必须倒着走</span></a>
+<a class="nav-sec" href="#54-连乘带来的三个问题"><span class="nav-num">5.4</span><span class="nav-txt">连乘带来的三个问题</span></a>
+<a class="nav-sec" href="#55-梯度的稀疏与稠密"><span class="nav-num">5.5</span><span class="nav-txt">梯度的稀疏与稠密</span></a>
+<a class="nav-sec" href="#56-优化器"><span class="nav-num">5.6</span><span class="nav-txt">优化器</span></a>
+<a class="nav-sec" href="#57-训练显存账"><span class="nav-num">5.7</span><span class="nav-txt">训练显存账</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h1 class="part">第二部分：训练</h1>
+<h2 id="5-梯度与反向传播" class="anchored" data-num="5"><span class="clause">5</span><span class="htext">梯度与反向传播</span><button class="cite" type="button" data-ref="5" aria-label="复制章节引用">§</button></h2>
+<h3 id="51-梯度是什么" class="anchored" data-num="5.1"><span class="clause">5.1</span><span class="htext">梯度是什么</span><button class="cite" type="button" data-ref="5.1" aria-label="复制章节引用">§</button></h3>
+<p><strong>梯度 = 对每个参数给出的方向指示：该往哪调、调多少。</strong></p>
+<blockquote>
+<p>本章及后续用到的求导法则、雅可比、内积等，第 <a href="11-math.html">11</a> 章有速查。</p>
+</blockquote>
+<p>假设某参数 <code>w = 0.5</code>，loss = 3.0：</p>
+<pre><code>w = 0.500  →  loss = 3.000
+w = 0.501  →  loss = 3.002   ← 更错了
+</code></pre>
+<p>梯度 ≈ (3.002 − 3.000) / 0.001 = <strong>+2</strong></p>
+<p><strong>读法</strong>：梯度为正 → 增大 w 会更错 → 往反方向调。</p>
+<pre><code>新 w = 0.5 − 学习率 × 2 = 0.5 − 0.0001 × 2 = 0.4998
+</code></pre>
+<p>这就是梯度下降：<strong>永远朝梯度的反方向走</strong>。</p>
+<table><caption><span class="fignum">表 5-1</span></caption>
+<thead>
+<tr>
+<th>梯度</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>+2.0</td>
+<td>调大会更错 → 往小调</td>
+</tr>
+<tr>
+<td>−2.0</td>
+<td>调大会变好 → 往大调</td>
+</tr>
+<tr>
+<td><strong>0</strong></td>
+<td><strong>调它没有任何影响 → 不动</strong></td>
+</tr>
+<tr>
+<td>+0.001</td>
+<td>有影响但很小 → 轻轻调</td>
+</tr>
+</tbody>
+</table>
+<p>梯度和参数<strong>形状完全一样</strong>，272 亿参数就有 272 亿个梯度。</p>
+<h3 id="52-链式法则斜率相乘" class="anchored" data-num="5.2"><span class="clause">5.2</span><span class="htext">链式法则：斜率相乘</span><button class="cite" type="button" data-ref="5.2" aria-label="复制章节引用">§</button></h3>
+<p>$$\frac{\partial L}{\partial w_1} = \frac{\partial L}{\partial \hat{y}} \cdot \frac{\partial \hat{y}}{\partial b} \cdot \frac{\partial b}{\partial a} \cdot \frac{\partial a}{\partial w_1}$$</p>
+<p><strong>齿轮比喻</strong>：轴A 转 1 圈 → 轴B 转 3 圈 → 轴C 转 6 圈。总传动比 = 3 × 2 = 6。你不需要知道齿轮长什么样，把每级的比值乘起来就行。</p>
+<p><strong>汇率比喻</strong>：1 美元 = 7 人民币，1 人民币 = 20 日元 → 1 美元 = 140 日元。<code>∂L/∂w₁</code> 读作"w₁ 这个单位换算成 loss 的单位，汇率是多少"。</p>
+<p><strong>贯穿本章的例子</strong></p>
+<p>后面 5.3~5.5 都用这一个例子，它是一个<strong>迷你残差块</strong>——把第 3、4 章那套结构缩到标量：</p>
+<p>$$\hat y = \underbrace{x}_{\text{残差直连}} + \underbrace{w_2\cdot\text{ReLU}(w_1 x)}_{\text{支路 }F(x)}, \qquad L = (\hat y - y)^2$$</p>
+<pre><code>        ┌─────────────── 残差直连 ────────────────┐
+        │                                        ↓
+   x ───┴──[×w₁]──&gt; a ──[ReLU]──&gt; b ──[×w₂]──&gt; c ─(+)─&gt; ŷ ──&gt; L=(ŷ−y)²
+</code></pre>
+<p>取 $x=2,\; w_1=0.5,\; w_2=3$，目标 $y=4$。</p>
+<p><strong>前向</strong>：</p>
+<table><caption><span class="fignum">表 5-2</span></caption>
+<thead>
+<tr>
+<th>量</th>
+<th>算式</th>
+<th style="text-align: right;">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$a$</td>
+<td>$w_1 x = 0.5 \times 2$</td>
+<td style="text-align: right;">1.0</td>
+</tr>
+<tr>
+<td>$b$</td>
+<td>$\text{ReLU}(1.0)$</td>
+<td style="text-align: right;">1.0</td>
+</tr>
+<tr>
+<td>$c$</td>
+<td>$w_2 b = 3 \times 1$</td>
+<td style="text-align: right;">3.0</td>
+</tr>
+<tr>
+<td>$\hat y$</td>
+<td>$x + c = 2 + 3$</td>
+<td style="text-align: right;"><strong>5.0</strong></td>
+</tr>
+<tr>
+<td>$L$</td>
+<td>$(5-4)^2$</td>
+<td style="text-align: right;"><strong>1.0</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>反向</strong>（从 loss 倒着走）：</p>
+<table><caption><span class="fignum">表 5-3</span></caption>
+<thead>
+<tr>
+<th>步骤</th>
+<th>依据</th>
+<th style="text-align: right;">累积梯度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\partial L/\partial \hat y = 2(\hat y - y)$</td>
+<td>平方求导</td>
+<td style="text-align: right;">$+2.0$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial c$</td>
+<td>加法<strong>原样传</strong></td>
+<td style="text-align: right;">$+2.0$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial x$（<strong>走残差</strong>）</td>
+<td>加法的另一份</td>
+<td style="text-align: right;">$+2.0$ ← <strong>直通</strong></td>
+</tr>
+<tr>
+<td>$\partial L/\partial w_2 = g_c\cdot b$</td>
+<td>乘法，取另一个因子</td>
+<td style="text-align: right;">$\mathbf{+2.0}$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial b = g_c\cdot w_2$</td>
+<td>乘法</td>
+<td style="text-align: right;">$+6.0$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial a$</td>
+<td>ReLU，$a&gt;0$ 放行</td>
+<td style="text-align: right;">$+6.0$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial w_1 = g_a\cdot x$</td>
+<td>乘法</td>
+<td style="text-align: right;">$\mathbf{+12.0}$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial x$（<strong>走支路</strong>）</td>
+<td>乘法</td>
+<td style="text-align: right;">$+3.0$</td>
+</tr>
+<tr>
+<td>$\partial L/\partial x$ <strong>合计</strong></td>
+<td>两路<strong>相加</strong></td>
+<td style="text-align: right;">$\mathbf{+5.0}$</td>
+</tr>
+</tbody>
+</table>
+<p><strong>数值验算</strong>（改动量取 $10^{-6}$，中心差分）：</p>
+<table><caption><span class="fignum">表 5-4</span></caption>
+<thead>
+<tr>
+<th>量</th>
+<th style="text-align: right;">数值微分</th>
+<th style="text-align: right;">解析</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\partial L/\partial x$</td>
+<td style="text-align: right;">5.000000</td>
+<td style="text-align: right;">5.0 ✓</td>
+</tr>
+<tr>
+<td>$\partial L/\partial w_1$</td>
+<td style="text-align: right;">12.000000</td>
+<td style="text-align: right;">12.0 ✓</td>
+</tr>
+<tr>
+<td>$\partial L/\partial w_2$</td>
+<td style="text-align: right;">2.000000</td>
+<td style="text-align: right;">2.0 ✓</td>
+</tr>
+</tbody>
+</table>
+<p><strong>关于起点 $\partial L/\partial \hat y = 2(\hat y-y)$</strong>：令 $u=\hat y-y$，$L=u^2 \Rightarrow \partial L/\partial u = 2u$，而 $\partial u/\partial \hat y = 1$（$y$ 是固定标签），连乘得 $2(5-4)=+2$。</p>
+<ul>
+<li>正号 = 方向：$\hat y$ 变大，$L$ 变大（预测 5 已经超过目标 4，该往下调）</li>
+<li>大小 2 = 陡峭程度：$\hat y$ 每增加 1，$L$ 约增加 2</li>
+</ul>
+<p><strong>这是整条链的起点</strong>——只有它能直接算出来，其余全靠它往回乘。</p>
+<p class="warn">⚠️ <strong>注意最后三行</strong>：$x$ 的梯度有<strong>两个来源</strong>，支路 3.0 + 残差 2.0 = 5.0。如果去掉残差连接，$x$ 只能拿到 3.0。这个 2.0 就是 5.3 要讲的"直通"，也是 5.4 里残差能救深层网络的全部原理。</p>
+<h3 id="53-为什么必须倒着走" class="anchored" data-num="5.3"><span class="clause">5.3</span><span class="htext">为什么必须倒着走</span><button class="cite" type="button" data-ref="5.3" aria-label="复制章节引用">§</button></h3>
+<p>算 <code>∂L/∂w₁</code> 需要 <code>∂L/∂a</code>，它需要 <code>∂L/∂b</code>，它需要 <code>∂L/∂ŷ</code>。<strong>只有 <code>∂L/∂ŷ</code> 能直接算</strong>，所以必须从终点起步。这就是 "back" 的来历。</p>
+<p class="warn"><strong>⚠️ 先澄清"上游/下游"</strong>——这两个词跟着<strong>梯度</strong>走，不跟着数据走：</p>
+<pre><code>前向（数据流）：  输入 ──────────────────→ loss
+反向（梯度流）：  输入 ←────────────────── loss
+                  ↑                        ↑
+               这边是&quot;下游&quot;            这边是&quot;上游&quot;
+</code></pre>
+<table><caption><span class="fignum">表 5-5</span></caption>
+<thead>
+<tr>
+<th>术语</th>
+<th>指哪边</th>
+<th>具体是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>上游梯度</strong></td>
+<td>靠近 loss</td>
+<td>$\partial L/\partial(\text{本层输出})$，从后面传过来的</td>
+</tr>
+<tr>
+<td><strong>下游梯度</strong></td>
+<td>靠近输入</td>
+<td>$\partial L/\partial(\text{本层输入})$，本层要往前传的</td>
+</tr>
+</tbody>
+</table>
+<p>所以"往下游传" = <strong>往输入方向传</strong> = 传给更靠前的层。谁先拿到梯度谁是上游。</p>
+<p>这是个真实存在的术语冲突：同一层说"下游"，讨论<strong>数据</strong>时指靠近 loss 那边，讨论<strong>梯度</strong>时指靠近输入那边。严谨的写法会直接说"传给输入侧"避开歧义。</p>
+<p>这也解释了 <a href="#54-连乘带来的三个问题">5.4</a> 那个"梯度消失"为什么危害<strong>底层</strong>——底层在梯度流的最下游，前面每一级衰减都会累积到它身上。</p>
+<p><strong>每个节点的通用规则</strong></p>
+<p>每个节点收到上游梯度 $g$ 之后只做两件事：① 算出该给自己参数的梯度，② 算出该往下游传的梯度。规则不用背，全部是链式法则 $\frac{\partial L}{\partial \text{输入}} = g \cdot \frac{\partial \text{输出}}{\partial \text{输入}}$ 的直接结果——<strong>关键只是求出那个局部导数</strong>。</p>
+<p><strong>① 乘法 $y = wx$</strong></p>
+<p>$$\frac{\partial y}{\partial x} = w, \qquad \frac{\partial y}{\partial w} = x$$</p>
+<p>所以传给输入的是 $g\cdot w$，给参数的是 $g\cdot x$。</p>
+<blockquote>
+<p><strong>口诀：乘法节点的梯度，是"另一个因子"。</strong></p>
+</blockquote>
+<p>直觉：$y = wx$ 里 $w$ 增加 $\delta$，$y$ 就增加 $x\delta$——$x$ 越大，同样改动 $w$ 造成的影响越大。所以 $x$ 大的地方参数梯度也大（这也是输入不做归一化会出问题的原因之一）。</p>
+<p>例子里：$\partial L/\partial w_1 = g_a \cdot x = 6 \times 2 = 12$，而 $\partial L/\partial w_2 = g_c \cdot b = 2 \times 1 = 2$。<strong>同样的上游信号，$w_1$ 拿到的梯度大 6 倍</strong>，就因为它面对的输入更大。</p>
+<p><strong>② 加法 $y = a + b$</strong></p>
+<p>$$\frac{\partial y}{\partial a} = 1, \qquad \frac{\partial y}{\partial b} = 1$$</p>
+<p>两条路都乘 1，所以 <strong>$g$ 原样各传一份</strong>，不缩不放。</p>
+<blockquote>
+<p><strong>加法节点是梯度的"分发器"：来多少，两边各给多少。</strong></p>
+</blockquote>
+<p><strong>③ ReLU</strong></p>
+<p>$$\frac{\partial}{\partial x}\max(0,x) = \begin{cases} 1 & x &gt; 0 \\ 0 & x &lt; 0\end{cases}$$</p>
+<p>所以要么原样通过，要么<strong>归零</strong>。这就是 5.4 会讲的"死区"——一旦某个神经元长期落在负半轴，它前面所有层都收不到经过它的梯度。</p>
+<p><strong>④ 扇出（fan-out）：一个值被用到多处</strong></p>
+<p class="warn">⚠️ <strong>这条最容易漏，但它是残差连接的关键。</strong></p>
+<p>前面三条都是"一个输出"的情况。但残差里的 $x$ <strong>同时去了两个地方</strong>——直连和支路。这时：</p>
+<p>$$\frac{\partial L}{\partial x} = \underbrace{\frac{\partial L}{\partial x}\bigg|_{\text{路径1}}}_{\text{残差}} + \underbrace{\frac{\partial L}{\partial x}\bigg|_{\text{路径2}}}_{\text{支路}}$$</p>
+<p><strong>多条路径的梯度要相加。</strong> 这是全微分法则：$x$ 通过每条路径都影响了 $L$，总影响是各路之和。</p>
+<p>回到 5.2 那个例子：$3.0 + 2.0 = 5.0$，数值微分验证过。</p>
+<p><strong>一个漂亮的对偶</strong>：</p>
+<table><caption><span class="fignum">表 5-6</span></caption>
+<thead>
+<tr>
+<th>前向</th>
+<th>反向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>加法（两个值合成一个）</td>
+<td><strong>复制</strong>（一份梯度发给两边）</td>
+</tr>
+<tr>
+<td>复制 / 扇出（一个值用到两处）</td>
+<td><strong>加法</strong>（多份梯度汇总）</td>
+</tr>
+</tbody>
+</table>
+<p>前向的加法和扇出，在反向里正好互换。</p>
+<p><strong>汇总表</strong></p>
+<table id="tab-backprop-rules"><caption><span class="fignum">表 5-7</span></caption>
+<thead>
+<tr>
+<th>操作</th>
+<th>传给输入</th>
+<th>给参数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$y = wx$</td>
+<td>$g\cdot w$</td>
+<td>$g\cdot x$</td>
+</tr>
+<tr>
+<td>$y = a+b$</td>
+<td>$g$ 和 $g$（<strong>原样各传一份</strong>）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>ReLU</td>
+<td>$g$ 或 $0$（看输入正负）</td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>一个值用到多处</strong></td>
+<td><strong>各路梯度相加</strong></td>
+<td>—</td>
+</tr>
+<tr>
+<td>$Y = XW$（矩阵版乘法）</td>
+<td>$GW^\top$</td>
+<td>$X^\top G$</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么残差能救深层网络</strong></p>
+<p>现在可以说清楚了，它靠的是②和④两条规则配合：</p>
+<p>$$\frac{\partial}{\partial x}\big[x + F(x)\big] = \underbrace{1}_{\text{②：加法原样传}} + \underbrace{\frac{\partial F}{\partial x}}_{\text{支路}}$$</p>
+<p><strong>那个 1 是无条件的。</strong> 无论 $F$ 内部把梯度衰减成什么样（ReLU 死区归零、权重很小、层数很深），扇出规则保证这两份要相加，而其中一份恒等于 $g$ 本身。</p>
+<p>用例子里的数字说：</p>
+<table><caption><span class="fignum">表 5-8</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">$\partial L/\partial x$</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>无残差（只有支路）</td>
+<td style="text-align: right;">3.0</td>
+</tr>
+<tr>
+<td><strong>有残差</strong></td>
+<td style="text-align: right;">3.0 + <strong>2.0</strong> = 5.0</td>
+</tr>
+</tbody>
+</table>
+<p>假如支路的权重极小，比如 $w_1 = w_2 = 0.01$，支路那份会衰减到 $2\times10^{-4}$——<strong>但残差那份仍然是 2.0，一分不少</strong>。这就是 5.4 要展开的内容。</p>
+<p><strong>为什么最后一行带转置</strong></p>
+<p>多维情况下，"传动比"是雅可比矩阵（见 <a href="04-normalization-residual.html#44-雅可比与-0-次齐次">4.4</a>），传梯度就是乘它：</p>
+<p>$$g_{\text{输入}} = J^\top g_{\text{输出}}$$</p>
+<p>转置的原因是<strong>下标对不上</strong>。链式法则给出：</p>
+<p>$$\frac{\partial L}{\partial x_j} = \sum_i \frac{\partial L}{\partial \hat x_i}\cdot\frac{\partial \hat x_i}{\partial x_j} = \sum_i (g_{\text{out}})_i\, J_{ij}$$</p>
+<p>求和跑的是 $i$，也就是 $J$ 的<strong>第一个</strong>下标（行）。而标准矩阵乘向量 $(Av)_j = \sum_k A_{jk}v_k$ 求和跑的是<strong>第二个</strong>下标（列）。要让两者一致，就得把行列换过来——这就是转置。</p>
+<p><strong>形状检查是最快的判断法</strong>。函数 $\mathbb{R}^n \to \mathbb{R}^m$：</p>
+<table><caption><span class="fignum">表 5-9</span></caption>
+<thead>
+<tr>
+<th>量</th>
+<th>形状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$J$</td>
+<td>$m \times n$（行=输出，列=输入）</td>
+</tr>
+<tr>
+<td>$g_{\text{out}}$</td>
+<td>$m$ 维</td>
+</tr>
+<tr>
+<td>$g_{\text{in}}$</td>
+<td><strong>$n$ 维</strong></td>
+</tr>
+</tbody>
+</table>
+<p>要从 $m$ 维得到 $n$ 维，只能是 $(n \times m)\times(m \times 1)$——<strong>只有 $J^\top$ 的形状对</strong>。</p>
+<p><strong>更本质的理由</strong>：前向时 $J$ 把输入的扰动映射成输出的扰动，$\delta\hat x = J\,\delta x$。而 loss 的变化从两边看：</p>
+<p>$$\delta L = \langle g_{\text{out}},\ J\delta x\rangle = \langle J^\top g_{\text{out}},\ \delta x\rangle$$</p>
+<p>对比定义 $\delta L = \langle g_{\text{in}},\ \delta x\rangle$，即得 $g_{\text{in}} = J^\top g_{\text{out}}$。</p>
+<blockquote>
+<p><strong>$J$ 正向搬运"变化量"，$J^\top$ 反向搬运"敏感度"。</strong> 它们是同一个线性映射的两面（数学上叫伴随算子）。</p>
+</blockquote>
+<p>所以<strong>凡是反向传播，几乎都带转置</strong>——<a href="#tab-backprop-rules">表 5-7</a> <code>Y = XW</code> 那行的 <code>GWᵀ</code> 和 <code>XᵀG</code> 都是这个道理。</p>
+<h3 id="54-连乘带来的三个问题" class="anchored" data-num="5.4"><span class="clause">5.4</span><span class="htext">连乘带来的三个问题</span><button class="cite" type="button" data-ref="5.4" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 5-10</span></caption>
+<thead>
+<tr>
+<th>情况</th>
+<th>齿轮上的样子</th>
+<th>后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>某级传动比 = 0</td>
+<td>齿轮脱开</td>
+<td>整条链归零，<strong>前面的层完全学不到</strong></td>
+</tr>
+<tr>
+<td>每级都 &lt; 1</td>
+<td>逐级减速</td>
+<td><code>0.9^50 ≈ 0.005</code> → <strong>梯度消失</strong></td>
+</tr>
+<tr>
+<td>每级都 &gt; 1</td>
+<td>逐级加速</td>
+<td><code>1.1^50 ≈ 117</code> → <strong>梯度爆炸</strong></td>
+</tr>
+</tbody>
+</table>
+<p>第一行就是 ReLU 死区。</p>
+<p><strong>残差连接 = 一根直通轴</strong>：</p>
+<p>$$\frac{\partial}{\partial x}\big(x + F(x)\big) = \underbrace{1}_{\text{直通}} + \frac{\partial F}{\partial x}$$</p>
+<pre><code>     ┌────── 传动比 1，直连 ──────┐
+     │                            ↓
+x ───┴──&gt; [ 46 级齿轮组 F ] ─────(+)───&gt; 输出
+</code></pre>
+<p>不管中间怎么衰减，<strong>总有一根传动比为 1 的轴直达底层</strong>。把 46 级串联的连乘，变成了"1 + 一点点"的连乘。</p>
+<p><strong>用 5.2 那个例子实测</strong></p>
+<p>拿同一个残差块 $\hat y = x + w_2\text{ReLU}(w_1x)$，只改支路权重，看 $\partial L/\partial x$ 的两个来源：</p>
+<table><caption><span class="fignum">表 5-11</span></caption>
+<thead>
+<tr>
+<th>场景</th>
+<th style="text-align: right;">$w_1$</th>
+<th style="text-align: right;">$w_2$</th>
+<th style="text-align: right;">支路那份</th>
+<th style="text-align: right;">残差那份</th>
+<th style="text-align: right;">残差占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正常</td>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">3.0</td>
+<td style="text-align: right;">$3.0$</td>
+<td style="text-align: right;">$2.0$</td>
+<td style="text-align: right;">40%</td>
+</tr>
+<tr>
+<td><strong>权重极小</strong></td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">0.01</td>
+<td style="text-align: right;">$-0.0004$</td>
+<td style="text-align: right;">$-4.0$</td>
+<td style="text-align: right;"><strong>99.99%</strong></td>
+</tr>
+<tr>
+<td><strong>ReLU 死区</strong></td>
+<td style="text-align: right;">−1.0</td>
+<td style="text-align: right;">3.0</td>
+<td style="text-align: right;">$0$（精确）</td>
+<td style="text-align: right;">$-4.0$</td>
+<td style="text-align: right;"><strong>100%</strong></td>
+</tr>
+</tbody>
+</table>
+<p>（绝对值不同是因为前向输出变了，看<strong>比例</strong>。）</p>
+<p><strong>第二行</strong>是梯度消失的缩影：支路衰减了四个数量级，<strong>残差那份一分没少</strong>。
+<strong>第三行</strong>更极端：ReLU 把支路彻底掐断（精确的 0），梯度<strong>只能</strong>靠残差走——而它照样送达。</p>
+<p>这就是 46 层能训起来的全部原因。</p>
+<h3 id="55-梯度的稀疏与稠密" class="anchored" data-num="5.5"><span class="clause">5.5</span><span class="htext">梯度的稀疏与稠密</span><button class="cite" type="button" data-ref="5.5" aria-label="复制章节引用">§</button></h3>
+<p><strong>定义</strong>：说的是梯度矩阵里有多少个 0。稀疏 = 绝大多数元素严格为 0；稠密 = 几乎都非 0。</p>
+<p><strong>入口（查表）为什么稀疏</strong>：链式法则的铁律——<strong>没参与前向计算的参数，梯度必然是 0</strong>。这批数据里"猫"没出现过，那行从没被读取过，梯度<strong>严格等于 0</strong>（不是"很小"，是数学上精确的 0）。</p>
+<pre><code>梯度矩阵（入口侧）
+行 0      [ 0  0  0  ...  0 ]  ← 没出现
+行 2      [ ●  ●  ●  ...  ● ]  ← 猫，出现了 ✅
+  ⋮
+行 256127 [ 0  0  0  ...  0 ]
+
+约 92% 的行整行全 0
+</code></pre>
+<p><strong>出口（LM head）为什么稠密</strong>：softmax 分母是 <code>Σ exp(s_j)</code>，<strong>每一行都在分母里</strong>。任何一行变一点，所有概率都跟着变。所以每行都有非零梯度。</p>
+<p><strong>tied 之后两股梯度叠加</strong>：</p>
+<p><strong>第 k 行收到的梯度 = 入口那份 + 出口那份</strong></p>
+<p>$$\frac{\partial \mathcal{L}}{\partial E_k} = \underbrace{g_k^{\text{in}}}_{k \in \mathcal{B}} + \underbrace{g_k^{\text{out}}}_{\forall k}$$</p>
+<p>入口（稀疏）：</p>
+<p>$$g_k^{\text{in}} = \sum_{t\,:\,x_t = k} \frac{\partial \mathcal{L}}{\partial h_t^{(0)}}$$</p>
+<p>出口（稠密）：</p>
+<p>$$g_k^{\text{out}} = \sum_{t}\big(p_{t,k} - y_{t,k}\big)\,h_t^{\text{final}}$$</p>
+<p>正确答案那行 <code>y=1</code>，括号为负 → 把 <code>E_k</code> 往 <code>h</code> 方向<strong>拉</strong>；其余 <code>y=0</code>，括号为正 → 往反方向<strong>推</strong>。<strong>一拉，25.6 万推。</strong></p>
+<table><caption><span class="fignum">表 5-12</span></caption>
+<thead>
+<tr>
+<th>行</th>
+<th>入口梯度</th>
+<th>出口梯度</th>
+<th>实际更新</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>猫（在输入里）</td>
+<td>✅</td>
+<td>✅</td>
+<td>两份叠加</td>
+</tr>
+<tr>
+<td>吉尔吉斯斯坦</td>
+<td>❌</td>
+<td>✅</td>
+<td>只有出口那份</td>
+</tr>
+</tbody>
+</table>
+<p><strong>工程价值</strong>：稠密存梯度要 <code>1.18B × 4 = 4.72 GB</code>，稀疏只存 2 万个非零行只要 0.37 GB（<strong>省 92%</strong>）。这就是 <code>nn.Embedding(sparse=True)</code> 的用途——<strong>但一旦 tied，出口的稠密梯度把矩阵填满，稀疏优化直接失效</strong>。这是 tied embedding 一个不太被提及的隐性成本。</p>
+<p class="warn"><strong>⚠️ 梯度是 0 不代表参数不动</strong>：Adam 有动量（上一步的累积还在），weight decay 也是无差别施加的。罕见 token 就是这样既学不到东西又持续被衰减。</p>
+<p><strong>整个 Transformer 里只有 embedding 入口这一处梯度是稀疏的。</strong> 稀疏梯度的根源永远是同一个：<strong>查表操作</strong>。</p>
+<h3 id="56-优化器" class="anchored" data-num="5.6"><span class="clause">5.6</span><span class="htext">优化器</span><button class="cite" type="button" data-ref="5.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>SGD</strong>：<code>w ← w − η·g</code>。三个问题：</p>
+<ol>
+<li><strong>尺度差异巨大</strong> — embedding 层梯度可能是 1e−2，深层是 1e−6。同一个 η 下前者炸、后者不动</li>
+<li><strong>噪声大</strong> — 每步只看一个 mini-batch，方向抖</li>
+<li><strong>地形难走</strong> — 峡谷型曲面上来回横跳</li>
+</ol>
+<p><strong>动量</strong>（解决 2、3）：</p>
+<p>$$m \leftarrow \beta m + (1-\beta)g \qquad w \leftarrow w - \eta m$$</p>
+<p>用梯度的滑动平均。像有质量的球滚下山：抖动被抵消，一致方向被累积。</p>
+<p><strong>Adam</strong>（再解决 1）：</p>
+<p>$$
+\begin{aligned}
+m &\leftarrow \beta_1 m + (1-\beta_1)\,g &&\text{一阶矩：方向} \\
+v &\leftarrow \beta_2 v + (1-\beta_2)\,g^2 &&\text{二阶矩：尺度} \\
+w &\leftarrow w - \eta \cdot \frac{\hat m}{\sqrt{\hat v} + \epsilon}
+\end{aligned}
+$$</p>
+<p><strong>精髓在那个除法</strong>：<code>√v</code> 大致就是梯度的典型大小，除掉之后<strong>每步实际位移都在 ±η 附近，与梯度绝对大小无关</strong>。所以梯度差 4 个数量级的参数能以相近速度前进。</p>
+<p>典型 <code>β₁=0.9, β₂=0.95</code>。<code>m̂, v̂</code> 是偏差修正，补偿初始化为 0 造成的前期偏小。</p>
+<p><strong>AdamW</strong>（LLM 的实际选择）：</p>
+<p>$$w \leftarrow w - \eta\left(\frac{\hat m}{\sqrt{\hat v}+\epsilon} + \lambda w\right)$$</p>
+<p><code>λw</code> 是权重衰减。Adam 原版把它混进梯度，会被那个除法一起缩放掉；AdamW 把它<strong>解耦</strong>出来单独加。</p>
+<h3 id="57-训练显存账" class="anchored" data-num="5.7"><span class="clause">5.7</span><span class="htext">训练显存账</span><button class="cite" type="button" data-ref="5.7" aria-label="复制章节引用">§</button></h3>
+<table id="tab-training-memory"><caption><span class="fignum">表 5-13</span></caption>
+<thead>
+<tr>
+<th>项目</th>
+<th>精度</th>
+<th style="text-align: right;">字节/参数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>权重</td>
+<td>bf16</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>梯度</td>
+<td>bf16</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>主权重副本</td>
+<td>fp32</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>Adam <code>m</code></td>
+<td>fp32</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>Adam <code>v</code></td>
+<td>fp32</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>16</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Gemma 2 27B：<code>27.2B × 16 = 435 GB</code>——<strong>还没算激活值</strong>。</p>
+<p>一张 A100 只有 80 GB。所以必须靠 ZeRO / FSDP 把状态切碎分散到几十张卡。</p>
+<blockquote>
+<p><strong>"推理能跑"和"训练能跑"完全是两个量级</strong>：推理 27B 只要 54 GB 权重，训练 400+ GB 起步。</p>
+</blockquote>
+<p>这也是 8-bit Adam、Adafactor、Muon 存在的理由——核心卖点几乎都是<strong>压缩那两份状态</strong>。另一条路是根本不训练全部参数：LoRA 冻住原权重、只训练一个低秩增量，这张表里除"权重"外的各行几乎全部消失（见 <a href="10-post-training.html#109-lora只训练一个低秩的增量">10.9</a>）。</p>
+<p><strong>FLOPs 对照</strong>：</p>
+<table><caption><span class="fignum">表 5-14</span></caption>
+<thead>
+<tr>
+<th>场景</th>
+<th>FLOPs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解码 1 token</td>
+<td><code>2P</code></td>
+</tr>
+<tr>
+<td>batch = B 解码一步</td>
+<td><code>2PB</code></td>
+</tr>
+<tr>
+<td>prefill S 个 token</td>
+<td><code>2PS</code></td>
+</tr>
+<tr>
+<td><strong>训练（fwd + bwd）</strong></td>
+<td><strong><code>6P</code> / token</strong></td>
+</tr>
+</tbody>
+</table>
+<p>训练的 6 = 前向 2 + 反向 4（反向要算对输入的梯度和对权重的梯度，各一遍）。</p>
+<nav class="pager" aria-label="翻页"><a class="prev" href="04-normalization-residual.html"><span class="dir">← 上一章</span>4 归一化与残差流</a><a class="next" href="06-cross-entropy.html"><span class="dir">下一章 →</span>6 交叉熵</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

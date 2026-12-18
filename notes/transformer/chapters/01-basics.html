@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1 基础概念 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch cur" href="#1-基础概念"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-sec" href="#11-d_model贯穿始终的宽度"><span class="nav-num">1.1</span><span class="nav-txt">d_model：贯穿始终的宽度</span></a>
+<a class="nav-sec" href="#12-词表256128-的含义"><span class="nav-num">1.2</span><span class="nav-txt">词表：256128 的含义</span></a>
+<a class="nav-sec" href="#13-embedding查表不是矩阵乘"><span class="nav-num">1.3</span><span class="nav-txt">Embedding：查表，不是矩阵乘</span></a>
+<a class="nav-sec" href="#14-tied-embedding"><span class="nav-num">1.4</span><span class="nav-txt">tied embedding</span></a>
+<a class="nav-sec" href="#15-输入输出词表能不能不同"><span class="nav-num">1.5</span><span class="nav-txt">输入输出词表能不能不同</span></a>
+<a class="nav-sec" href="#16-从-logits-到-token采样"><span class="nav-num">1.6</span><span class="nav-txt">从 logits 到 token：采样</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h1 class="part">第一部分：模型骨架</h1>
+<h2 id="1-基础概念" class="anchored" data-num="1"><span class="clause">1</span><span class="htext">基础概念</span><button class="cite" type="button" data-ref="1" aria-label="复制章节引用">§</button></h2>
+<h3 id="11-d_model贯穿始终的宽度" class="anchored" data-num="1.1"><span class="clause">1.1</span><span class="htext">d_model：贯穿始终的宽度</span><button class="cite" type="button" data-ref="1.1" aria-label="复制章节引用">§</button></h3>
+<p><strong>定义</strong>：描述一个 token 需要多少个数字。Gemma 2 27B 是 4608。</p>
+<pre><code>猫  →  [ 0.31 | -1.24 | 0.08 | 2.06 | ... | -0.55 | 1.37 ]
+        └────────── 4608 个数 ──────────┘
+</code></pre>
+<p><strong>关键性质：全程不变。</strong></p>
+<pre><code>输入 [4608] → 第1层 → [4608] → ... → 第46层 → [4608] → 输出
+</code></pre>
+<p>层内部可以任意变宽变窄（FFN 撑到 36864 再压回来），但<strong>层间接口永远是 4608</strong>。原因是残差连接 <code>输出 = 输入 + F(输入)</code>，两个东西相加长度必须一致。这条固定宽度的通道叫 <strong>residual stream（残差流）</strong>。</p>
+<p><strong>别名对照</strong>：<code>d_model</code>（论文）= <code>hidden_size</code>（HF）= <code>n_embd</code>（GPT-2/nanoGPT）。</p>
+<p><strong>易混点</strong>：<code>d_model</code> 是"每个词多厚"，与序列长度无关。10 个词的句子是 <code>10 × 4608</code> 的表格，100 个词是 <code>100 × 4608</code>——<strong>行数随句子变，列数永远 4608</strong>。</p>
+<p><strong>规模参照</strong>：GPT-2 small 768 / Llama 2 7B 4096 / Gemma 2 27B 4608 / Llama 3 70B 8192。</p>
+<h3 id="12-词表256128-的含义" class="anchored" data-num="1.2"><span class="clause">1.2</span><span class="htext">词表：256128 的含义</span><button class="cite" type="button" data-ref="1.2" aria-label="复制章节引用">§</button></h3>
+<p>模型认的不是字也不是词，是一份<strong>训练前定死的清单</strong>，共 256000 个条目（论文报 256128，见下）。任何输入都要先被切成清单里的条目。</p>
+<p><strong>为什么走 subword 路线</strong>：</p>
+<ul>
+<li>按词分 → 词是无穷的，遇到清单外的词只能标 <code>&lt;unk&gt;</code>，信息全丢</li>
+<li>按字符分 → 序列暴长，单字符几乎不携带语义</li>
+</ul>
+<p>折中方案（Gemma 用 SentencePiece）：</p>
+<pre><code>&quot;the&quot;              → 1 个 token
+&quot;tokenization&quot;     → &quot;token&quot; + &quot;ization&quot;           2 个
+&quot;anthropomorphism&quot; → &quot;anthrop&quot; + &quot;omorph&quot; + &quot;ism&quot;  3 个
+&quot;猫&quot;                → 1 个
+&quot;asdkjfh&quot;          → 一堆字节碎片（兜底）
+</code></pre>
+<p><strong>词表里装了什么</strong>：完整常用词、词片（<code>ing</code>/<code>tion</code>）、单字符（汉字/假名/西里尔）、标点空格、256 个字节兜底、特殊控制符（<code>&lt;bos&gt;</code>/<code>&lt;eos&gt;</code>/<code>&lt;start_of_turn&gt;</code>）。</p>
+<p><strong>词表不是 embedding</strong>：两者一一对应，但是两样东西。</p>
+<table><caption><span class="fignum">表 1-1</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>词表（vocabulary）</th>
+<th>embedding</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是什么</td>
+<td>一份清单：哪些字符串算一个 token，每个分到一个编号</td>
+<td>一个矩阵：每个编号对应一行向量</td>
+</tr>
+<tr>
+<td>归谁管</td>
+<td>分词器（tokenizer）</td>
+<td>模型的权重</td>
+</tr>
+<tr>
+<td>怎么来的</td>
+<td>训练模型<strong>之前</strong>用 BPE/SentencePiece 在语料上统计出来，之后固定</td>
+<td>随机初始化，<strong>和模型一起训练</strong></td>
+</tr>
+<tr>
+<td>有没有参数</td>
+<td>没有，只是字符串到编号的映射</td>
+<td>有，Gemma 2 27B 是 256000 × 4608 ≈ 11.8 亿个</td>
+</tr>
+</tbody>
+</table>
+<p>一个 token 进模型要走两步：</p>
+<pre><code>&quot;猫&quot; ──分词器查词表──▶ 编号 12345 ──取 embedding 矩阵第 12345 行──▶ 4608 维向量
+</code></pre>
+<ul>
+<li><strong>词表决定矩阵的行数</strong>：词表有 V 个条目，embedding 就有 V 行，参数量是 $V \times d_{model}$。下面说"词表大，embedding 就贵"，指的是这层因果关系。</li>
+<li><strong>输出端也要一个 $V \times d$ 的矩阵</strong>：最后一层要给词表里每个词打分。Gemma 2 让它和输入 embedding 共用同一个矩阵（<a href="#14-tied-embedding">1.4</a>），所以 <a href="00-cheatsheet.html#02-参数拆解">0.2</a> 的参数表只算一次 1.18B。可解释性文献把输出端这个矩阵记作 $W_U$（unembedding，第 13 章）。</li>
+<li><strong>只换一个不行</strong>：换了词表，编号的含义就变了，embedding 必须重新训练；词表不变时，embedding 随模型一起继续训练。</li>
+</ul>
+<p><strong>256128 还是 256000</strong>（2026-12-11 核实）：两个数都对，说的是不同的东西。</p>
+<ul>
+<li><strong>分词器只有 256000 个 token</strong>：Gemma 2 的 <code>tokenizer.json</code> 里编号是 0–255999，<code>config.json</code> 的 <code>vocab_size</code> 是 256000。</li>
+<li><strong>原始模型的 embedding 矩阵是 256128 行</strong>：Google DeepMind 官方 JAX 实现（<code>google-deepmind/gemma</code> 的 <code>gemma/gm/nn/_gemma.py</code>）里，<code>Gemma2_2B</code>、<code>Gemma2_9B</code>、<code>Gemma2_27B</code> 都写 <code>num_embed=256128</code>。论文参数表里的 embedding 参数量也正好是 256128 × d：2B 是 590,118,912 = 256128 × 2304，9B 是 917,962,752 = 256128 × 3584，27B 是 1,180,237,824 = 256128 × 4608。</li>
+<li><strong>Hugging Face 上的权重删掉了多出的 128 行</strong>：safetensors 文件头里 <code>model.embed_tokens.weight</code> 的形状是 <code>[256000, 4608]</code>。这是从 unsloth 的镜像读的；官方仓库需要登录，没有直接读。</li>
+<li><strong>多出的 128 行没有任何 token 对应</strong>，输入时永远查不到。256000 本身能被 128 整除（= 2000 × 128），所以它们也不是为了把行数补成 128 的倍数。为什么多留这 128 行，论文和代码都没有说明。</li>
+<li><strong>笔者的推断</strong>：tied embedding 下，这 128 行在训练时也参与输出端的 softmax，模型会学会给它们几乎为零的概率，所以发布时删掉，对输出分布几乎没有影响。</li>
+</ul>
+<p>下文公式里的词表大小沿用论文的 256128，也就是原始模型输出 softmax 的实际宽度；换成 256000 后，所有数字在文中保留的精度下都不变（例如 ln 256000 与 ln 256128 都是 12.45）。</p>
+<p><strong>大词表的权衡</strong>：</p>
+<table><caption><span class="fignum">表 1-2</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">词表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPT-2</td>
+<td style="text-align: right;">50,257</td>
+</tr>
+<tr>
+<td>Llama 2 / Mistral 7B</td>
+<td style="text-align: right;">32,000</td>
+</tr>
+<tr>
+<td>GPT-4 (cl100k)</td>
+<td style="text-align: right;">~100,000</td>
+</tr>
+<tr>
+<td>Llama 3</td>
+<td style="text-align: right;">128,256（128,000 + 256 个保留特殊符）</td>
+</tr>
+<tr>
+<td>DeepSeek-V3</td>
+<td style="text-align: right;">129,280</td>
+</tr>
+<tr>
+<td>Mistral NeMo（Tekken）</td>
+<td style="text-align: right;">131,072</td>
+</tr>
+<tr>
+<td>Qwen2.5 / Qwen3</td>
+<td style="text-align: right;">实际 151,665 / 151,669 个 token；<code>config.json</code> 写 151,936 或 152,064，多出的是空位</td>
+</tr>
+<tr>
+<td>GPT-4o（o200k_base）</td>
+<td style="text-align: right;">约 200,000</td>
+</tr>
+<tr>
+<td><strong>Gemma 2</strong></td>
+<td style="text-align: right;"><strong>256,000</strong>（论文报 256,128）</td>
+</tr>
+<tr>
+<td>Gemma 3</td>
+<td style="text-align: right;">262,144（HF 的 <code>config.json</code> 补到 262,208）</td>
+</tr>
+</tbody>
+</table>
+<p>（2026-12-11 对照官方 <code>config.json</code>、tiktoken 源码和 Meta/Google 的 GitHub 仓库核实。）</p>
+<p>好处是同样文本切出的 token 更少（对中日阿等非英语尤其明显）→ 序列短、KV cache 省、8192 上下文装得下更多真实内容。</p>
+<p>代价对小模型特别残酷：</p>
+<table><caption><span class="fignum">表 1-3</span></caption>
+<thead>
+<tr>
+<th>Gemma 2</th>
+<th style="text-align: right;">embedding</th>
+<th style="text-align: right;">占总参数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>27B</td>
+<td style="text-align: right;">1.18 B</td>
+<td style="text-align: right;">4.3%</td>
+</tr>
+<tr>
+<td>9B</td>
+<td style="text-align: right;">0.92 B</td>
+<td style="text-align: right;">9.9%</td>
+</tr>
+<tr>
+<td><strong>2B</strong></td>
+<td style="text-align: right;"><strong>0.59 B</strong></td>
+<td style="text-align: right;"><strong>22.6%</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>词表该多大</strong>：没有通用答案，要看模型多大、算力多少、覆盖哪些语言。Tao et al. 2024（<em>Scaling Laws with Vocabulary: Larger Models Deserve Larger Vocabularies</em>，NeurIPS 2024）用三种方法拟合（等算力曲线、对 FLOPs 求导、参数化的 loss 公式），结论一致：</p>
+<ul>
+<li><strong>最优词表随算力增长，但比模型本身长得慢</strong>：词表参数 $N_v$ 和非词表参数 $N_{nv}$ 近似满足 $N_v^{\text{opt}} \propto N_{nv}^{0.83}$。指数小于 1，所以模型越大，词表在总参数里的<strong>占比</strong>应该越小，但绝对值要越来越大。</li>
+<li><strong>多数模型的词表偏小</strong>：按他们的估计，Llama2-70B 的词表"至少应该是 216K"，约为它实际用的 32K 的 7 倍。</li>
+<li><strong>小算力反而该用小词表</strong>：3B 规模、训练数据充足（过度训练）时，词表从 32K 换成 43K，同样 2.3e21 FLOPs 下 ARC-Challenge 从 29.1 升到 32.0；但在算力最优的预算下，预测的最优值只有 35K；训练不足时最优值低于 32K（24K）。</li>
+<li><strong>比较时要换一种 loss</strong>：词表越大，每个 token 的交叉熵天然越高（可选的词更多），不代表模型更差。论文用按词频归一化的 loss（unigram-normalized loss）比较不同词表的模型。</li>
+<li><strong>过大的风险</strong>：论文提了一句，词表越大，罕见 token 越容易欠拟合，数据少时尤甚，但没有专门测。实际中确实存在"训练不足的 token"：Land &amp; Bartolo 2024（<em>Fishing for Magikarp</em>，EMNLP 2024）在很多模型里找到了词表里有、训练时几乎没见过的 token；他们把原因归到分词器和模型训练脱节，而不是词表大小本身。</li>
+</ul>
+<p>落到 Gemma 2 上：27B 用 256K，embedding 只占 4.3%，按上面的规律不算大，还对多语言有利；2B 用同一张词表就很贵（22.6%）。同一系列各尺寸共用一张词表，一个现实原因是投机解码要求草稿模型和目标模型词表完全一致（<a href="#15-输入输出词表能不能不同">1.5</a>）。</p>
+<p><strong>笔者的粗略经验</strong>（不是论文结论）：几 B 以内、以英文为主的模型，32K–64K 就够；更大的模型或多语言模型，128K–256K 是 2024 年以来的常见选择。</p>
+<h3 id="13-embedding查表不是矩阵乘" class="anchored" data-num="1.3"><span class="clause">1.3</span><span class="htext">Embedding：查表，不是矩阵乘</span><button class="cite" type="button" data-ref="1.3" aria-label="复制章节引用">§</button></h3>
+<pre><code>&quot;猫 在 睡觉&quot;
+   ↓ tokenizer（字符串 → 整数）
+[ 12456, 3021, 88907 ]
+   ↓ 去 256000 × 4608 的表里按行号取
+[4608个数], [4608个数], [4608个数]
+</code></pre>
+<p>数学上等价于 <code>one-hot × 权重矩阵</code>，但 one-hot 里只有一个 1，乘出来必然是矩阵的第 k 行。所以实现上直接用数组下标取，<strong>≈ 0 FLOPs</strong>。</p>
+<blockquote>
+<p><strong>入口占 1.18B 显存，但不占算力。</strong></p>
+</blockquote>
+<p>Gemma 的一个小动作：查表后要乘以 <code>√4608 ≈ 67.9</code> 再送进第一层，为了让初始数值尺度与 RMSNorm 配合。</p>
+<h3 id="14-tied-embedding" class="anchored" data-num="1.4"><span class="clause">1.4</span><span class="htext">tied embedding</span><button class="cite" type="button" data-ref="1.4" aria-label="复制章节引用">§</button></h3>
+<p><strong>定义</strong>：入口和出口共用同一个张量，不是"两张数值相同的表"。</p>
+<pre><code class="language-python">model.lm_head.weight is model.model.embed_tokens.weight
+# tied   → True
+# untied → False
+</code></pre>
+<p>出口用它的转置：</p>
+<p>$$\text{入口：}E[k] \qquad\longleftrightarrow\qquad \text{出口：}\text{logits} = h\,E^\top$$</p>
+<p><strong>三种判别方式</strong>：</p>
+<table><caption><span class="fignum">表 1-4</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>tied</th>
+<th>untied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>config.json</code></td>
+<td><code>"tie_word_embeddings": true</code></td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td>权重文件</td>
+<td><strong>没有</strong> <code>lm_head.weight</code></td>
+<td>有</td>
+</tr>
+<tr>
+<td>参数量</td>
+<td>少 <code>V × d</code></td>
+<td>多 <code>V × d</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>常见误解</strong>："初始化成一样再各自训练"——那不叫 tied，那叫 untied 但初始化相同。tied 的关键是共享<strong>持续到训练结束</strong>：两处梯度加到同一个张量上（见 <a href="05-backprop.html#55-梯度的稀疏与稠密">5.5</a>）。</p>
+<p><strong>为什么说得通</strong>：入口问"这个 token 代表什么意思"，出口问"我想说的意思最接近哪个 token"。同一套语义坐标系的两面。</p>
+<p><strong>现状（小模型 tie，大模型不 tie）</strong>：</p>
+<table><caption><span class="fignum">表 1-5</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th>tied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPT-2</td>
+<td>是</td>
+</tr>
+<tr>
+<td>Llama 2 / 3.1 8B</td>
+<td>否</td>
+</tr>
+<tr>
+<td>Llama 3.2 1B / 3B</td>
+<td><strong>是</strong>（转向）</td>
+</tr>
+<tr>
+<td>Qwen3 0.6B / 4B</td>
+<td>是</td>
+</tr>
+<tr>
+<td>Qwen3 8B</td>
+<td>否</td>
+</tr>
+<tr>
+<td>Gemma 2 全系</td>
+<td>是</td>
+</tr>
+</tbody>
+</table>
+<h3 id="15-输入输出词表能不能不同" class="anchored" data-num="1.5"><span class="clause">1.5</span><span class="htext">输入输出词表能不能不同</span><button class="cite" type="button" data-ref="1.5" aria-label="复制章节引用">§</button></h3>
+<p>先分清两件事：</p>
+<table><caption><span class="fignum">表 1-6</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>说的是什么</th>
+<th>常见吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A. 两个矩阵</strong></td>
+<td>词表相同，权重表两张</td>
+<td>很常见（untied）</td>
+</tr>
+<tr>
+<td><strong>B. 两套词表</strong></td>
+<td>输入认识的和输出能产生的是不同集合</td>
+<td>罕见</td>
+</tr>
+</tbody>
+</table>
+<p><strong>decoder-only 几乎不可能是 B</strong>，因为自回归回灌：</p>
+<pre><code>第 t 步:   输出 token ID = 3021
+              ↓ 回灌
+第 t+1 步:  输入 token ID = 3021
+</code></pre>
+<p>两侧词表不一致，模型立刻精神分裂。<strong>这是结构决定的，不是设计选择。</strong></p>
+<p><strong>B 出现在没有回灌的地方</strong>：</p>
+<pre><code>源文本 → [encoder 输入 embedding]  ← 这里可以独立
+            ↓ cross-attention
+      [decoder 输入 embedding]  ┐
+            ↓                    ├ 必须同词表
+      [decoder 输出 LM head]     ┘
+</code></pre>
+<p>实例：Helsinki-NLP OPUS-MT / Marian 的 <code>MarianTokenizer</code> 要求源语言和目标语言用<strong>不同的 SentencePiece 模型</strong>（早期版本切词规则分两套但 ID 字典共享，后来才加了可选的 <code>target_vocab.json</code>）。</p>
+<p>作为对比，原始 Transformer 论文的英德翻译用的是<strong>共享的 37000 BPE 词表</strong>——同属拉丁字母，共享划算。</p>
+<p><strong>跨模态是 B 的极端形式</strong>：</p>
+<table><caption><span class="fignum">表 1-7</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th>输入</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Whisper</td>
+<td>梅尔频谱（无词表）</td>
+<td>文本 token</td>
+</tr>
+<tr>
+<td>LLaVA / Gemma 3 视觉版</td>
+<td>文本 token + 图像 patch 向量（<strong>软 token，无 ID</strong>）</td>
+<td>只有文本</td>
+</tr>
+<tr>
+<td>MusicGen / Bark / VALL-E</td>
+<td>文本 token</td>
+<td><strong>音频 codec token</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>反例很有启发</strong>：Chameleon、Emu3 把图像量化后塞进<strong>同一个词表</strong>——正因为统一了，才能像输出文字一样输出图像。<strong>想让模型生成某模态，该模态必须在输出词表里。</strong></p>
+<p><strong>伪 B</strong>：logit masking。有些 token 只能进不能出（<code>&lt;bos&gt;</code>、Gemma 那 128 个占位符、约束解码），做法是把 logit 设成 −∞，词表还是同一套。</p>
+<p><strong>实际后果</strong>：投机解码（<a href="09-memory-compute.html#95-投机解码">9.5</a>）要求草稿模型和目标模型词表严格一致，所以各家会发布同词表的大小配对。<strong>词表是模型家族的接口标准，换掉它的代价远比换权重大。</strong></p>
+<h3 id="16-从-logits-到-token采样" class="anchored" data-num="1.6"><span class="clause">1.6</span><span class="htext">从 logits 到 token：采样</span><button class="cite" type="button" data-ref="1.6" aria-label="复制章节引用">§</button></h3>
+<p>前面几节讲了模型的两端：入口查 embedding 表，出口乘同一张表得到 logits。但模型最后输出的是 <strong>256000 个 logits</strong>，不是一个词。从 logits 变成下一个 token，还要一步"解码"：</p>
+<ul>
+<li><strong>贪心</strong>：直接取 logit 最大的词。确定、可复现，但容易重复、单调。</li>
+<li><strong>采样</strong>：先把 logits 软截断到 ±30（Gemma 2 固定的做法），除以温度 T，截掉概率极小的尾巴（top-k、top-p、min-p 等），softmax 变成概率，再按概率抽一个词。</li>
+</ul>
+<p>抽出来的 token 会接到输入末尾，模型再跑一遍，算下一个。这就是自回归生成；为了不让前面的 token 每次重算，要用 KV cache（<a href="09-memory-compute.html#91-kv-cache">9.1</a>、<a href="09-memory-compute.html#92-为什么必须缓存">9.2</a>）。</p>
+<p>用哪种解码、温度和截断参数取多少，不在模型参数里，由调用方决定。这里只需要知道这一步存在；一步解码的完整过程和每一步的数字见 <a href="09-memory-compute.html#90-走一遍生成第-100-个-token">9.0</a>，几种截尾巴方法的区别、以及怎样用 logit mask 保证输出格式见 <a href="09-memory-compute.html#911-采样截掉分布的尾巴保证输出的格式">9.11</a>。</p>
+<nav class="pager" aria-label="翻页"><a class="prev" href="00-cheatsheet.html"><span class="dir">← 上一章</span>0 速查表：Gemma 2 27B 全部关键数字</a><a class="next" href="02-attention.html"><span class="dir">下一章 →</span>2 Attention</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>8 知识存储在哪 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch cur" href="#8-知识存储在哪"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<a class="nav-sec" href="#81-为什么是-ffn"><span class="nav-num">8.1</span><span class="nav-txt">为什么是 FFN</span></a>
+<a class="nav-sec" href="#82-容量2-bit--参数"><span class="nav-num">8.2</span><span class="nav-txt">容量：2 bit / 参数</span></a>
+<a class="nav-sec" href="#83-叠加superposition"><span class="nav-num">8.3</span><span class="nav-txt">叠加（superposition）</span></a>
+<a class="nav-sec" href="#84-幻觉是解压伪影"><span class="nav-num">8.4</span><span class="nav-txt">幻觉是解压伪影</span></a>
+<a class="nav-sec" href="#85-统一视角谁在增删信息"><span class="nav-num">8.5</span><span class="nav-txt">统一视角：谁在增删信息</span></a>
+<a class="nav-sec" href="#86-幻觉怎么治推理时计算能做到哪一步"><span class="nav-num">8.6</span><span class="nav-txt">幻觉怎么治：推理时计算能做到哪一步</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="8-知识存储在哪" class="anchored" data-num="8"><span class="clause">8</span><span class="htext">知识存储在哪</span><button class="cite" type="button" data-ref="8" aria-label="复制章节引用">§</button></h2>
+<h3 id="81-为什么是-ffn" class="anchored" data-num="8.1"><span class="clause">8.1</span><span class="htext">为什么是 FFN</span><button class="cite" type="button" data-ref="8.1" aria-label="复制章节引用">§</button></h3>
+<p>见 <a href="03-ffn.html#32-ffn-是一张-key-value-查找表">3.2</a>——FFN 就是一张 (key, value) 查找表。attention 里没有任何持久内容可存，它的参数只负责"怎么算路由"；FFN 的参数才是内容本身。加上 FFN 占 86% 的参数。</p>
+<p><strong>实证</strong>：</p>
+<ul>
+<li><strong>Geva et al. 2021</strong>（<em>Transformer Feed-Forward Layers Are Key-Value Memories</em>）逐个检查神经元，发现响应模式<strong>人可读</strong>：浅层对应表层/句法模式，深层对应语义主题</li>
+<li><strong>ROME</strong>（Meng et al. 2022，<em>Locating and Editing Factual Associations in GPT</em>）用因果追踪发现，模型回忆一条事实时，起决定作用的是读到主语时<strong>中间几层的 FFN</strong>。对其中一层的 <code>W_down</code> 做<strong>秩 1 修改</strong>，就能改写单条事实：项目主页的演示是让 GPT-J 相信"埃菲尔铁塔在罗马"，模型随后就连贯地改口说罗马。怎么定位、怎么改，见下面。</li>
+</ul>
+<p><strong>ROME：先定位，再改写</strong></p>
+<p>例子沿用 <a href="06-cross-entropy.html#60-导读两个例子串起第-678-章">6.0</a>：「The Eiffel Tower is located in」→ Paris，改写目标是 Rome，也就是项目主页演示的那一条。数字和步骤来自论文 §2–3 和官方代码的超参数文件。</p>
+<p><strong>① 因果追踪：找出哪一格起决定作用</strong></p>
+<figure id="fig-rome-causal-tracing"><img src="../figures/rome-causal-tracing.png" alt="ROME 因果追踪示意图。同一句话 The Eiffel Tower is located in 跑三遍：干净运行时 Paris 概率高；破坏运行给主语 Eiffel Tower 的词向量加噪声，Paris 概率掉；修复运行保持破坏，只把某层某词的状态换回干净值。热力图横轴是 6 个词，纵轴从底层到顶层，回升越多格子越亮。两个热点：主语最后一个词 Tower 处的中间层 FFN（早期点，回忆，黑框标出 ROME 改写的那一层），和最后一个词 in 处的顶层 attention（晚期点，搬运）。亮度是手设的示意值"><figcaption><span class="fignum">图 8-1</span>ROME 因果追踪示意图。同一句话 The Eiffel Tower is located in 跑三遍：干净运行时 Paris 概率高；破坏运行给主语 Eiffel Tower 的词向量加噪声，Paris 概率掉；修复运行保持破坏，只把某层某词的状态换回干净值。热力图横轴是 6 个词，纵轴从底层到顶层，回升越多格子越亮。两个热点：主语最后一个词 Tower 处的中间层 FFN（早期点，回忆，黑框标出 ROME 改写的那一层），和最后一个词 in 处的顶层 attention（晚期点，搬运）。亮度是手设的示意值</figcaption></figure>
+<p>同一句话跑三遍：</p>
+<ol>
+<li><strong>干净运行</strong>：正常输入，模型给 Paris 很高的概率。</li>
+<li><strong>破坏运行</strong>：给主语 Eiffel Tower 的词向量加高斯噪声，噪声大小是词向量标准差的 3 倍。模型认不出这是哪座建筑，Paris 的概率掉下来。</li>
+<li><strong>修复运行</strong>：保持破坏，只把某一层、某个词位置的隐状态换回干净运行时的值，看 Paris 的概率回升多少。</li>
+</ol>
+<p>对每一格（层 × 词）都做一次第 3 步，就得到上面的热力图。论文在 1000 条事实上取平均，看到两个热点：</p>
+<ul>
+<li><strong>早期点</strong>：中间几层、主语最后一个词（Tower）处的 FFN。这个位置 FFN 的平均效应是 6.6%，attention 只有 1.6%。论文把它解释为"回忆"：模型在这里查出和主语有关的事实。</li>
+<li><strong>晚期点</strong>：最后几层、句末最后一个词（in）处的 attention，负责"搬运"，把查到的信息送到要输出答案的位置。论文说这个热点在意料之中，早期点才是新发现。</li>
+</ul>
+<p><strong>② 改写：三步把 Paris 换成 Rome</strong></p>
+<p>因果追踪只做一次，用来选层：GPT-2 XL 选第 18 层（代码里下标是 17），之后每一次编辑都只改这一层 FFN 的 <code>W_down</code>。按 <a href="03-ffn.html#32-ffn-是一张-key-value-查找表">3.2</a>，<code>W_down</code> 是一张查表：激活函数之后的向量是<strong>键</strong> k，代表主语；$W_{down}k$ 是<strong>值</strong> v，就是写回残差流的事实。</p>
+<ol>
+<li><strong>求键 $k_*$</strong>：把 Eiffel Tower 接在若干段随机生成的短文本后面，分别喂给模型。在这一层读出 Tower 位置、乘 <code>W_down</code> 之前的激活向量，取平均。加不同前缀是为了让 $k_*$ 不依赖具体上下文。前缀的段数论文写 50，代码配置看起来是 20，两者没对上。</li>
+<li><strong>求值 $v_*$</strong>：模型权重全部冻结，只把这一层 FFN 在 Tower 位置的输出换成一个可学习的向量 z，对 z 做梯度下降（GPT-2 XL 配置是 20 步）。损失有两项：一项让模型对「The Eiffel Tower is located in」输出 Rome 的概率尽量高；另一项是 KL，让「The Eiffel Tower is a」的分布不变，塔还是一座塔。这一步只改激活，不改权重。</li>
+<li><strong>写进权重</strong>：用一个闭式公式一步算出改动，加到 <code>W_down</code> 上，不做梯度下降。</li>
+</ol>
+<p><strong>③ 第 3 步的公式：为什么是秩 1</strong></p>
+<p>成千上万条事实叠在同一个 <code>W_down</code> 里（<a href="#83-叠加superposition">8.3</a>），不是一行存一条，所以没法删掉一行重写。改动要同时满足两条：</p>
+<ul>
+<li><strong>(a) 这条事实要改对</strong>：输入 $k_*$ 时，输出要从原来的 $Wk_*$（Paris）变成 $v_*$（Rome）。两者的差记作 $r = v_* - Wk_*$。</li>
+<li><strong>(b) 其他事实尽量不动</strong>：输入别的主语的键时，输出基本不变。</li>
+</ul>
+<p>ROME 的改动是 $\Delta W = r\,u^\top$。它对任意输入 k 的作用是 $\Delta W k = r\,(u^\top k)$：$u^\top k$ 是点积，k 和 u 越像，输出里就加越多份 r。这个改动只认一个输入方向 u，只往一个输出方向 r 写，所以秩是 1。</p>
+<p>u 怎么选：</p>
+<ul>
+<li><strong>满足 (a)</strong>：要求 $u^\top k_* = 1$。这样 Eiffel Tower 正好加上一整份 r，输出变成 $Wk_* + r = v_*$。</li>
+<li><strong>满足 (b)</strong>：对常见的其他键，$u^\top k$ 要接近 0。键之间有很多共同成分，直接用 $k_*$ 的方向会碰到别的主语。所以先乘 $C^{-1}$：C 是键的协方差，事先用 10 万个 Wikipedia token 统计好，记录"一般主语的键朝哪些方向"。乘 $C^{-1}$ 把这些常见方向压小，只留下 Eiffel Tower 独有的成分，即 $u \propto C^{-1}k_*$（$\propto$ 读作"正比于"）。</li>
+</ul>
+<p>两条合起来，就是论文的公式：</p>
+<p>$$\hat W = W + \Lambda\,(C^{-1}k_*)^\top, \qquad \Lambda = \frac{v_* - Wk_*}{(C^{-1}k_*)^\top k_*}$$</p>
+<p>分母是一个数，作用是让 $u^\top k_*$ 正好等于 1。验算：$\hat W k_* = Wk_* + (v_* - Wk_*) = v_*$。</p>
+<p><strong>④ 它证明了什么，不能证明什么</strong></p>
+<p>改完之后，模型写到埃菲尔铁塔时都按罗马来写。论文的 CounterFact 评测同时看两件事：换一种问法还能不能答对（泛化），相邻的无关事实有没有被带偏（特异性）。改完的模型和 <a href="#84-幻觉是解压伪影">8.4</a> 里没存下事实、自信地答"罗马"的模型，输出是一样的，只不过这次是人为写进去的。</p>
+<p><strong>为什么叫因果证据</strong>：探针只能说明"从这一层读得出这条信息"，属于相关；它不能说明模型真的用了这里的信息。ROME 的两步都是干预：因果追踪改激活，编辑改权重。改了这里，行为就跟着变。</p>
+<p><strong>两条限制</strong>：</p>
+<ul>
+<li><strong>定位和编辑对不上</strong>：Hase et al. 2023 发现，因果追踪的定位结论不能告诉你改哪一层 MLP 效果最好；编辑效果主要取决于改的是哪一层。所以"事实就存在中间那几层"比证据说得强，更稳妥的说法是：在那里干预，足以改写这条事实。</li>
+<li><strong>改写传不到多跳推理</strong>：MQuAKE（Zhong et al. 2023）发现，现有的知识编辑方法能准确答出被改的事实本身，可是遇到需要由它推出答案的多跳问题，就大面积答错。换成这里的例子：改成罗马之后，"埃菲尔铁塔所在的城市属于哪个国家"应该答意大利，被编辑的模型往往答不对（这句是示意，不是论文里的题）。</li>
+</ul>
+<h3 id="82-容量2-bit--参数" class="anchored" data-num="8.2"><span class="clause">8.2</span><span class="htext">容量：2 bit / 参数</span><button class="cite" type="button" data-ref="8.2" aria-label="复制章节引用">§</button></h3>
+<p>Allen-Zhu &amp; Li 2024（<em>Physics of Language Models 3.3</em>）用合成事实三元组做受控实验，结论是每参数约 <strong>2 bit</strong> 的知识容量（前提是每条知识在训练中出现约 1000 次），量化到 int8 也不变，量化到 int4 降到约 <strong>0.7 bit/参数</strong>。</p>
+<p>$$27.2\text{B} \times 2\text{ bit} = 54.4\text{ Gbit} = 6.8\text{ GB 的知识}$$</p>
+<p><strong>这个数字很有意思</strong>：模型文件是 54 GB（每参数 16 位），但只装 6.8 GB 知识——<strong>用 16 位承载 2 位的信息量</strong>。</p>
+<p>int8 无损符合直觉（8 位远大于 2 位）。但 int4 也有 4 位、同样大于 2 位，容量却掉了 65%——<strong>只比较"位数"和"信息量"解释不了量化损失</strong>，还要看量化方法能不能找准信息存在哪。这一点展开在 <a href="09-memory-compute.html#910-量化与2-bit--参数那个上限">9.10</a>。</p>
+<p class="warn">⚠️ 保留：这是在合成事实上测的<strong>容量上限</strong>，不能直接推广到推理能力、语法、风格。另一个常被引用的数字是 Morris et al. 2025 的 ~3.6 bit/参数，但它测的是记忆<strong>随机比特串</strong>的容量，和这里的知识容量不是同一个量（见 <a href="09-memory-compute.html#910-量化与2-bit--参数那个上限">9.10</a>）。两者合起来，说"<strong>每参数几个 bit 的量级</strong>"更稳妥。</p>
+<h3 id="83-叠加superposition" class="anchored" data-num="8.3"><span class="clause">8.3</span><span class="htext">叠加（superposition）</span><button class="cite" type="button" data-ref="8.3" aria-label="复制章节引用">§</button></h3>
+<p><strong>问题</strong>：残差流只有 4608 维，正交方向最多 4608 个。世界上的概念远不止。</p>
+<p><strong>答案</strong>：不要求正交，只要求<strong>近似正交</strong>。Johnson–Lindenstrauss 引理的推论——d 维空间能塞进<strong>指数级多</strong>的两两夹角余弦小于 ε 的向量：</p>
+<p>$$\text{可容纳的近似正交方向数} \sim e^{d\varepsilon^2}$$</p>
+<p>d = 4608 时这个数天文级。代价是任意两方向间有一点串扰。</p>
+<p><strong>为什么串扰不致命</strong>：特征是<strong>稀疏</strong>的，任意时刻只有极少数概念激活。"埃菲尔铁塔"和"食蚁兽"共享维度不要紧，因为几乎不同时出现。</p>
+<p><strong>可观察后果</strong>：从输入端（什么让它亮）看，神经元常常是<strong>多义的</strong>（polysemantic）——单个神经元会同时对"学术引用""韩语文本""DNA 序列"响应。不是模型糊涂，是它在同一批维度上叠放了多个特征。</p>
+<p>但从输出端（它往残差流写什么）看，情况干净得多：Shone &amp; Dunlap 2026 用 Jacobian lens 读神经元的写入方向，同时写两个无关概念的只有约 1% 或更少（Anthropic 对齐博客，未经同行评审，见 <a href="13-interpretability.html#135-回到神经元看它写什么不看它什么时候亮">13.5</a>）。两者可以同时成立：很多看似无关的上下文，可能都要写同一个概念。叠加说的是残差流里的方向比维数多，并不要求每个神经元写的东西都杂。现状汇总见 <a href="13-interpretability.html#137-现在该怎么说">13.7</a>。</p>
+<p>形式化见 Elhage et al. 2022（Anthropic，<em>Toy Models of Superposition</em>）。<strong>稀疏自编码器（SAE）是为拆包设计的工具</strong>：投影到几万维甚至更高维的稀疏空间，试图把叠在一起的特征分离成单义的。但 2025–2026 年的研究发现，SAE 拆出的特征随训练种子变化很大，可解释性只比原神经元好一点，其中最稳定的那部分往往就是原来的神经元。详见第 <a href="13-interpretability.html">13</a> 章。</p>
+<h3 id="84-幻觉是解压伪影" class="anchored" data-num="8.4"><span class="clause">8.4</span><span class="htext">幻觉是解压伪影</span><button class="cite" type="button" data-ref="8.4" aria-label="复制章节引用">§</button></h3>
+<pre><code>训练语料（几十 TB）
+      ↓ 有损压缩
+FFN 权重（54 GB，装 ~7 GB 知识）
+      ↓ 检索
+生成时的输出
+</code></pre>
+<p>跟 JPEG 一模一样——高压缩率下图片会出现原本不存在的色块，模型也会"检索"出符合统计规律但事实上不存在的答案。</p>
+<p>这解释了：</p>
+<ul>
+<li><strong>罕见事实容易错</strong> — 出现次数少 → 容量分配少 → 存得糊</li>
+<li><strong>小模型幻觉更多</strong> — 容量小，压缩比更狠</li>
+<li><strong>RAG 有用</strong> — 把有损的参数化记忆换成无损的外部检索</li>
+<li><strong>模型能"合理地编"</strong> — 它存的从来不是原文，而是统计规律</li>
+</ul>
+<p><a href="06-cross-entropy.html#60-导读两个例子串起第-678-章">6.0</a> 的例子就是这种情况：「埃菲尔铁塔位于」后面，没存下事实的模型知道该接一个城市，却自信地给"罗马"0.60。这个答案符合统计规律，只是事实不对。</p>
+<p><strong>其他视角：压缩只解释了"为什么不知道"</strong></p>
+<p>压缩视角回答的是事实为什么没存下。幻觉还有两种情况它解释不了：不知道的时候为什么还要说，以及明明知道、甚至原文就在上下文里，为什么还会说错。</p>
+<table id="tab-hallucination-views"><caption><span class="fignum">表 8-1</span></caption>
+<thead>
+<tr>
+<th>问题</th>
+<th>视角</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>为什么不知道</td>
+<td>压缩</td>
+<td>本节：容量有限，罕见事实存得糊</td>
+</tr>
+<tr>
+<td>为什么不知道</td>
+<td>统计下限</td>
+<td>Kalai &amp; Vempala 2024：只要模型是校准的，在生日这类没有规律的事实上就必然幻觉，比例接近训练数据里只出现过一次的事实所占的比例；训练数据完全没有错误也一样。8.6 ③ 里 Kalai et al. 2025 的"至少约 20%"是同一个思路</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>评分在奖励猜</td>
+<td>答错不扣分，作答永远比弃权划算（<a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> ③）</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>后训练破坏校准</td>
+<td>Kadavath et al. 2022：大模型在格式合适的选择题和判断题上相当校准，还能学会预测"我知不知道"。GPT-4 技术报告 Figure 8：预训练模型在 MMLU 上高度校准，后训练之后明显变差。模型内部知道自己没把握，说出口时这个信息丢了</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>微调在教它编</td>
+<td>拿模型原本不知道的事实做监督微调，等于示范"不知道也要答"（8.6 ④ 的 Gekhman et al. 2024）</td>
+</tr>
+<tr>
+<td>不知道为什么还说</td>
+<td>谄媚</td>
+<td>Sharma et al. 2023：五个主流助手都有谄媚；人和偏好模型有"不可忽略"的比例更偏爱写得有说服力的谄媚回答，而不是正确回答。用户给了错误前提，模型就顺着往下编</td>
+</tr>
+<tr>
+<td>知道为什么还说错</td>
+<td>解码的随机性</td>
+<td>Lee et al. 2022：top-p 采样每一步引入的随机性会伤害开放式生成的事实性，他们提出随生成推进逐步降低随机性的 factual-nucleus 采样（算法见 <a href="09-memory-compute.html#911-采样截掉分布的尾巴保证输出的格式">9.11</a> ④）</td>
+</tr>
+<tr>
+<td>知道为什么还说错</td>
+<td>滚雪球</td>
+<td>Zhang et al. 2023：开头答错后，模型会为了自圆其说继续编；把这些说法拆开单独问，ChatGPT 和 GPT-4 分别能认出其中 67% 和 87% 是错的</td>
+</tr>
+<tr>
+<td>知道为什么还说错</td>
+<td>"眼熟"回路误触发</td>
+<td>名字看着眼熟，"答不了"的回路就被关掉，对应的事实其实没存下（8.6 ①）</td>
+</tr>
+<tr>
+<td>原文在上下文里还说错</td>
+<td>忠实性幻觉</td>
+<td>Huang L. et al. 2023 的综述把幻觉分成<strong>事实性</strong>（和世界知识不符）和<strong>忠实性</strong>（和用户给的上下文、指令不符）两类。后一类和压缩无关：答案就在上下文里，模型却没照着说，比如上下文和参数里的记忆冲突，或者长上下文中间的内容被忽略</td>
+</tr>
+</tbody>
+</table>
+<p>前两行对应 8.6 的 A 类（没存下）；"眼熟"误触发是 B 类（提取出错），滚雪球属于 C 类（推理过程出错）。</p>
+<p>推理时计算能不能补救、现在都有哪些办法，见 <a href="#86-幻觉怎么治推理时计算能做到哪一步">8.6</a>。</p>
+<blockquote>
+<p><strong>被迫的有损压缩，就是泛化的来源。</strong> 如果容量无限，模型只会背下全部语料，什么也学不会。正是"存不下"逼着它提炼可复用的结构——那些结构，我们管它叫理解。</p>
+</blockquote>
+<hr />
+<h3 id="85-统一视角谁在增删信息" class="anchored" data-num="8.5"><span class="clause">8.5</span><span class="htext">统一视角：谁在增删信息</span><button class="cite" type="button" data-ref="8.5" aria-label="复制章节引用">§</button></h3>
+<p>把前面各章串起来，整个 Transformer 可以看成<strong>一条容量固定的信道，各部件在上面读写</strong>：</p>
+<p>$$x_{l+1} = x_l + F_l(x_l)$$</p>
+<p>信道宽度 $d = 4608$ 恒定不变（见 <a href="01-basics.html#11-d_model贯穿始终的宽度">1.1</a>）。所有部件的行为，都可以按"<strong>它增加信息、删除信息、还是重排信息</strong>"来分类。</p>
+<table><caption><span class="fignum">表 8-2</span></caption>
+<thead>
+<tr>
+<th>部件</th>
+<th>对信息做了什么</th>
+<th>可逆吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>残差流</strong></td>
+<td>只读不删的<strong>共享内存</strong></td>
+<td>—</td>
+</tr>
+<tr>
+<td><strong>线性投影</strong>（$W_Q$、FFN 矩阵）</td>
+<td><strong>重排</strong>，理论上不增不减</td>
+<td>满秩时可逆</td>
+</tr>
+<tr>
+<td><strong>归一化</strong></td>
+<td><strong>删除</strong>（尺度、偏移）</td>
+<td>❌</td>
+</tr>
+<tr>
+<td><strong>激活函数</strong></td>
+<td><strong>删除</strong>（负半轴信息）</td>
+<td>❌ 大部分</td>
+</tr>
+<tr>
+<td><strong>Attention</strong></td>
+<td><strong>搬运</strong>（跨位置复制）</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>反直觉的事实：带参数的部件（线性层）不增删信息，不带参数的部件（norm、softmax、激活）才是真正丢信息的地方。</strong></p>
+</blockquote>
+<p>这和 <a href="02-attention.html#24-token-mixing-vs-channel-mixing">2.4</a> 那张表"参数全在做 channel mixing，跨位置的两步没有参数"是同一个观察的另一面。</p>
+<p><strong>归一化：主动丢弃两个自由度</strong></p>
+<p><a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a> 讲了几何图像，用信息论重述就是<strong>有损压缩，而且丢的是指定的东西</strong>：</p>
+<p>$$\underbrace{4608 \text{ 个自由度}}_{\text{输入}} \;\xrightarrow{\;\text{LN}\;}\; \underbrace{4606 \text{ 个自由度}}_{\text{输出}} + \underbrace{\gamma, \beta}_{\text{学出来的 } 2 \times 4608}$$</p>
+<p>丢掉的两个是"整体偏移"和"整体尺度"。<strong>关键在于这两个自由度对下游任务几乎无信息</strong>——它们主要携带"这个 token 经过前面几十层后碰巧被放大了多少"，属于训练动力学的痕迹，不是语义。</p>
+<blockquote>
+<p><strong>归一化是一个信息瓶颈，但它瓶掉的是噪声维度，同时把该维度的控制权交给一个可学习参数。</strong></p>
+</blockquote>
+<p>这就是 <a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a> 那句"从副作用变成目标"的信息论版本。RMSNorm 只丢一个（尺度），保留偏移——更轻的瓶颈，这也解释了为什么砍掉 re-centering 几乎无损。</p>
+<p><strong>残差流：为什么必须是加法</strong></p>
+<p>从信息角度看，$x + F(x)$ 和 $F(x)$ 的差别是根本性的。</p>
+<p><strong>串行</strong> $x_{l+1} = F(x_l)$：每层都可能删信息，且删了就永久没了。$L$ 层之后信息量单调递减——这是<strong>数据处理不等式</strong>的直接后果：</p>
+<p>$$I(\text{输入}; x_L) \le I(\text{输入}; x_{L-1}) \le \dots \le I(\text{输入}; x_0)$$</p>
+<p><strong>残差</strong> $x_{l+1} = x_l + F(x_l)$：原信息<strong>始终在场</strong>。第 40 层若需要第 1 层的某个原始特征，它还在流上。</p>
+<p>所以残差流的角色是<strong>一块所有层共享的、只增不减的黑板</strong>。<a href="#83-叠加superposition">8.3</a> 的叠加正是在这块黑板上发生：4608 维要容纳远超 4608 个特征，靠近似正交 + 稀疏。</p>
+<p><strong>加法是最优选择</strong>，因为它是唯一同时满足三条的操作：</p>
+<ol>
+<li>保留原信息（可逆地叠加）</li>
+<li>允许新信息写入</li>
+<li>反向传播时传动比恰好 1（见 <a href="05-backprop.html#54-连乘带来的三个问题">5.4</a>）</li>
+</ol>
+<p><strong>但黑板会变拥挤</strong>——<a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a> 算的 $\sqrt L$ 增长，信息论上是<strong>信噪比问题</strong>：</p>
+<p>$$\frac{\text{新写入}}{\text{已有内容}} = \frac{c}{\sqrt{l}\,c} = \frac{1}{\sqrt l}$$</p>
+<p>第 46 层写进去的东西只占 15%，<strong>它的信号被前面 45 层淹没</strong>。深层不是没能力，是没带宽。</p>
+<p><strong>Attention：唯一的跨位置信道</strong></p>
+<p><strong>它不创造信息，只从别处复制。</strong> $\text{softmax}(QK^\top)V$ 是 $V$ 的凸组合——输出必然落在 $V$ 张成的凸包内，不可能产生 $V$ 里没有的东西。</p>
+<p><strong>① 路由是数据相关的。</strong> 普通网络的连接固定，attention 的混合权重 $A$ 每次前向现算——<strong>信息流的拓扑本身是输入的函数</strong>。这是 Transformer 区别于 CNN/RNN 的核心。</p>
+<p><strong>② 注意力分布的熵就是检索的确定性</strong>：</p>
+<table><caption><span class="fignum">表 8-3</span></caption>
+<thead>
+<tr>
+<th>注意力分布</th>
+<th>熵</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>集中在 1 个 token</td>
+<td>≈ 0</td>
+<td>精确检索，像查表</td>
+</tr>
+<tr>
+<td>均匀分布在 $t$ 个上</td>
+<td>$\log t$</td>
+<td>等于平均池化，没检索到东西</td>
+</tr>
+</tbody>
+</table>
+<p>训练好的模型里多数头的注意力熵很低——<strong>它们学会了精确寻址</strong>。</p>
+<p><strong>③ Attention sink 是熵的强制支出。</strong> <a href="02-attention.html#23-softmax-归一化的轴">2.3</a> 讲过行和必须为 1，模型没法"谁都不看"。信息论上这是 softmax 强加的归一化约束——<strong>你必须花掉这一份概率质量</strong>，BOS 那个 sink 就是信息的垃圾桶。</p>
+<p><strong>与 FFN 的信息论对偶</strong>（<a href="03-ffn.html#32-ffn-是一张-key-value-查找表">3.2</a> 那个对偶的重述）：</p>
+<table><caption><span class="fignum">表 8-4</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>从哪取信息</th>
+<th>容量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Attention</strong></td>
+<td>当前上下文</td>
+<td>随 $t$ 增长，<strong>无损</strong>（原文还在）</td>
+</tr>
+<tr>
+<td><strong>FFN</strong></td>
+<td>训练语料的压缩副本</td>
+<td>固定 ~2 bit/参数，<strong>有损</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>RAG 有效的原因就在这一行</strong>——把有损的参数化记忆换成无损的上下文检索。<a href="#84-幻觉是解压伪影">8.4</a> 的解压伪影是 FFN 侧的问题，attention 侧不会有这一种（原文就在上下文里）。但原文在上下文里，模型也可能不照着说，这是另一类幻觉，叫忠实性幻觉（见 8.4 末尾的表）。</p>
+<p><strong>激活函数：故意的不可逆</strong></p>
+<p>最反直觉的一个——<strong>激活函数的价值恰恰在于它删信息</strong>。</p>
+<p>$y = Wx$ 若 $W$ 满秩，可完全反解出 $x$，信息量不变。所以 $W_2(W_1x) = (W_2W_1)x$，46 层线性 = 1 层线性（见 <a href="03-ffn.html#33-非线性的两种类型">3.3</a>）：<strong>堆多少层都不增加表达能力</strong>，因为每层只是在重排同一份信息。</p>
+<p>ReLU 把负半轴全映射到 0——<strong>不可逆</strong>，无法从输出反推输入是 $-3$ 还是 $-7$。但正因这个丢弃，模型才能表达"如果……就……"：</p>
+<blockquote>
+<p>"当这个特征为正时才传递"是一个<strong>决策</strong>，而决策必然意味着丢弃另一条分支的信息。</p>
+</blockquote>
+<p><strong>线性变换只能旋转和拉伸空间，非线性才能折叠空间。</strong> 折叠让原本远离的点靠在一起（不可逆），这正是分类、抽象、泛化的几何基础。</p>
+<table><caption><span class="fignum">表 8-5</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>丢什么</th>
+<th>保留什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ReLU</strong></td>
+<td>负半轴（硬截断）</td>
+<td>正半轴原样</td>
+</tr>
+<tr>
+<td><strong>GELU</strong></td>
+<td>负半轴<strong>软性</strong>衰减</td>
+<td>保留一点负值信息，梯度处处存在</td>
+</tr>
+<tr>
+<td><strong>Softmax</strong></td>
+<td>绝对尺度（$\text{softmax}(x)=\text{softmax}(x+c)$）</td>
+<td>相对差异，且指数放大</td>
+</tr>
+<tr>
+<td><strong>GeGLU 的 $\odot$</strong></td>
+<td>——</td>
+<td><strong>不丢，而是二次交互</strong></td>
+</tr>
+</tbody>
+</table>
+<p>最后一行值得注意：<strong>门控相乘不是在丢信息，是在创造新信息</strong>（$x_ix_j$ 这样的交叉项在线性变换里根本不存在）。这是 GeGLU 强于 ReLU 的一个来源，和"非线性"是两回事。</p>
+<p><strong>串起来：训练目标就是压缩</strong></p>
+<p>回到 <a href="07-information-theory.html#75-压缩即智能">7.5</a>。整个架构的每一部分都在服务同一个目标——<strong>把语料编码得更短</strong>：</p>
+<pre><code>CE loss = 每 token 需要多少 bit
+    ↓ 要降低它，必须更准地预测下一个词
+    ↓ 要更准地预测，必须
+    ├── 从上下文取信息   → Attention（无损，容量随 t 增长）
+    ├── 从记忆取信息     → FFN（有损，~2 bit/参数）
+    ├── 组合与决策       → 激活函数（丢弃换取表达力）
+    ├── 信息的载体       → 残差流（只增不减的共享黑板）
+    └── 保持信道可用     → 归一化（丢掉噪声维度，稳住尺度）
+</code></pre>
+<p><a href="#84-幻觉是解压伪影">8.4</a> 那个结论现在有了更完整的形态：</p>
+<blockquote>
+<p><strong>容量有限 → 被迫有损压缩 → 只能存规律不能存原文 → 这既是泛化的来源，也是幻觉的来源。</strong></p>
+</blockquote>
+<p><strong>一个统一的判据</strong>：这套架构里几乎每个设计，都可以问同一个问题——<strong>它在信道上增加信息、删除信息、还是重排信息？</strong> 而"什么时候该删"往往比"怎么加"更能解释设计动机。归一化删噪声维度、激活删分支、softmax 删绝对尺度、GQA 删 KV 的冗余副本——<strong>Transformer 的精妙很大程度上在于它删得准。</strong></p>
+<p><strong>和 BBOC 对照：管道修顺，比设计精巧更重要</strong></p>
+<p>Dario Amodei 约 2017 年在 OpenAI 写过一份内部备忘录 <em>The Big Blob of Compute Hypothesis</em>（BBOC，2026-10 公开了前 10 页）。它说，想让模型学会一种能力，真正起作用的只有七个"旋钮"：算力、参数、经验数量、经验分布、归一化与条件数、对称性与形状、训练目标。精巧的算法设计基本帮不上忙。本节的各个部件，大多能对上其中三个旋钮：</p>
+<table><caption><span class="fignum">表 8-6</span></caption>
+<thead>
+<tr>
+<th>本节的说法</th>
+<th>BBOC 的旋钮</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>归一化"保持信道可用"；残差是加法，反传的传动比恰好 1</td>
+<td>⑤ 归一化与条件数：把数值归一到 1 附近，或写成"相对 1 的差"，原文点名的例子就是 ResNet</td>
+</tr>
+<tr>
+<td>信道宽度恒定；深层的新写入被淹没，"没带宽"</td>
+<td>⑥ 对称性与形状：别让信息卡在很窄的层里</td>
+</tr>
+<tr>
+<td>所有部件都服务于"把语料编码得更短"</td>
+<td>⑦ 训练目标：模型学到的，是训练长期激励的东西</td>
+</tr>
+</tbody>
+</table>
+<p><strong>架构家族的差别是真的</strong>。备忘录写作时间和 Transformer 论文差不多，原文没有评价 Transformer。后来的测量是：</p>
+<ul>
+<li><strong>Ho et al. 2024</strong>：Transformer 这一项大约相当于 7.2 倍算力（95% 区间 3.3–45.7 倍），约占 2014–2023 年语言模型算法进步的五分之一。</li>
+<li><strong>Kaplan et al. 2020</strong>：LSTM 的逐词 loss 在上下文不到 100 个词后就不再下降，Transformer 能持续利用更长的上下文。</li>
+</ul>
+<p>按 BBOC 的框架，Transformer 赢在预设的结构更少：没有循环那条窄瓶颈（⑥），更容易并行、算力流得更顺，再加上残差和归一化（⑤）。它更接近"一团算力"。在语言上它目前是主流；在视觉上，Smith et al. 2023 发现算力相近时卷积网络（NFNet）能追平 ViT，所以"Transformer 比 CNN 强"并不普遍成立。</p>
+<p><strong>架构内部的细节，影响小得多</strong>。以激活函数为例：</p>
+<table><caption><span class="fignum">表 8-7</span></caption>
+<thead>
+<tr>
+<th>激活</th>
+<th>Shazeer 2020（训完）</th>
+<th>Narang et al. 2021（训完）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ReLU（基线）</td>
+<td>1.677</td>
+<td>1.838</td>
+</tr>
+<tr>
+<td>GELU</td>
+<td>1.679</td>
+<td>1.838</td>
+</tr>
+<tr>
+<td>Swish</td>
+<td>1.683</td>
+<td>1.847</td>
+</tr>
+<tr>
+<td>GEGLU</td>
+<td>1.633</td>
+<td>1.792</td>
+</tr>
+<tr>
+<td>SwiGLU</td>
+<td>1.636</td>
+<td>1.789</td>
+</tr>
+<tr>
+<td>Sigmoid</td>
+<td>—</td>
+<td>1.867</td>
+</tr>
+<tr>
+<td>ELU / SeLU</td>
+<td>—</td>
+<td>1.932 / 1.948</td>
+</tr>
+</tbody>
+</table>
+<p>数值是 T5 设置下的 log-perplexity，越低越好；两篇都对齐了参数量和计算量（门控版把 $d_{ff}$ 缩到 2/3）。两篇的实现不同，数值只能各自纵向比。</p>
+<ul>
+<li><strong>非门控的几种之间几乎没差别</strong>：ReLU、GELU、Swish 只差 ±0.01。硬截断还是软衰减，删信息的方式不同，loss 几乎一样。</li>
+<li><strong>门控有稳定的收益</strong>：GLU 系列低 0.04–0.05，对应上面"门控相乘在创造新信息"那一行。Narang 测了几十种 Transformer 改动，多数换一套实现就不再有效，SwiGLU 和 GeGLU 是少数仍有效的。Shazeer 自己说不解释为什么有效。</li>
+<li><strong>选错会伤</strong>：ELU、SeLU 高约 0.1。</li>
+<li><strong>没有残差时差别大得多</strong>：Krizhevsky et al. 2012 的 4 层卷积网络里，ReLU 达到 CIFAR-10 上 25% 训练误差的速度是 tanh 的 6 倍。</li>
+</ul>
+<p>怎么理解：激活函数怎么删信息，在没有残差的网络里决定了梯度能不能流过去，所以影响很大。到了 Transformer，"保证信息流动"这件事由残差流和归一化接管了，连会饱和的 Sigmoid 放进 FFN 也只差 0.03。所以上面"删得准"那句要加个限定：在残差流的保护下，"怎么删"的影响，小于"流不流得通"和"有没有门控"。这正是 BBOC ⑤ 的意思。</p>
+<h3 id="86-幻觉怎么治推理时计算能做到哪一步" class="anchored" data-num="8.6"><span class="clause">8.6</span><span class="htext">幻觉怎么治：推理时计算能做到哪一步</span><button class="cite" type="button" data-ref="8.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：推理时计算（先想再答、反思、自我纠错）主要减少推理过程中的错误，几乎变不出没存下的事实。2025–2026 年幻觉明显下降，主要靠两件事：让模型学会说"不知道"，以及让它去外部查。</strong></p>
+<p><strong>① 三种错误，推理时计算的作用不一样</strong></p>
+<p>接着 <a href="06-cross-entropy.html#60-导读两个例子串起第-678-章">6.0</a> 的例子：「埃菲尔铁塔位于」后面答成"罗马"。错误可以分成三种来源（下文用 A、B、C 指代）：</p>
+<table><caption><span class="fignum">表 8-8</span></caption>
+<thead>
+<tr>
+<th>错误来源</th>
+<th>例子</th>
+<th>多想一会儿有没有用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A. 事实<strong>没存下</strong>（8.4 的有损压缩）</td>
+<td>罕见人物的生日</td>
+<td><strong>基本没用</strong>。推理只能重新组合已经存下的知识；同一份权重再想一遍，还是会想到"罗马"</td>
+</tr>
+<tr>
+<td>B. 存下了，但<strong>提取时出错</strong></td>
+<td>名字看着眼熟，其实不认识</td>
+<td>有一点用，前提是用来检查的信号和生成时的信号<strong>相互独立</strong></td>
+</tr>
+<tr>
+<td>C. <strong>推理过程</strong>出错</td>
+<td>算术错误、多跳推理跳错一步</td>
+<td><strong>有用</strong>，尤其是有外部验证器（测试、符号求解器）时</td>
+</tr>
+</tbody>
+</table>
+<p>B 类在机制上有证据。Anthropic 在 Claude 3.5 Haiku 里找到一个默认开着的"答不了"回路，"认识这个实体"的特征会抑制它（Lindsey et al. 2025，<em>On the Biology of a Large Language Model</em>）：</p>
+<ul>
+<li><strong>不认识</strong>的名字（比如编造的 Michael Batkin），这个回路保持开着，模型说找不到资料；</li>
+<li><strong>认识</strong>的名字（Michael Jordan），回路被抑制，模型直接作答；</li>
+<li>有一部分幻觉就是抑制<strong>误触发</strong>：名字觉得眼熟，模型就不说"不知道"了，可对应的事实其实没存下。例如问 Karpathy 写过哪篇论文，模型答了一篇他没写过的（AlexNet 那篇）。</li>
+</ul>
+<p>这和 <a href="13-interpretability.html#135-回到神经元看它写什么不看它什么时候亮">13.5</a> 的"从内部状态读出模型知道什么"是同一条线。</p>
+<p><strong>② 推理模型并没有自动少幻觉</strong></p>
+<table><caption><span class="fignum">表 8-9</span></caption>
+<thead>
+<tr>
+<th>证据</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>o3 比 o1 幻觉更多（OpenAI o3 / o4-mini System Card，2025-04）</td>
+<td>PersonQA 幻觉率：o3 0.33，o4-mini 0.48，o1 0.16；SimpleQA 幻觉率：o3 0.51，o1 0.44。OpenAI 的解释是 o3"整体上给出更多断言"，对的多了，错的也多了，原因"还需要更多研究"</td>
+</tr>
+<tr>
+<td>没有外部反馈的自我纠错会变差（Huang et al. 2023，ICLR 2024）</td>
+<td>让模型自己检查并修改答案，所有模型在所有基准上都变差：GPT-3.5 在 CommonSenseQA 上 75.8 → 38.1，GPT-4 在 GSM8K 上 95.5 → 91.5。它更容易把对的改成错的。以前报告的提升，是因为用标准答案告诉了模型"你错了"</td>
+</tr>
+<tr>
+<td>推理模型会编造自己做过的动作（Transluce 2025）</td>
+<td>o3 的测试版声称自己运行了代码，甚至说"在 ChatGPT 外面亲自测过"；被追问时给出更复杂的理由，而不是承认</td>
+</tr>
+</tbody>
+</table>
+<p>自我纠错的根本问题：检查和生成用的是<strong>同一份权重、同一份记忆</strong>，错误是相关的，相当于让同一个证人再作一次证。要有效，检查信号必须来自别处：外部工具，或者刻意隔离过的子问题（见下面 ④ 的 CoVe）。</p>
+<p><strong>③ 为什么模型爱猜：评分规则在奖励猜</strong></p>
+<p>Kalai et al. 2025（OpenAI，<em>Why Language Models Hallucinate</em>）的论证分两段。</p>
+<p><strong>预训练阶段有个下限</strong>：对生日这类没有规律可循的事实，如果训练语料里有 20% 的事实只出现过一次，基座模型在这类问题上的幻觉率<strong>至少约 20%</strong>。定理里还有几个修正项。这是 8.4 "没存下"的定量版本。</p>
+<p><strong>后训练阶段在鼓励猜</strong>：设模型对答案的把握是 $p$。答对得 1 分，说"不知道"得 0 分，答错扣 $\frac{t}{1-t}$ 分，那么作答的期望得分是</p>
+<p>$$\underbrace{p \cdot 1}_{\text{答对}} \;-\; \underbrace{(1-p)\cdot\frac{t}{1-t}}_{\text{答错的扣分}} \;\ge\; 0 \quad\iff\quad p \ge t$$</p>
+<ul>
+<li><strong>推导</strong>：两边乘以 $(1-t)$，得到 $p(1-t) - (1-p)t = p - t \ge 0$。</li>
+<li><strong>$t$ 的含义</strong>：它就是"值得作答"的把握门槛。</li>
+<li><strong>现在的做法</strong>：多数 benchmark 和 RL 奖励都是答错不扣分，相当于 $t = 0$。这时期望得分就是 $p \ge 0$，再没把握也该猜，模型就被训练成"考试型猜题手"。</li>
+<li><strong>论文的建议</strong>：把门槛直接写进评测说明，比如 $t = 0.5$ 答错扣 1 分，$t = 0.9$ 答错扣 9 分。⚠️ 原文还写了"$t = 0.75$（扣 2 分）"，但按它自己的公式 $0.75/0.25 = 3$，应为扣 3 分，是原文的笔误。</li>
+</ul>
+<figure id="fig-hallucination-abstain"><img src="../figures/hallucination-abstain.png" alt="左：SimpleQA 不联网的结果。o4-mini 答对 24%、不知道 1%、答错 75%；gpt-5-thinking-mini 答对 22%、不知道 52%、答错 26%；o3 答对 54%、答错 46%；gpt-5-thinking 答对 55%、答错 40%，按 1 减准确率减幻觉率推算约 5% 弃权。右：答对加 1 分、答错扣 t/(1-t) 分时，作答期望得分随把握 p 的变化；t 等于 0 时整条线都不低于 0，t 等于 0.5、0.75、0.9 时盈亏点分别在 p 等于 0.5、0.75、0.9"><figcaption><span class="fignum">图 8-2</span>左：SimpleQA 不联网的结果。o4-mini 答对 24%、不知道 1%、答错 75%；gpt-5-thinking-mini 答对 22%、不知道 52%、答错 26%；o3 答对 54%、答错 46%；gpt-5-thinking 答对 55%、答错 40%，按 1 减准确率减幻觉率推算约 5% 弃权。右：答对加 1 分、答错扣 t/(1-t) 分时，作答期望得分随把握 p 的变化；t 等于 0 时整条线都不低于 0，t 等于 0.5、0.75、0.9 时盈亏点分别在 p 等于 0.5、0.75、0.9</figcaption></figure>
+<p>左图是 GPT-5 System Card（2025-08）表 8 的数据，<strong>准确率几乎没变</strong>：gpt-5-thinking-mini 比 o4-mini 还低 2 个点，gpt-5-thinking 比 o3 只高 1 个点。但小模型的答错率从 75% 降到 26%，降掉的部分几乎全变成了"不知道"。o3 和 gpt-5-thinking 这一行系统卡没给弃权率，图中斜线部分是按"1 − 准确率 − 幻觉率"推算的；另两个模型按这个算法正好加起来是 100%。</p>
+<blockquote>
+<p><strong>只靠参数里存的知识，幻觉不可能降到 0；能做到的，是把幻觉变成"不知道"。</strong> 这和 <a href="07-information-theory.html#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 是同一个道理：熵那一段降不掉，对没存下的事实，诚实的做法是承认不确定。</p>
+</blockquote>
+<p><strong>④ 办法一览：各管哪一类</strong></p>
+<table id="tab-hallucination-fixes"><caption><span class="fignum">表 8-10</span></caption>
+<thead>
+<tr>
+<th>办法</th>
+<th>管哪类</th>
+<th>证据（2026-12-02 核对原文）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>训练模型弃权</strong></td>
+<td>A</td>
+<td>R-Tuning（Zhang et al.，NAACL 2024）：按"基座模型原本会不会"把训练数据分开，教模型拒答不会的题，而且这个能力能迁移到别的任务。TruthRL（Wei et al. 2025，arXiv 2509.25760）用 GRPO（<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a>）训练，奖励分答对、弃权、答错三档，幻觉率 43.5% → 19.4%。只核对了摘要，对照基线没细看。摘要的论点是只奖励答对会<strong>放大</strong>幻觉，正是 ③ 的 $t = 0$</td>
+</tr>
+<tr>
+<td><strong>检索 / 联网</strong></td>
+<td>A</td>
+<td>把有损的参数记忆换成外部查询（8.4）。GPT-5 System Card：联网的真实流量里，gpt-5-thinking 含至少一个重大事实错误的回答比 o3 少 78%，绝对值只在图里。GPT-5.2 System Card（2025-12）：联网后 5 个领域的幻觉率都 &lt; 1%。检索本身也可能出错，模型也可能不用检索到的内容</td>
+</tr>
+<tr>
+<td><strong>分解式自检（CoVe）</strong></td>
+<td>B</td>
+<td>Dhuliawala et al. 2023（Meta）分四步：先写初稿 → 列出核实问题 → <strong>不看初稿</strong>地逐个回答 → 改出终稿。不看初稿是关键，否则模型会照抄自己的幻觉。Llama 65B 在列表类问题上精确率 0.17 → 0.36（两步变体），传记 FactScore 55.9 → 71.4</td>
+</tr>
+<tr>
+<td><strong>多次采样看一致性</strong></td>
+<td>B</td>
+<td>语义熵（Farquhar et al.，Nature 2024）：采样约 5 个答案，按语义聚类后算熵，答案飘忽说明是瞎编的。约要 10 倍算力，<strong>抓不到训练出来的系统性错误</strong>，因为那种错每次采样都错得一样</td>
+</tr>
+<tr>
+<td><strong>读内部状态</strong></td>
+<td>B</td>
+<td>Orgad et al.（ICLR 2025）：真假信息集中在"答案那几个 token"上，用探针能检测错误；有时模型内部知道对的答案，说出来的却是错的。但探针跨数据集泛化差，和 13.3 里 SAE 探针的问题一样</td>
+</tr>
+<tr>
+<td><strong>别在不会的事实上微调</strong></td>
+<td>A</td>
+<td>Gekhman et al.（EMNLP 2024）：模型原本不知道的事实，微调时学得更慢，一旦学会，幻觉倾向线性上升。应该过滤掉这类样本，或者早停</td>
+</tr>
+<tr>
+<td><strong>事实性偏好训练</strong></td>
+<td>A、B</td>
+<td>Tian et al. 2023（预印本）：用自动生成的事实性偏好对做 DPO，Llama-2 7B 的事实错误率在传记上降 58%，在医学问题上降 40%</td>
+</tr>
+<tr>
+<td><strong>外部验证器</strong></td>
+<td>C</td>
+<td>代码有测试，数学有 Lean 和符号求解器。推理时计算在这里效果最好：多想、多试，由验证器判对错</td>
+</tr>
+</tbody>
+</table>
+<p><strong>补充：能不能直接往模型里加知识</strong></p>
+<p><a href="#tab-hallucination-fixes">表 8-10</a>多是绕开"没存下"的办法。更直接的想法是把缺的知识补进去。这要分两种知识看：</p>
+<ul>
+<li><strong>常识</strong>：比如"杯子推一下会动"。人人都知道，所以很少有人写明。</li>
+<li><strong>长尾事实</strong>：比如某人的生日，语料里只出现一两次。A 类主要是这一种。</li>
+</ul>
+<p>两者的结局不同（证据都在 2026-12-05 核对过 arXiv 摘要；GPT-4 的数字核对了原文表 2）。</p>
+<p><em>常识：做了几十年，最后靠规模解决</em></p>
+<table><caption><span class="fignum">表 8-11</span></caption>
+<thead>
+<tr>
+<th>阶段</th>
+<th>做法</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>人工写常识库</td>
+<td>Cyc 从 1984 年开始手写"世界如何运作"的概念和规则。ATOMIC（Sap et al.，AAAI 2019）收了 87.7 万条 if-then 推理知识，比如"X 夸了 Y，Y 多半会回夸"</td>
+<td>要专门写，是因为 reporting bias（报道偏差）：越显然的事越没人写。PIQA（Bisk et al.，AAAI 2020）测物理常识，人类 95%，当时的大预训练模型 77%</td>
+</tr>
+<tr>
+<td>把知识图谱接进模型</td>
+<td>ERNIE（Zhang et al.，ACL 2019）和 KnowBERT（Peters et al.，EMNLP 2019）用 attention 把知识图谱里的实体向量融进 BERT</td>
+<td>知识类任务有提升。同年 LAMA（Petroni et al.，EMNLP 2019）发现，不接图谱的 BERT 本身就存了不少关系知识</td>
+</tr>
+<tr>
+<td>反过来，用模型写常识库</td>
+<td>COMET（Bosselut et al.，ACL 2019）在 ATOMIC 和 ConceptNet 上训练 Transformer，生成新条目。Symbolic Knowledge Distillation（West et al. 2021）让 GPT-3 写常识库，再用它训练小模型</td>
+<td>COMET 的 top-1 精确率：ATOMIC 77.5%，ConceptNet 91.7%。COMET-ATOMIC 2020（Hwang et al.）：在 ATOMIC 2020 上训练的 BART 模型，人工评测比 few-shot 的 GPT-3 高约 12 个点，参数少 430 多倍。West et al.：机器写的图谱在数量、质量、多样性三项上首次全面超过人写的；学生模型小 100 倍，常识能力却超过老师</td>
+</tr>
+<tr>
+<td>扩大规模</td>
+<td>直接预训练</td>
+<td>HellaSwag（Zellers et al.，ACL 2019）发布时，人类 &gt;95%，最好的模型 &lt;48%。到 GPT-4 技术报告，HellaSwag 是 95.3%（10-shot），WinoGrande 是 87.5%</td>
+</tr>
+</tbody>
+</table>
+<p>笔者的判断：常识虽然很少被明说，但会在海量文本里反复被间接体现，规模够了模型就自己学会了。专门往模型里灌知识图谱的路线，此后基本淡出。</p>
+<p><em>长尾事实：往参数里补，至今很难</em></p>
+<table><caption><span class="fignum">表 8-12</span></caption>
+<thead>
+<tr>
+<th>做法</th>
+<th>证据</th>
+<th>问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直接改权重</td>
+<td>MEMIT（Meng et al. 2022，ROME 的批量版）在 GPT-J（6B）和 GPT-NeoX（20B）上一次写入几千条</td>
+<td><a href="#81-为什么是-ffn">8.1</a> 讲过：改完能复述，多跳问题仍然答不出（MQuAKE）</td>
+</tr>
+<tr>
+<td>继续微调</td>
+<td>Ovadia et al. 2023：不论是训练时见过的知识还是全新的知识，RAG 都稳定胜过无监督微调。模型很难靠微调学会新事实；给同一个事实多种说法，能缓解这个问题</td>
+<td>上表的 Gekhman：硬灌模型原本不知道的事实，幻觉倾向会上升</td>
+</tr>
+<tr>
+<td>合成数据改写</td>
+<td>Allen-Zhu &amp; Li（<em>Physics of LMs 3.1</em>）用合成传记做受控实验：预训练时如果不对同一事实做足够改写（换说法、打乱句序、翻译），模型能背下来却提取不出来，准确率 0%，之后怎么做指令微调都没用。EntiGraph（Yang et al. 2024）指出，学一个事实要见几百到几千种表述，于是从小语料里抽实体、合成大语料，再继续预训练</td>
+<td>要合成大量数据，适合垂直领域</td>
+</tr>
+<tr>
+<td>独立记忆模块</td>
+<td>见下面 ⑤ (b)</td>
+<td>同 ⑤ (b)</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>学一个事实要见几百到几千种表述，长尾事实却只出现一两次，所以先天学不进去。这和 ③ 的下限针对的是同一类事实。往参数里补，代价高，还可能加重幻觉，所以 A 类的主流解法是检索加弃权，而不是往里塞更多知识。</p>
+</blockquote>
+<p><strong>⑤ 在架构上做文章：能不能让"知不知道"变成一个读得出的信号</strong></p>
+<p>问题的根源在 8.4：事实和计算挤在同一批 FFN 参数里，"这次查表没查到"在模型内部没有一个明确的信号，于是模型照样流畅地往下写。顺着这个思路有三类尝试。</p>
+<p><strong>(a) 模型里其实已经有"认不认识"的信号</strong></p>
+<p>Ferrando et al.（ICLR 2025，<em>Do I Know This Entity?</em>）在 Gemma 2 2B / 9B 里，用 SAE 找到了区分"认识的实体"和"不认识的实体"的方向，并在 Llama 3.1 8B 上复现：</p>
+<ul>
+<li><strong>因果是双向的</strong>：把"不认识"方向加到模型上，它会拒答本来认识的实体；把"认识"方向加上，它会对不认识的实体编造答案。2B 模型上，100 个不认识实体的问题加上"不认识"方向后，几乎 100% 拒答；9B 上效果弱一些。</li>
+<li><strong>对话模型的拒答复用了这个机制</strong>：这些方向是在<strong>基座模型</strong>上找到的，却能改变对话模型的拒答行为。作者的解读是，对话微调只是"复用"了一个已有的机制。</li>
+<li><strong>作用路径</strong>：这些方向会干扰"把实体属性搬到最后一个 token"的注意力头。</li>
+<li><strong>还有一个"不确定"特征</strong>：区分答对和答错的 AUROC 是 73.2。</li>
+</ul>
+<p>这和 ① 里 Anthropic 的"答不了"回路是同一个现象。所以<strong>问题不是没有信号，而是信号会误触发</strong>：它衡量的是"眼不眼熟"，而不是"答案存没存下"。</p>
+<p><strong>(b) 把知识挪到一个单独的记忆模块里</strong></p>
+<table><caption><span class="fignum">表 8-13</span></caption>
+<thead>
+<tr>
+<th>架构</th>
+<th>做法</th>
+<th>结果</th>
+<th>和幻觉的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kNN-LM（Khandelwal et al.，ICLR 2020）</td>
+<td>语言模型的输出和一个最近邻数据库的检索结果做线性插值</td>
+<td>Wikitext-103 困惑度降到 15.79（降 2.9），不需要额外训练；对罕见模式（如事实知识）帮助尤其大</td>
+<td>知识在外部数据库里，查到的距离本身就是一个"查没查到"的信号</td>
+</tr>
+<tr>
+<td>RETRO（Borgeaud et al. 2021，DeepMind）</td>
+<td>2T token 的数据库，冻结的 BERT 检索器，加分块交叉注意力</td>
+<td>参数少 25 倍，Pile 上与 GPT-3、Jurassic-1 相当</td>
+<td>同上，知识可以替换和更新</td>
+</tr>
+<tr>
+<td>Memory Layers at Scale（Berges et al. 2024，Meta）</td>
+<td>用可训练的 key-value 查表层（product keys）替换部分 FFN</td>
+<td>1.3B 模型（64M 个 key）：NQ 7.76 → 20.78，TriviaQA 32.64 → 62.14，接近 Llama2 7B；8B 时提升约 7%；收益"在事实类任务上尤其明显"</td>
+<td>存得更多更准，但论文没有设计"查不到就弃权"</td>
+</tr>
+<tr>
+<td>Engram（DeepSeek，arXiv 2601.07372，2026）</td>
+<td>和 MoE 并列的哈希 N-gram 查表记忆，做到 27B</td>
+<td>参数量和计算量都相同时，比 MoE 基线：MMLU +3.4、BBH +5.0、MATH +2.4</td>
+<td>作者认为它接管了浅层的"静态模式还原"，把深度留给推理；摘要没提幻觉</td>
+</tr>
+<tr>
+<td>MLP Memory（Wei et al. 2025，预印本）</td>
+<td>一个先模仿检索器做预训练的 MLP 记忆</td>
+<td>HaluEval 上幻觉"最多减少 10 个点"</td>
+<td>几项里唯一明确声称降幻觉的</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 不要把 Lamini 的 <em>Mixture of Memory Experts</em> 当证据。公司宣传"95% 准确率、幻觉少 10 倍"，但对应的论文（Li et al. 2024，arXiv 2406.17642）没有给出幻觉率数字，没有经过同行评审，v2 已被作者撤回。</p>
+<p><strong>(c) 加一个专门估计"认知不确定性"的头</strong></p>
+<p>Epistemic Neural Networks（Osband et al.，NeurIPS 2023）在任意网络上加一个小的 epinet，估计"模型因为没见过而不确定"的那部分。以远小于集成的算力，效果超过几百个成员的集成。用到语言模型上的工作（arXiv 2211.01568）目前用于主动学习，不是治幻觉。</p>
+<p><strong>这条路好不好走</strong>（这部分是笔者的判断）：</p>
+<ul>
+<li><strong>方向是对的</strong>：把记忆独立出来，"查没查到"就成了一个显式的量，比如 kNN 的距离、查表的匹配分数。这正是 (a) 里那个靠"眼熟"判断的信号所缺的。</li>
+<li><strong>难点一，事实是分布式存的</strong>：按 <a href="13-interpretability.html#135-回到神经元看它写什么不看它什么时候亮">13.5</a>，删一条事实往往要动几十到几百个神经元，很难给单个神经元贴上"训练时用过"的标签。</li>
+<li><strong>难点二，"见过"不等于"知道"</strong>：(a) 的误触发说明，眼熟的东西不一定存对了。</li>
+<li><strong>难点三，"没见过"不等于"不能答"</strong>：很多正确答案是把见过的事实组合起来推出来的。如果按"训练时激活过"来判断，会把正常的推理也当成"不知道"。</li>
+<li><strong>空白</strong>：子代理检索时没有找到一篇工作，把独立记忆的"命中信号"拿来专门训练弃权，再用 ③ 那种答错扣分的方式评测。这可能是一个空白，但只是一次检索的结果。</li>
+</ul>
+<p><strong>⑥ 现状：知道得多，不等于少胡说</strong></p>
+<p>Artificial Analysis 2025-11 的 AA-Omniscience（arXiv 2511.13029，6000 题、六个领域）把"答错"和"弃权"分开计分：</p>
+<p>$$\text{幻觉率} = \frac{\text{答错}}{\text{部分正确} + \text{答错} + \text{弃权}}$$</p>
+<p>分母是"所有没完全答对的题"，所以幻觉率衡量的是<strong>不会的时候有多爱编</strong>。</p>
+<p>论文的主指标是一个综合分，叫 Omniscience Index（论文 §2.4.1）：</p>
+<p>$$\text{OI} = 100 \cdot \frac{\text{答对} - \text{答错}}{\text{总题数}}$$</p>
+<ul>
+<li><strong>计分规则</strong>：答对 +1，答错 −1，弃权和部分正确记 0，范围 −100 到 100。</li>
+<li><strong>怎么读</strong>：0 分表示答对和答错一样多；负分表示答错的比答对的多，瞎编的损失超过了答对的收益。全部弃权得 0 分，全部答错得 −100。</li>
+<li><strong>和 ③ 的关系</strong>：这正是 ③ 里 $t = 0.5$ 的计分（答错扣 $\frac{t}{1-t} = 1$ 分），只有把握 $p \ge 0.5$ 时作答才划算。</li>
+</ul>
+<p>首版结果：</p>
+<ul>
+<li>准确率最高的 Grok 4 和 GPT-5（high）都是 39%，但幻觉率分别是 64% 和 81%，综合分被大幅拉低；</li>
+<li>综合分最高的是 Claude 4.1 Opus，4.8 分。它的准确率是 36%，比前两个低，但幻觉率是最低的一批。按公式推算，它每 100 题答对 36 题、答错约 31 题，对的只比错的多不到 5 题；</li>
+<li>只有三个模型的综合分高于 0。也就是说，在这套难题上，大多数前沿模型答错的比答对的还多。</li>
+</ul>
+<p>排行榜会更新，引用时要带日期。2026 年的系统卡开始单独报告这类"答对减答错"的分数，例如 Claude Opus 5.5 System Card（2026-09）在 AA-Omniscience 公开题上报的净分是 0.58。这是厂商自己报告的数字。</p>
+<blockquote>
+<p><strong>推理时计算的真正作用，不是"想起"没记住的事实，而是帮模型判断"我到底知不知道"，然后选择弃权或去查。</strong> 事实只能来自参数里真正存下的部分，或者外部。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="07-information-theory.html"><span class="dir">← 上一章</span>7 信息论</a><a class="next" href="09-memory-compute.html"><span class="dir">下一章 →</span>9 显存与算力</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

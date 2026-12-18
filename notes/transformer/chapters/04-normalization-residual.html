@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4 归一化与残差流 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch cur" href="#4-归一化与残差流"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<a class="nav-sec" href="#41-layernorm-公式逐项拆解"><span class="nav-num">4.1</span><span class="nav-txt">LayerNorm 公式逐项拆解</span></a>
+<a class="nav-sec" href="#42-几何图像投影与缩放"><span class="nav-num">4.2</span><span class="nav-txt">几何图像：投影与缩放</span></a>
+<a class="nav-sec" href="#43-rmsnorm"><span class="nav-num">4.3</span><span class="nav-txt">RMSNorm</span></a>
+<a class="nav-sec" href="#44-雅可比与-0-次齐次"><span class="nav-num">4.4</span><span class="nav-txt">雅可比与 0 次齐次</span></a>
+<a class="nav-sec" href="#45-只有-rmsnorm-保方向"><span class="nav-num">4.5</span><span class="nav-txt">只有 RMSNorm 保方向</span></a>
+<a class="nav-sec" href="#46-gemma-的-1γ-参数化"><span class="nav-num">4.6</span><span class="nav-txt">Gemma 的 (1+γ) 参数化</span></a>
+<a class="nav-sec" href="#47-pre-ln-vs-post-ln"><span class="nav-num">4.7</span><span class="nav-txt">Pre-LN vs Post-LN</span></a>
+<a class="nav-sec" href="#48-为什么不用-batchnorm"><span class="nav-num">4.8</span><span class="nav-txt">为什么不用 BatchNorm</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="4-归一化与残差流" class="anchored" data-num="4"><span class="clause">4</span><span class="htext">归一化与残差流</span><button class="cite" type="button" data-ref="4" aria-label="复制章节引用">§</button></h2>
+<h3 id="41-layernorm-公式逐项拆解" class="anchored" data-num="4.1"><span class="clause">4.1</span><span class="htext">LayerNorm 公式逐项拆解</span><button class="cite" type="button" data-ref="4.1" aria-label="复制章节引用">§</button></h3>
+<p>$$\text{LN}(x) = \gamma \odot \frac{x - \mu}{\sqrt{\sigma^2 + \epsilon}} + \beta$$</p>
+<p>对<strong>一个 token</strong> 的向量 $x \in \mathbb{R}^{4608}$：</p>
+<table><caption><span class="fignum">表 4-1</span></caption>
+<thead>
+<tr>
+<th>项</th>
+<th>是什么</th>
+<th>形状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\mu = \frac{1}{d}\sum_i x_i$</td>
+<td>这 4608 个数的均值</td>
+<td>标量</td>
+</tr>
+<tr>
+<td>$\sigma^2 = \frac{1}{d}\sum_i (x_i-\mu)^2$</td>
+<td>同一批数的方差</td>
+<td>标量</td>
+</tr>
+<tr>
+<td>$x - \mu$</td>
+<td><strong>re-centering</strong>：平移到均值 0</td>
+<td>向量</td>
+</tr>
+<tr>
+<td>$\div\sqrt{\sigma^2+\epsilon}$</td>
+<td><strong>re-scaling</strong>：缩放到标准差 1</td>
+<td>—</td>
+</tr>
+<tr>
+<td>$\epsilon$</td>
+<td>数值保护，典型 $10^{-6}$</td>
+<td>标量</td>
+</tr>
+<tr>
+<td>$\gamma$</td>
+<td>可学习的<strong>逐维缩放</strong>，初始 1</td>
+<td>4608</td>
+</tr>
+<tr>
+<td>$\beta$</td>
+<td>可学习的<strong>逐维偏移</strong>，初始 0</td>
+<td>4608</td>
+</tr>
+</tbody>
+</table>
+<p>$\epsilon$ 不是摆设：若某 token 的 4608 个数恰好全相等，$\sigma = 0$，直接除零。</p>
+<p class="warn">⚠️ <strong>先澄清归一化到底约束了什么</strong>。$\mu$、$\sigma$ 是对<strong>一个 token 的 4608 个数</strong>求的，所以约束只有两条标量条件：</p>
+<p>$$\sum_{i=1}^{d} \hat x_i = 0, \qquad \|\hat x\| = \sqrt{d}$$</p>
+<p><strong>这是对整个向量的约束，不是对每一维各自的约束。</strong> 单看第 3 维在不同 token 上是什么分布，LayerNorm 完全没管。反例：</p>
+<table><caption><span class="fignum">表 4-2</span></caption>
+<thead>
+<tr>
+<th>token</th>
+<th>原始</th>
+<th>归一化后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>$[1,\ 5,\ 3]$</td>
+<td>$[-1.225,\ 1.225,\ 0]$</td>
+</tr>
+<tr>
+<td>B</td>
+<td>$[5,\ 1,\ 3]$</td>
+<td>$[1.225,\ -1.225,\ 0]$</td>
+</tr>
+</tbody>
+</table>
+<p>第 1 维取到 $\mp1.225$（方差很大），第 3 维两次都是 $0$（方差为零）——<strong>两维分布完全不同</strong>。所以说"每维被压成同样的分布"是错的；沿 batch 轴逐维标准化的是 BatchNorm，不是 LN。</p>
+<p><strong>那 $\gamma$ 在干什么</strong>：归一化把<strong>整个向量的总幅度</strong>锁死成 $\sqrt d$——这是一份全局预算。$\gamma$ 是 <strong>4608 维的向量</strong>（不是标量），决定这份预算<strong>怎么在各维度间分配</strong>：</p>
+<pre><code>归一化之后：  [ ?, ?, ?, ..., ? ]      ← 总长度被锁成 √d
+                ↓ 乘 γ（逐维）
+              [ 大, 小, 中, ..., 大 ]   ← 决定各维在残差流里的增益
+</code></pre>
+<p>用 <a href="#47-pre-ln-vs-post-ln">4.7</a> Pre-LN 那段的话说：$\gamma$ 控制这一层<strong>往残差流写入的东西的形状和强度</strong>。这也解释了 Gemma 为什么把 $\gamma$ 初始化为 0（写成 $1+\gamma$）——默认"不改变分配"。</p>
+<p class="warn"><strong>⚠️ 关于"能恢复成恒等映射"这个常见说法</strong></p>
+<p>代入 $\gamma = \sigma$、$\beta = \mu$ 确实得到恒等：</p>
+<p>$$\sigma \cdot \frac{x-\mu}{\sigma} + \mu = (x-\mu) + \mu = x$$</p>
+<p><strong>但这个论证有漏洞</strong>——$\gamma$ 和 $\sigma$ 根本不是一回事：</p>
+<table><caption><span class="fignum">表 4-3</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>是什么</th>
+<th>什么时候确定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\sigma$</td>
+<td>当前这个 token 算出的标准差</td>
+<td><strong>每个 token 都不同</strong>，前向时现算</td>
+</tr>
+<tr>
+<td>$\gamma$</td>
+<td>训练学到的固定参数</td>
+<td><strong>所有 token 共用一组</strong></td>
+</tr>
+</tbody>
+</table>
+<p>$\gamma = \sigma$ 只能对某一个特定 token 成立；换个 token，$\sigma$ 变了而 $\gamma$ 没变，恒等就不成立。</p>
+<p><strong>准确的说法</strong>：LN 能恢复的是"全局平均意义上"的尺度，不是逐 token 的原始尺度。<strong>逐 token 的那个 $\sigma$ 被永久丢弃了，$\gamma$ 找不回来。</strong></p>
+<p><strong>那归一化到底改变了什么</strong></p>
+<p class="warn">⚠️ 先排除一个常见误解：<strong>残差流本身从来没有被归一化过</strong>。被 norm 处理的只是送进支路的那份拷贝——</p>
+<pre><code>x ─┬────────────────────────────→ (+) ── x'   ← 主干：从未被 norm 碰过
+   │                               ↑
+   └─→ LN ─→ F ─→ [post-norm] ────┘           ← 支路：norm 在这里
+</code></pre>
+<p>这正是本节后面"Pre-LN 的代价"那段的前提：因为没东西压主干，$\|x_L\|$ 才会按 $\sqrt L$ 涨，末尾才需要补 final norm。</p>
+<p><strong>归一化真正保证的是：每一层的支路 $F$ 拿到的输入，幅度恒定为 $\sqrt d$</strong>（这就是 RMSNorm 的 0 次齐次性质）。对照来看：</p>
+<table><caption><span class="fignum">表 4-4</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>支路 $F$ 拿到的输入幅度</th>
+<th>后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>没有归一化</strong></td>
+<td>跟着 $\|x_l\|$ 走，逐层漂移，可能爆炸也可能消失</td>
+<td>$F$ 的权重要去适应一个移动的靶子</td>
+</tr>
+<tr>
+<td><strong>有归一化</strong></td>
+<td>恒定 $\sqrt d$，再由 $\gamma$ 显式缩放</td>
+<td>$F$ 面对稳定输入，写进残差流的增量受控</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这是一次解耦</strong>。norm 把"幅度"这个自由度从 $F$ 手里夺走，交给 $\gamma$：</p>
+<table><caption><span class="fignum">表 4-5</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>谁决定方向</th>
+<th>谁决定幅度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>无 norm</strong></td>
+<td>$F$ 的权重</td>
+<td>$F$ 的权重（<strong>同一批参数</strong>）</td>
+</tr>
+<tr>
+<td><strong>有 norm</strong></td>
+<td>$F$ 的权重</td>
+<td><strong>$\gamma$</strong>（独立参数，有自己的梯度）</td>
+</tr>
+</tbody>
+</table>
+<p>没有 norm 时，幅度是一长串运算的涌现产物——<strong>没有任何一个参数"负责"它</strong>。想调小第 30 层的贡献？只能去动 $F$ 里的矩阵，但那些权重同时决定着输出的方向，两件事纠缠在一起。</p>
+<p>有 norm 时，模型在训练中会明确地问"这一层该往传送带上写多重的东西"，然后把答案存进 $\gamma$。</p>
+<blockquote>
+<p><strong>区别是：每层贡献的幅度从"训练的副作用"变成了"训练的目标"。</strong></p>
+</blockquote>
+<p><strong>一个可验证的推论</strong>：如果这说法成立，训练完的 $\gamma$ 分布就该携带信息——各层学到的值不该雷同。事实确实如此，不同层的 norm 权重差别很大，深层往往学出更小的值（"我这层少写一点"），而且<strong>这个分布可以直接当剪枝依据</strong>——$\gamma$ 接近 0 的层贡献本就微弱，剪掉损失小。</p>
+<p class="warn">⚠️ <strong>关于 weight decay</strong>：$\gamma$ 的价值在于尺度成了显式参数，<strong>你可以选择约束它、也可以选择不约束</strong>——而不是说实践中真的对它施加了 decay。恰恰相反，主流训练代码通常把 norm 参数<strong>排除</strong>在 weight decay 之外（<code>no_decay = ['bias', 'norm', ...]</code>），因为标准写法下 $\gamma$ 初始化为 1，往 0 拉等于抹掉这层输出。Gemma 的 $(1+\gamma)$ 参数化从根上解决了这个冲突（见本节后面）。</p>
+<p><strong>一个硬证据</strong>：如果 $\gamma$、$\beta$ 真是可有可无的补丁，RMSNorm 应该把它们一起砍掉。但事实是它<strong>砍掉了 $\beta$，保留了 $\gamma$</strong>——Zhang &amp; Sennrich 消融发现 $\beta$ 可以不要，$\gamma$ 不行。<strong>逐维缩放是必需的，逐维偏移不是。</strong></p>
+<h3 id="42-几何图像投影与缩放" class="anchored" data-num="4.2"><span class="clause">4.2</span><span class="htext">几何图像：投影与缩放</span><button class="cite" type="button" data-ref="4.2" aria-label="复制章节引用">§</button></h3>
+<p>用 3 个数代替 4608 个，取 $x = [1, 5, 3]$：</p>
+<table><caption><span class="fignum">表 4-6</span></caption>
+<thead>
+<tr>
+<th>步骤</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\mu = (1+5+3)/3$</td>
+<td>3</td>
+</tr>
+<tr>
+<td>$x - \mu$</td>
+<td>$[-2,\ 2,\ 0]$</td>
+</tr>
+<tr>
+<td>$\sigma^2 = (4+4+0)/3$</td>
+<td>2.667，$\sigma = 1.633$</td>
+</tr>
+<tr>
+<td>除 $\sigma$</td>
+<td>$[-1.225,\ 1.225,\ 0]$</td>
+</tr>
+</tbody>
+</table>
+<p>输出向量的<strong>长度</strong>（各分量平方和开根）：$\sqrt{1.5+1.5+0} = \sqrt3 = 1.732 = \sqrt{d}$</p>
+<p>换几组输入试：</p>
+<table><caption><span class="fignum">表 4-7</span></caption>
+<thead>
+<tr>
+<th>输入</th>
+<th style="text-align: right;">输入长度</th>
+<th>输出</th>
+<th style="text-align: right;">输出长度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$[1, 5, 3]$</td>
+<td style="text-align: right;">5.92</td>
+<td>$[-1.225, 1.225, 0]$</td>
+<td style="text-align: right;"><strong>1.732</strong></td>
+</tr>
+<tr>
+<td>$[10, 50, 30]$</td>
+<td style="text-align: right;">59.2</td>
+<td>同上</td>
+<td style="text-align: right;"><strong>1.732</strong></td>
+</tr>
+<tr>
+<td>$[101, 105, 103]$</td>
+<td style="text-align: right;">178.0</td>
+<td>同上</td>
+<td style="text-align: right;"><strong>1.732</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>输入长度差 30 倍，输出长度全都一样。</strong> 几何上是两步截然不同的操作：</p>
+<figure id="fig-layernorm-geometry"><img src="../figures/layernorm-geometry.png" alt="LayerNorm 的两步：左为减 μ 的垂直投影（方向改变），右为除 σ 的沿原方向缩放（方向不变）"><figcaption><span class="fignum">图 4-1</span>LayerNorm 的两步：左为减 μ 的垂直投影（方向改变），右为除 σ 的沿原方向缩放（方向不变）</figcaption></figure>
+<table><caption><span class="fignum">表 4-8</span></caption>
+<thead>
+<tr>
+<th>步骤</th>
+<th>几何操作</th>
+<th>方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>减 μ</strong></td>
+<td><strong>垂直投影</strong>到"分量和为 0"的超平面</td>
+<td>❌ 改变</td>
+</tr>
+<tr>
+<td><strong>除 σ</strong></td>
+<td>沿<strong>自身方向缩放</strong>到半径 $\sqrt d$ 的球面</td>
+<td>✅ 不变</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 常见误解：除 σ <strong>不是投影</strong>。投影是垂直压到某个平面上（只有减 μ 是），除 σ 只是沿着向量自己的方向伸缩。<strong>LayerNorm 会改方向，全是第一步干的</strong>——这也是它和 RMSNorm 的唯一实质差别。</p>
+<p><strong>为什么 $\mathbf{1}$ 垂直于那个超平面</strong>：点积就是求和。</p>
+<p>$$[a,b,c] \cdot [1,1,1] = a+b+c = 0 \;\Longrightarrow\; \text{垂直}$$</p>
+<p>$\mathbf 1$ 这个方向代表"所有分量一起变大变小"，也就是整体的直流偏置。LayerNorm 认为它不重要，扔掉。</p>
+<p><strong>"落在球面上"是什么意思</strong>：球面就是<strong>到原点距离相等的所有点</strong>（二维叫圆，4608 维还叫球面）。关键在于不管输入是什么，输出长度永远是同一个数 $\sqrt d$，所以所有可能的输出都落在同一个球面上，只是方向不同。</p>
+<p>因为第一步已经把向量压到超平面里了，第二步只在<strong>这个平面内</strong>改长度。所以最终输出落在平面与球面的<strong>交集</strong>上：3 维时是一个圆，4608 维时是个 4607 维球面。（RMSNorm 没有第一步，输出直接落在整个 4608 维球面上。）</p>
+<p><strong>长度为什么恰好是 $\sqrt d$</strong></p>
+<p>$$\|\hat x\|^2 \;\overset{\text{①}}{=}\; \sum_i \frac{(x_i-\mu)^2}{\sigma^2} \;\overset{\text{②}}{=}\; \frac{d\sigma^2}{\sigma^2} \;\overset{\text{③}}{=}\; d$$</p>
+<p><strong>① 代入定义</strong>：$\hat x_i = \frac{x_i-\mu}{\sigma}$，长度平方就是各分量平方和。</p>
+<p><strong>② 关键一步</strong>：$\sigma$ 是标量，可以提到求和外；而分子那个求和恰好是方差乘 $d$——</p>
+<p>$$\sigma^2 = \frac{1}{d}\sum_i (x_i-\mu)^2 \quad\Longrightarrow\quad \sum_i (x_i-\mu)^2 = d\,\sigma^2$$</p>
+<p><strong>③ 约分</strong>：$\sigma^2$ 上下抵消，得 $\|\hat x\| = \sqrt d$。</p>
+<p><strong>看穿了其实是同义反复</strong>：$\sigma$ 就是"到均值的典型距离"，而 $\|x-\mu\| = \sqrt d \cdot \sigma$。除以 $\sigma$ 等于用向量自己的长度去量自己（再乘个 $\sqrt d$），结果当然固定。那个 $\sqrt d$ 因子纯粹来自方差定义里的 $\frac1d$——它把求和摊成了平均。</p>
+<p>代回 $[1,5,3]$ 验证：$\sum(x_i-\mu)^2 = 4+4+0 = 8$，而 $d\sigma^2 = 3 \times 2.667 = 8$ ✓，故 $\|\hat x\|^2 = 8/2.667 = 3 = d$ ✓</p>
+<p>RMSNorm 的版本更直接——分子分母是同一个求和，只差 $\frac1d$：</p>
+<p>$$\|\hat x\|^2 = \sum_i \frac{x_i^2}{\text{RMS}^2} = \frac{\sum_i x_i^2}{\frac1d\sum_i x_i^2} = d$$</p>
+<p>这也印证了 $\text{RMS}(x) = \|x\|/\sqrt d$。</p>
+<p>$\sqrt{4608} \approx 67.9$——<strong>这个数在 <a href="01-basics.html#13-embedding查表不是矩阵乘">1.3</a> 出现过</strong>。查表取出的原始 embedding 长度只有 1 左右，而残差流上每层加进来的东西都在 67.9 量级；乘 $\sqrt{4608}$ 就是把起点抬到同一量级，免得词本身的信息在第一层就被冲掉。</p>
+<p>（2017 原论文给的理由是匹配加性位置编码的幅度；Gemma 用 RoPE 没有加性位置编码，所以理由变成残差流的尺度对齐。数值都是 $\sqrt d$，动机不同。）</p>
+<h3 id="43-rmsnorm" class="anchored" data-num="4.3"><span class="clause">4.3</span><span class="htext">RMSNorm</span><button class="cite" type="button" data-ref="4.3" aria-label="复制章节引用">§</button></h3>
+<p>$$\text{RMSNorm}(x) = \gamma \odot \frac{x}{\text{RMS}(x)}, \qquad \text{RMS}(x) = \sqrt{\frac{1}{d}\sum_i x_i^2 + \epsilon}$$</p>
+<table><caption><span class="fignum">表 4-9</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>LayerNorm</th>
+<th>RMSNorm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>减均值（re-centering）</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+<tr>
+<td>除标准差（re-scaling）</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>可学习缩放 γ</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>可学习偏移 β</td>
+<td>✅</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
+<p><strong>RMS = Root Mean Square（均方根）</strong>，名字是倒着念的计算步骤：平方 → 平均 → 开根。它和标准差的唯一区别是<strong>减不减 $\mu$</strong>，所以 $\mu=0$ 时两者相等。另外 $\text{RMS}(x) = \|x\|/\sqrt d$，只和向量长度差一个常数因子。</p>
+<p><strong>恒等关系</strong>：当 $\mu = 0$ 时 $\sigma^2 = \frac1d\sum x_i^2 = \text{RMS}(x)^2$——<strong>RMSNorm 就是 μ 恰好为 0 时的 LayerNorm</strong>。4608 维下 $\mu$ 本来就接近 0，两者数值很接近。</p>
+<p><strong>为什么砍得掉</strong>：Zhang &amp; Sennrich 2019 消融发现收益几乎全来自 re-scaling。直觉上说得通——<strong>让训练崩掉的是幅度爆炸或消失，不是均值漂移</strong>。</p>
+<p><strong>省了什么</strong></p>
+<p><strong>参数</strong>：每个 norm 是一个 4608 维的 $\gamma$ 向量（RMSNorm 没有 $\beta$）。Gemma 2 共有 185 个 norm：</p>
+<p>$$185 = \underbrace{46 \times 4}_{\text{每层 4 个}} + \underbrace{1}_{\text{final norm}} \qquad 185 \times 4608 = 852{,}480 \approx 0.85\text{M}$$</p>
+<p>每层 4 个是因为 pre + post 都有（见 <a href="#47-pre-ln-vs-post-ln">4.7</a>），标准 Transformer 只有 2 个。最后的 +1 是 <strong>final norm</strong>——Pre-LN 结构里残差流本身从没被归一化过（按 $\sqrt L$ 一路涨），送进 LM head 前必须收一次。若用 LayerNorm 多一个 $\beta$，就是 1.70M。</p>
+<p><strong>时间</strong>：LN 要过两遍数据（先扫一遍求 $\mu$，再扫一遍用 $\mu$ 求 $\sigma^2$），RMSNorm 只要一遍平方和。而<strong>在 memory-bound 的世界里，遍数就是时间</strong>。</p>
+<p><strong>为什么 norm 是 memory-bound</strong>：用 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> 那个算术强度衡量——每读一个字节能做多少次浮点运算。对一个 4608 维向量做 RMSNorm：</p>
+<table><caption><span class="fignum">表 4-10</span></caption>
+<thead>
+<tr>
+<th>项</th>
+<th style="text-align: right;">量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>读入 $x$（bf16）</td>
+<td style="text-align: right;">9,216 B</td>
+</tr>
+<tr>
+<td>写出结果</td>
+<td style="text-align: right;">9,216 B</td>
+</tr>
+<tr>
+<td><strong>总字节</strong></td>
+<td style="text-align: right;"><strong>18,432 B</strong></td>
+</tr>
+<tr>
+<td>平方、累加、乘 rsqrt、乘 $1+\gamma$，约 4 次运算/元素</td>
+<td style="text-align: right;">~18,432 FLOPs</td>
+</tr>
+</tbody>
+</table>
+<p>$$\text{算术强度} = \frac{18{,}432}{18{,}432} \approx \mathbf{1}$$</p>
+<p>A100 的临界点约 156，<strong>差了约 150 倍</strong>——完全卡在带宽上。作为对比，同层的 FFN 矩阵乘算术强度在几百到几千，是妥妥的 compute-bound。</p>
+<p>所以单看 FLOPs，LN 比 RMSNorm 只多"求一次均值"，占比小到可忽略；<strong>但瓶颈根本不在 FLOPs</strong>，少读一遍数据 ≈ 省一半时间。</p>
+<p>（实际实现中 LN 常用 Welford 算法或 $E[x^2]-E[x]^2$ 技巧压成一遍，但后者数值稳定性差；即使都是一遍，LN 仍要多维护一个累加器、多做一次减法。）</p>
+<p><strong>一个反直觉的推论</strong>：norm 只占全模型 0.003% 的参数，FLOPs 占比同样微不足道，但<strong>实际耗时占比远高于此</strong>。这正是 <strong>kernel fusion</strong> 存在的理由——把 norm 和相邻矩阵乘融合进一个 kernel，让数据在 SRAM 里就地处理，省掉一次 HBM 往返。FlashAttention、Liger Kernel 这类优化的收益大量来自这里。</p>
+<h3 id="44-雅可比与-0-次齐次" class="anchored" data-num="4.4"><span class="clause">4.4</span><span class="htext">雅可比与 0 次齐次</span><button class="cite" type="button" data-ref="4.4" aria-label="复制章节引用">§</button></h3>
+<p>（本节要用商法则和外积，见 <a href="11-math.html#111-微积分">11.1</a>、<a href="11-math.html#112-线性代数">11.2</a>。）</p>
+<p><strong>先说符号</strong>：$x$ 是<strong>输入</strong>（进 norm 之前），$\hat x$ 是<strong>输出</strong>（归一化之后）。帽子 $\hat{\ }$ 表示"经过处理的版本"，用同一个字母是故意的——提示这是同一批数据的前后两态。</p>
+<pre><code>x  = [ 1,  5,  3 ]        ← 输入，没帽子
+        ↓ LayerNorm
+x̂ = [-1.225, 1.225, 0]   ← 输出，有帽子
+</code></pre>
+<p class="warn">⚠️ 帽子在文档别处含义不同：<a href="05-backprop.html#52-链式法则斜率相乘">5.2</a> 的 $\hat y$ 是模型<strong>预测</strong>值，<a href="05-backprop.html#56-优化器">5.6</a> 的 $\hat m, \hat v$ 是<strong>偏差修正</strong>后的矩估计。共同点只有"某种处理后的版本"。</p>
+<p><strong>雅可比是什么</strong></p>
+<p>$$J_{ij} = \frac{\partial \hat x_i}{\partial x_j}$$</p>
+<p><strong>读法</strong>：第 $j$ 个<strong>输入</strong>变一点点，第 $i$ 个<strong>输出</strong>变多少。</p>
+<p>普通导数是一个数对一个数。但 norm 是 $d$ 个数进、$d$ 个数出，要问的不是一个问题而是 $d \times d$ 个——排成矩阵就是雅可比。<strong>行 = 哪个输出（下标 $i$），列 = 哪个输入（下标 $j$）</strong>：</p>
+<table><caption><span class="fignum">表 4-11</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>对 $x_1$ 求导</th>
+<th>对 $x_2$ 求导</th>
+<th>对 $x_3$ 求导</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>$\hat x_1$ 怎么变</strong></td>
+<td>$J_{11}$</td>
+<td>$J_{12}$</td>
+<td>$J_{13}$</td>
+</tr>
+<tr>
+<td><strong>$\hat x_2$ 怎么变</strong></td>
+<td>$J_{21}$</td>
+<td>$J_{22}$</td>
+<td>$J_{23}$</td>
+</tr>
+<tr>
+<td><strong>$\hat x_3$ 怎么变</strong></td>
+<td>$J_{31}$</td>
+<td>$J_{32}$</td>
+<td>$J_{33}$</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么必须是矩阵，不能压成向量</strong>：因为 norm 的输出<strong>互相纠缠</strong>。$\hat x_1$ 不只依赖 $x_1$——它要除以 $\sigma$，而 $\sigma$ 是全部 $d$ 个数一起算的。动一下 $x_2$，$\hat x_1$ 也会变，<strong>非对角线元素非零</strong>。</p>
+<p>对比逐元素操作（如 ReLU）：$\hat x_1$ 只看 $x_1$，非对角线全是 0，雅可比退化成对角阵，实现上只存对角线即可。<strong>norm 不能这么省</strong>——这正是 <a href="#41-layernorm-公式逐项拆解">4.1</a> 那个"约束是对整个向量的，不是对每一维各自的"在反向传播里的体现。</p>
+<p><strong>推导：三条依赖路径</strong></p>
+<p>动一下 $x_j$，通过三条路影响 $\hat x_i = \frac{x_i-\mu}{\sigma}$：</p>
+<table><caption><span class="fignum">表 4-12</span></caption>
+<thead>
+<tr>
+<th>路径</th>
+<th>说明</th>
+<th>对应最终公式哪一项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 直接</td>
+<td>只有 $i=j$ 时分子里的 $x_i$ 才动</td>
+<td>$I$</td>
+</tr>
+<tr>
+<td>② 经过 $\mu$</td>
+<td>均值是全体算的，<strong>任何</strong> $x_j$ 动它都动</td>
+<td>$\mathbf{1}\mathbf{1}^\top$</td>
+</tr>
+<tr>
+<td>③ 经过 $\sigma$</td>
+<td>同上</td>
+<td>$\hat x\hat x^\top$</td>
+</tr>
+</tbody>
+</table>
+<p>下面分五步走完。（为清晰起见略去 $\epsilon$，它是 $10^{-6}$ 量级的防零项，对推导无影响。）</p>
+<p><strong>第 1 步：$\dfrac{\partial \mu}{\partial x_j} = \dfrac{1}{d}$</strong></p>
+<p>把求和写开：</p>
+<p>$$\mu = \frac{1}{d}\big(x_1 + x_2 + \dots + x_j + \dots + x_d\big)$$</p>
+<p>对 $x_j$ 求导时<strong>只有第 $j$ 项活下来</strong>，其余都是常数：</p>
+<p>$$\frac{\partial \mu}{\partial x_j} = \frac{1}{d}\cdot 1 = \frac{1}{d}$$</p>
+<p><strong>第 2 步：$\dfrac{\partial (x_k - \mu)}{\partial x_j} = \delta_{kj} - \dfrac{1}{d}$</strong></p>
+<p>这是后面反复要用的零件。分两块：</p>
+<p>$$\frac{\partial x_k}{\partial x_j} = \delta_{kj} = \begin{cases} 1 & k = j \\ 0 & k \ne j\end{cases}$$</p>
+<p>这个记号叫 <strong>Kronecker delta</strong>，就是"只有下标相同才为 1"的紧凑写法。配上第 1 步：</p>
+<p>$$\frac{\partial (x_k-\mu)}{\partial x_j} = \delta_{kj} - \frac{1}{d}$$</p>
+<p class="warn">⚠️ <strong>注意这对所有 $k$ 都非零</strong>——即使 $k \ne j$ 也有个 $-\frac1d$。这就是"动一个输入，影响所有输出"的根源，也是雅可比非对角线非零的直接来源。</p>
+<p><strong>第 3 步：$\dfrac{\partial \sigma}{\partial x_j} = \dfrac{\hat x_j}{d}$</strong></p>
+<p>先对 $\sigma^2$ 求导，外层是平方，用复合函数求导：</p>
+<p>$$\frac{\partial \sigma^2}{\partial x_j} = \frac{1}{d}\sum_k 2(x_k-\mu)\cdot\underbrace{\frac{\partial (x_k-\mu)}{\partial x_j}}_{\text{第 2 步}} = \frac{2}{d}\sum_k (x_k-\mu)\Big(\delta_{kj}-\frac{1}{d}\Big)$$</p>
+<p><strong>把括号拆开</strong>，分成两个求和：</p>
+<p>$$\frac{2}{d}\Bigg[\underbrace{\sum_k (x_k-\mu)\,\delta_{kj}}_{\text{(A)}} \;-\; \frac{1}{d}\underbrace{\sum_k (x_k-\mu)}_{\text{(B)}}\Bigg]$$</p>
+<p><strong>(A)</strong>：$\delta_{kj}$ 只在 $k=j$ 时为 1，整个求和塌缩成一项，得 $x_j - \mu$。</p>
+<p><strong>(B)</strong>：这一项<strong>恒等于 0</strong>——</p>
+<p>$$\sum_k (x_k-\mu) = \sum_k x_k - d\mu = d\mu - d\mu = 0$$</p>
+<p>因为 $\sum_k x_k = d\mu$ 就是均值的定义。<strong>这是整个推导最关键的化简。</strong></p>
+<p>于是 $\frac{\partial \sigma^2}{\partial x_j} = \frac{2}{d}(x_j-\mu)$。再从 $\sigma^2$ 回到 $\sigma$，左边同样用复合函数求导：</p>
+<p>$$2\sigma\,\frac{\partial \sigma}{\partial x_j} = \frac{2}{d}(x_j-\mu) \quad\Longrightarrow\quad \frac{\partial \sigma}{\partial x_j} = \frac{x_j-\mu}{d\,\sigma} = \frac{1}{d}\cdot\underbrace{\frac{x_j-\mu}{\sigma}}_{=\;\hat x_j} = \frac{\hat x_j}{d}$$</p>
+<p><strong>归一化后的向量自己出现在了导数里</strong>——这就是最终公式里 $\hat x\hat x^\top$ 的来源。</p>
+<p><strong>第 4 步：套商法则</strong></p>
+<p>商法则是求分式导数的规则。设 $f = \frac{u}{v}$，其中 $u$ 和 $v$ 都随 $x$ 变：</p>
+<p>$$\left(\frac{u}{v}\right)' = \frac{u'v - uv'}{v^2}$$</p>
+<p><strong>它不是独立规则</strong>，是乘法法则 + 链式法则推出来的。把除法写成乘法 $\frac uv = u\cdot v^{-1}$：</p>
+<p>$$\big(u v^{-1}\big)' = u'v^{-1} + u\cdot\underbrace{(-v^{-2}v')}_{\text{链式法则}} = \frac{u'}{v} - \frac{uv'}{v^2} = \frac{u'v-uv'}{v^2}$$</p>
+<p><strong>那个减号的直觉</strong>：分子变大 → 分式变大（同向，加）；分母变大 → 分式变小（反向，减）。比如 $\frac63=2$，分子涨到 7 得 2.33，分母涨到 4 得 1.5——<strong>分母的影响天然是反的</strong>。</p>
+<p><strong>为什么这里必须用商法则</strong>：因为分子和分母都随 $x_j$ 变。若 $\sigma$ 是常数，直接 $\frac{u'}{\sigma}$ 就行；但第 3 步算出 $\frac{\partial \sigma}{\partial x_j} \ne 0$，分母自己也在动。</p>
+<p>对号入座：</p>
+<table><caption><span class="fignum">表 4-13</span></caption>
+<thead>
+<tr>
+<th>商法则</th>
+<th>我们的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$u$</td>
+<td>$x_i - \mu$</td>
+</tr>
+<tr>
+<td>$u'$</td>
+<td>$\delta_{ij} - \frac1d$（第 2 步）</td>
+</tr>
+<tr>
+<td>$v$</td>
+<td>$\sigma$</td>
+</tr>
+<tr>
+<td>$v'$</td>
+<td>$\frac{\hat x_j}{d}$（第 3 步）</td>
+</tr>
+</tbody>
+</table>
+<p>$$\frac{\partial \hat x_i}{\partial x_j} = \frac{\big(\delta_{ij} - \tfrac1d\big)\sigma - (x_i-\mu)\cdot\frac{\hat x_j}{d}}{\sigma^2}$$</p>
+<p><strong>然后是纯代数整理</strong>。拆成两项：</p>
+<p>$$= \frac{\big(\delta_{ij}-\frac1d\big)\sigma}{\sigma^2} - \frac{(x_i-\mu)\cdot\frac{\hat x_j}{d}}{\sigma^2}$$</p>
+<p>第一项上下约掉一个 $\sigma$；第二项把 $\sigma^2$ 拆成 $\sigma\cdot\sigma$，其中一个和 $(x_i-\mu)$ 凑成 $\hat x_i$：</p>
+<p>$$= \frac{\delta_{ij}-\frac1d}{\sigma} - \frac{1}{d\,\sigma}\cdot\underbrace{\frac{x_i-\mu}{\sigma}}_{=\;\hat x_i}\cdot\,\hat x_j$$</p>
+<p>提出公因子 $\frac1\sigma$：</p>
+<p>$$\boxed{\;\frac{\partial \hat x_i}{\partial x_j} = \frac{1}{\sigma}\Big(\delta_{ij} - \frac{1}{d} - \frac{1}{d}\hat x_i\hat x_j\Big)\;}$$</p>
+<p><strong>第 5 步：写成矩阵</strong></p>
+<table><caption><span class="fignum">表 4-14</span></caption>
+<thead>
+<tr>
+<th>逐元素</th>
+<th>矩阵</th>
+<th>第 $(i,j)$ 位是</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\delta_{ij}$</td>
+<td>$I$</td>
+<td>对角线 1，其余 0</td>
+</tr>
+<tr>
+<td>$\frac1d$（常数，与 $i,j$ 无关）</td>
+<td>$\frac1d\mathbf{1}\mathbf{1}^\top$</td>
+<td><strong>全部都是 $\frac1d$</strong></td>
+</tr>
+<tr>
+<td>$\frac1d\hat x_i\hat x_j$</td>
+<td>$\frac1d\hat x\hat x^\top$</td>
+<td>外积，$\frac1d\hat x_i\hat x_j$</td>
+</tr>
+</tbody>
+</table>
+<p>$$J^{LN} = \frac{1}{\sigma}\Big(I - \tfrac{1}{d}\mathbf{1}\mathbf{1}^\top - \tfrac{1}{d}\hat x\hat x^\top\Big)$$</p>
+<p>$\mathbf 1 = [1,1,\dots,1]^\top$ 和自己做外积，每个元素都是 $1\times1=1$，所以 $\frac1d\mathbf{1}\mathbf{1}^\top$ 只是"每个位置都减 $\frac1d$"的紧凑写法。</p>
+<p><strong>RMSNorm：同样流程，少一步</strong></p>
+<p>$$r = \sqrt{\frac{1}{d}\sum_k x_k^2}, \qquad \hat x_i = \frac{x_i}{r}$$</p>
+<p><strong>没有 $\mu$，第 1、2 步整个跳过</strong>——分子的导数直接就是 $\delta_{ij}$。求 $r$ 的导数（对应第 3 步）：</p>
+<p>$$r^2 = \frac{1}{d}\sum_k x_k^2 \;\Longrightarrow\; 2r\frac{\partial r}{\partial x_j} = \frac{2x_j}{d} \;\Longrightarrow\; \frac{\partial r}{\partial x_j} = \frac{x_j}{d\,r} = \frac{\hat x_j}{d}$$</p>
+<p><strong>形式和 $\sigma$ 完全一致</strong>（尽管 $\hat x_j$ 的定义不同，这里没减 $\mu$）。代入商法则：</p>
+<p>$$\frac{\partial \hat x_i}{\partial x_j} = \frac{\delta_{ij}\cdot r - x_i\cdot\frac{\hat x_j}{d}}{r^2} = \frac{1}{r}\Big(\delta_{ij} - \frac{1}{d}\hat x_i\hat x_j\Big)$$</p>
+<p>$$J^{RMS} = \frac{1}{r}\Big(I - \tfrac{1}{d}\hat x\hat x^\top\Big)$$</p>
+<blockquote>
+<p><strong>缺的那一项 $\frac1d\mathbf{1}\mathbf{1}^\top$ 来自"分子里的 $-\mu$"，具体说是第 2 步那个 $-\frac1d$。不减均值，这一项就不存在。</strong></p>
+</blockquote>
+<p><strong>数值验证</strong></p>
+<p>$x = [1,5,3]$，$d=3$，$\mu=3$，$\sigma=1.633$，$\hat x = [-1.225,\ 1.225,\ 0]$：</p>
+<table><caption><span class="fignum">表 4-15</span></caption>
+<thead>
+<tr>
+<th>量</th>
+<th>数值微分</th>
+<th>公式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$\partial\mu/\partial x_j$</td>
+<td>$[0.3333,\ 0.3333,\ 0.3333]$</td>
+<td>$1/d = 0.3333$ ✓</td>
+</tr>
+<tr>
+<td>$\partial\sigma/\partial x_j$</td>
+<td>$[-0.4082,\ 0.4082,\ 0]$</td>
+<td>$\hat x_j/d$ ✓</td>
+</tr>
+<tr>
+<td>$\partial r/\partial x_j$</td>
+<td>$[0.0976,\ 0.4880,\ 0.2928]$</td>
+<td>$\hat x_j/d$ ✓</td>
+</tr>
+<tr>
+<td>$\sum_k(x_k-\mu)$</td>
+<td>$0.0$</td>
+<td>恒为 0 ✓</td>
+</tr>
+</tbody>
+</table>
+<p>完整雅可比的数值微分与公式最大误差 $3.5\times10^{-10}$，纯浮点噪声。</p>
+<p><strong>几何含义</strong></p>
+<table><caption><span class="fignum">表 4-16</span></caption>
+<thead>
+<tr>
+<th>项</th>
+<th>数学来源</th>
+<th>几何含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$I$</td>
+<td>直接依赖</td>
+<td>原样传</td>
+</tr>
+<tr>
+<td>$-\frac1d \mathbf{1}\mathbf{1}^\top$</td>
+<td>经过 $\mu$</td>
+<td>扣掉沿 $\mathbf 1$ 的分量</td>
+</tr>
+<tr>
+<td>$-\frac1d \hat x\hat x^\top$</td>
+<td>经过 $\sigma$</td>
+<td>扣掉沿 $\hat x$ 自身的分量</td>
+</tr>
+</tbody>
+</table>
+<p>减号意味着<strong>扣除</strong>：梯度里"想让整体一起变大"（$\mathbf 1$ 方向）和"想让向量变长"（$\hat x$ 方向）这两个分量会被抹掉。因为输出对这两件事本来就不敏感（<a href="#42-几何图像投影与缩放">4.2</a> 那三组输入输出相同），改了也没用。</p>
+<p>而 $\frac1\sigma$ 这个前置系数，就是 <a href="#47-pre-ln-vs-post-ln">4.7</a> 讲 Post-LN 梯度衰减时那个关键因子的出处。</p>
+<p><strong>两个实用事实</strong></p>
+<p><strong>① 实际实现从不显式构造这个矩阵。</strong> $4608 \times 4608$ 存下来要 42 MB（fp32），而且没必要——$J^\top g$ 可以用几个向量点积算出来，$O(d)$ 而非 $O(d^2)$。这个公式是用来理解的，不是用来算的。</p>
+<p><strong>② 这两个雅可比都是对称矩阵</strong>（$I$、$\mathbf{1}\mathbf{1}^\top$、$\hat x\hat x^\top$ 全对称），所以 $J^\top = J$，转置是空操作。但概念上不能省——写通用反向传播代码时不知道遇到的算子对不对称。</p>
+<p><strong>0 次齐次</strong></p>
+<p>$$\text{RMSNorm}(c \cdot x) = \text{RMSNorm}(x) \qquad \text{对任意 } c &gt; 0$$</p>
+<p>一般定义：$f(cx) = c^k f(x)$ 称 $k$ 次齐次。$k=0$ 时 $c^0=1$，<strong>输出不变</strong>——"对尺度完全免疫"的正式说法。</p>
+<p>这个性质关键在于：Pre-LN 结构里残差流长得再大，进入支路时都会被拉回同一尺度，$F$ 内部的权重永远面对幅度稳定的输入。</p>
+<p class="warn">⚠️ <strong>LayerNorm 不是 0 次齐次</strong>——它对缩放和平移都免疫，但平移免疫不叫齐次性。</p>
+<h3 id="45-只有-rmsnorm-保方向" class="anchored" data-num="4.5"><span class="clause">4.5</span><span class="htext">只有 RMSNorm 保方向</span><button class="cite" type="button" data-ref="4.5" aria-label="复制章节引用">§</button></h3>
+<p>以 $x=[1,5,3]$ 为例（方向 = 归一化成单位向量后的结果）：</p>
+<table><caption><span class="fignum">表 4-17</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>结果</th>
+<th>方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入</td>
+<td>$[1,\ 5,\ 3]$</td>
+<td>$[0.169,\ 0.845,\ 0.507]$</td>
+</tr>
+<tr>
+<td><strong>RMSNorm</strong></td>
+<td>$[0.293,\ 1.464,\ 0.878]$</td>
+<td>$[0.169,\ 0.845,\ 0.507]$ ← <strong>一模一样</strong></td>
+</tr>
+<tr>
+<td><strong>LayerNorm</strong></td>
+<td>$[-1.225,\ 1.225,\ 0]$</td>
+<td>$[-0.707,\ 0.707,\ 0]$ ← <strong>转了 61°</strong></td>
+</tr>
+</tbody>
+</table>
+<p>LayerNorm 的减均值是<strong>垂直投影</strong>，投影必然改方向。所以它<strong>不</strong>保留正负（输入全正、输出有负）、<strong>不</strong>保留比例（$5/1=5$ 变成 $1.225/(-1.225)=-1$）。</p>
+<p>它真正保留的是<strong>差值之间的比例</strong>：</p>
+<p>$$\frac{x_i - x_j}{x_k - x_l} \text{ 不变} \qquad\text{因为}\quad \hat x_i - \hat x_j = \frac{x_i - x_j}{\sigma}$$</p>
+<p>$\mu$ 在减法中消掉，$\sigma$ 是公因子。排序也保留（仿射变换单调）。</p>
+<table><caption><span class="fignum">表 4-18</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>抹掉</th>
+<th>保留</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>RMSNorm</strong></td>
+<td>尺度</td>
+<td><strong>方向</strong>（完整）</td>
+</tr>
+<tr>
+<td><strong>LayerNorm</strong></td>
+<td>尺度 + 沿 $\mathbf 1$ 的偏移</td>
+<td>排序、差值比例</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这是 RMSNorm 一个不常被提的优势</strong>：不只是省一半计算，还是更温和的算子——只动幅度，不碰方向。</p>
+<h3 id="46-gemma-的-1γ-参数化" class="anchored" data-num="4.6"><span class="clause">4.6</span><span class="htext">Gemma 的 (1+γ) 参数化</span><button class="cite" type="button" data-ref="4.6" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 4-19</span></caption>
+<thead>
+<tr>
+<th>写法</th>
+<th>初始值</th>
+<th>weight decay 把参数拖向 0 意味着</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>标准 $\gamma \odot \hat x$</td>
+<td>$\gamma = 1$</td>
+<td>缩放 → 0，<strong>这一层输出被抹掉</strong></td>
+</tr>
+<tr>
+<td><strong>Gemma $(1+\gamma) \odot \hat x$</strong></td>
+<td>$\gamma = 0$</td>
+<td>有效系数 → 1，<strong>退回恒等映射</strong></td>
+</tr>
+</tbody>
+</table>
+<p>数学等价，但第二种明显更合理。<strong>实际后果</strong>：读 Gemma 权重时 <code>input_layernorm.weight</code> 全在 0 附近（0.03、−0.01 这种），Llama 则在 1 附近。<strong>两者都正常</strong>，不知道这点很容易以为加载错了。</p>
+<h3 id="47-pre-ln-vs-post-ln" class="anchored" data-num="4.7"><span class="clause">4.7</span><span class="htext">Pre-LN vs Post-LN</span><button class="cite" type="button" data-ref="4.7" aria-label="复制章节引用">§</button></h3>
+<p class="warn">⚠️ <strong>先澄清一个记号冲突</strong>：本节的 "Pre-LN / Post-LN" 指的是<strong>归一化层放在哪个位置</strong>，与用哪种 norm 无关。这是学界通用叫法——Llama 用 RMSNorm，照样被称为 "Pre-LN 架构"；Gemma 2 同理。</p>
+<p>但文档别处的 "LN" 是<strong>窄义</strong>，特指 LayerNorm（与 RMSNorm 对立），比如 <a href="#41-layernorm-公式逐项拆解">4.1</a> 的 $\text{LN}(x)$ 和 <a href="#44-雅可比与-0-次齐次">4.4</a> 的 $J^{LN}$ vs $J^{RMS}$。</p>
+<table><caption><span class="fignum">表 4-20</span></caption>
+<thead>
+<tr>
+<th>写法</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pre-LN / Post-LN</td>
+<td><strong>位置</strong>，任何 norm 都适用</td>
+</tr>
+<tr>
+<td>$\text{LN}(x)$、$J^{LN}$</td>
+<td><strong>LayerNorm 本身</strong>，与 RMSNorm 对立</td>
+</tr>
+</tbody>
+</table>
+<p>想避开歧义时可以说 <strong>pre-norm / post-norm</strong>，本节下文混用两种写法，指的是同一件事。</p>
+<p>（下面推导 Post-LN 梯度衰减时用的是 $J^{LN}$，因为 2017 年的经典 Post-LN 确实用 LayerNorm；换成 RMSNorm 结论不变，只是雅可比少一项。）</p>
+<p>$$\text{Post-LN}: x_{l+1} = \text{LN}\big(x_l + F(x_l)\big) \qquad \text{Pre-LN}: x_{l+1} = x_l + F\big(\text{LN}(x_l)\big)$$</p>
+<table><caption><span class="fignum">表 4-21</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>公式</th>
+<th>用在哪</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Post-LN</strong>（2017 原版）</td>
+<td><code>x ← LN(x + F(x))</code></td>
+<td>原始 Transformer、BERT</td>
+</tr>
+<tr>
+<td><strong>Pre-LN</strong>（现代标准）</td>
+<td><code>x ← x + F(LN(x))</code></td>
+<td>GPT、Llama，几乎所有现代 LLM</td>
+</tr>
+</tbody>
+</table>
+<p>看着只是括号位置不同，后果很大。对 $x_l$ 求导：</p>
+<p>$$\text{Pre-LN}:\quad \frac{\partial x_{l+1}}{\partial x_l} = \underbrace{I}_{\text{精确的恒等}} + J^F_l J^{LN}_l$$</p>
+<p>$$\text{Post-LN}:\quad \frac{\partial x_{l+1}}{\partial x_l} = \underbrace{J^{LN}_l}_{\text{挡在外面}} \cdot \big(I + J^F_l\big)$$</p>
+<p>链到 46 层：</p>
+<p>$$\text{Pre}: \prod_l (I + J_l) = I + \sum_l J_l + \dots \;\Longrightarrow\; \textbf{永远有一项纯 } I$$</p>
+<p>$$\text{Post}: \prod_l \big[J^{LN}_l (I + J^F_l)\big] \;\Longrightarrow\; \textbf{46 个 LN 雅可比横在路上}$$</p>
+<p>接回 <a href="05-backprop.html#54-连乘带来的三个问题">5.4</a> 的齿轮比喻：<strong>Pre-LN 那根传动比为 1 的直通轴是真的直通，Post-LN 的直通轴上串了 46 级齿轮。</strong></p>
+<p><strong>"直通轴"具体指什么</strong>：Pre-LN 展开连乘后，</p>
+<p>$$\prod_{l}(I + J_l) = \underbrace{I}_{\text{纯直通}} + \sum_l J_l + \sum_{l&lt;k} J_lJ_k + \dots$$</p>
+<p><strong>第一项是纯粹的 $I$</strong>——它来自残差里那个孤零零的 $x_l$，求导得 1，不带任何系数。梯度可以完全不经过任何 $F$、任何 LN，直接从顶层落到底层。哪怕中间 46 层把梯度全衰减成 0，这条路照样送达。</p>
+<p>Post-LN 展开则是：</p>
+<p>$$\prod_l \Big[J^{LN}_l\big(I + J^F_l\big)\Big] = J^{LN}_{46}(\dots)\,J^{LN}_{45}(\dots)\cdots$$</p>
+<p>$I$ 还在括号里，但外面被 $J^{LN}$ 乘住了。<strong>每一项都至少含 46 个 $J^{LN}$ 因子，没有任何一项是纯 $I$</strong>——梯度必须穿过 46 道门，一道都躲不掉。</p>
+<p><strong>而且这些门是减速的</strong>——$J^{LN}$ 前置系数是 $\frac1\sigma$，而 Post-LN 送进 LN 的正是 $x_l + F(x_l)$ 这个会按 $\sqrt L$ 增长的和。于是<strong>深度越大 → $\sigma$ 越大 → $\frac1\sigma$ 越小 → 梯度被压得越狠</strong>，46 层累乘，底层收到的信号可能小几个数量级。（$J^{LN}$ 那两个减法项还会抹掉梯度沿 $\mathbf 1$ 和沿 $\hat x$ 的分量，单层影响不大，累积起来就不好说。）</p>
+<p><strong>这不是纸上推演</strong>。Xiong et al. 2020 实测：Post-LN 训练初期顶层梯度巨大、底层微弱，差距悬殊；Pre-LN 各层梯度范数大致均匀。所以 Post-LN 必须用<strong>学习率 warmup</strong>——开头用极小的学习率慢慢升，因为初期那个不平衡状态下正常学习率会直接把模型炸掉。Pre-LN 可以直接去掉 warmup，这是该论文的核心结论之一。</p>
+<p><strong>替经典 Post-LN 说句公道话</strong>：因为 LN 套在<strong>加号外面</strong>，整个和每层都被压回固定尺度，所以它<strong>没有 $\sqrt L$ 膨胀问题</strong>（下一段就讲这个），深层的相对贡献不会被稀释。有研究认为经典 Post-LN 真训得起来的话表征质量更好，只是"训得起来"太难，所以大家选了更好训的 Pre-LN。</p>
+<blockquote>
+<p><strong>梯度通路和残差流尺度，经典 Post-LN 和 Pre-LN 恰好各占一头。</strong> 这是一笔真实的交易，不是 Pre-LN 单方面更优。</p>
+</blockquote>
+<p><strong>Pre-LN 的代价：残差流膨胀</strong></p>
+<p>$$x_{l+1} = x_l + F(\text{LN}(x_l))$$</p>
+<p><strong>没有任何东西归一化 $x_l$ 本身。</strong> 支路输出因为输入被归一化过，幅度大致恒定（记作 $c$），于是每层都往流上加一个差不多大的向量，而且从来没人拿走。</p>
+<p><strong>为什么是 $\sqrt L$ 而不是 $L$</strong>：若 46 个向量方向完全一致，长度就是简单累加 $46c$。但 4608 维空间里随机两个向量<strong>几乎必然接近垂直</strong>（<a href="08-knowledge-storage.html#83-叠加superposition">8.3</a> 叠加那节的同一个性质），而垂直向量相加走的是勾股定理：</p>
+<pre><code>两个垂直、长度都是 c 的向量相加：
+     │
+   c │╲   合成长度 = √(c² + c²) = √2·c ≈ 1.41c，不是 2c
+     │ ╲
+     └──────
+        c
+</code></pre>
+<p>推广到 $L$ 个互相近似垂直的向量，<strong>平方相加所以开根号</strong>：</p>
+<p>$$\|x_L\|^2 \approx \|x_0\|^2 + Lc^2 \quad\Longrightarrow\quad \|x_L\| \approx \sqrt{L}\,c$$</p>
+<p>（和随机游走走 $L$ 步、期望距离 $\sqrt L$ 是同一个道理。）</p>
+<table><caption><span class="fignum">表 4-22</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">层</th>
+<th style="text-align: right;">残差流长度（以 $c$ 为单位）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1.0</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2.0</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">4.0</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>46</strong></td>
+<td style="text-align: right;"><strong>6.8</strong></td>
+</tr>
+</tbody>
+</table>
+<p>注意增长在<strong>变慢</strong>——第 1→4 层长了一倍，第 16→46 层才长 70%。</p>
+<p><strong>危害不是数值溢出</strong>（bf16 范围足够），而是相对贡献被稀释：</p>
+<p>$$\frac{\text{第 } l \text{ 层加进来的量}}{\text{已有的量}} = \frac{c}{\sqrt{l}\,c} = \frac{1}{\sqrt{l}}$$</p>
+<table><caption><span class="fignum">表 4-23</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">第几层</th>
+<th style="text-align: right;">贡献占残差流的比例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">100%</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">50%</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">25%</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>46</strong></td>
+<td style="text-align: right;"><strong>15%</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>越深的层越推不动表示——每层"用力"一样，但要推动的东西越来越重。深度被浪费了。</strong></p>
+</blockquote>
+<p>这和"pre-LN 模型的深层可以大量剪枝而几乎不掉性能"是同一现象的两面：它们本来就没在残差流上留下多少痕迹。这也是为什么末尾必须补一个 final norm——跑到最后长度是 $6.8c$，直接送进 LM head 尺度太大。</p>
+<p class="warn"><strong>⚠️ Gemma 2 的 "post" 不是经典 Post-LN</strong>（注意它用的是 RMSNorm，但 Pre/Post 说的是位置，见本节开头）</p>
+<pre><code>x = x + post_attn_norm( Attn( input_norm(x) ) )
+x = x + post_ffn_norm(  FFN(  pre_ffn_norm(x) ) )
+</code></pre>
+<p><strong>norm 加在支路输出上，不是加在和上。</strong> 这个区别是决定性的：</p>
+<table><caption><span class="fignum">表 4-24</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>归一化的位置</th>
+<th>残差直通轴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>经典 Post-LN (2017)</td>
+<td>$\text{LN}(x + F(x))$</td>
+<td>❌ 被挡住</td>
+</tr>
+<tr>
+<td><strong>Gemma 2</strong></td>
+<td>$x + \text{LN}(F(\text{LN}(x)))$</td>
+<td>✅ <strong>完全干净</strong></td>
+</tr>
+</tbody>
+</table>
+<p>所以 Gemma 2 两个好处都拿：恒等路径分毫未损（Pre-LN 的梯度优势），同时每层贡献幅度被 LN 锁死、由 $\gamma$ 显式控制。</p>
+<p class="warn"><strong>⚠️ 但 Gemma 的 post-norm 不继承经典 Post-LN 的那个好处</strong></p>
+<p>前面说经典 Post-LN"没有 $\sqrt L$ 膨胀问题"，<strong>这条对 Gemma 不成立</strong>。区别在于 LN 套在加号的哪一边：</p>
+<table><caption><span class="fignum">表 4-25</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>公式</th>
+<th>LN 套在</th>
+<th>残差流会涨吗</th>
+<th>直通轴</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>经典 Post-LN</td>
+<td>$\text{LN}(x + F(x))$</td>
+<td>加号<strong>外面</strong></td>
+<td>❌ 每层压回去</td>
+<td>❌ 被挡住</td>
+</tr>
+<tr>
+<td><strong>Gemma 的 post-norm</strong></td>
+<td>$x + \text{LN}(F(\dots))$</td>
+<td>加号<strong>里面</strong></td>
+<td>✅ <strong>照涨 $\sqrt L$</strong></td>
+<td>✅ 干净</td>
+</tr>
+</tbody>
+</table>
+<p>Gemma 的残差路径依然没被归一化，流照样按 $\sqrt L$ 涨。它的 post-norm 管的只是<strong>支路那份贡献</strong>——让每层写进去的东西有界且可学习控制，而不是任由 $F$ 的权重漂移把某层输出撑爆。</p>
+<blockquote>
+<p><strong>Gemma 的 post-norm 锁住每层贡献的幅度，让增长可预测；它不消除增长。</strong></p>
+</blockquote>
+<p>所以三种设计的账是这样的：</p>
+<table><caption><span class="fignum">表 4-26</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>梯度直通轴</th>
+<th>残差流尺度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>经典 Post-LN</td>
+<td>❌</td>
+<td>✅ 不涨</td>
+</tr>
+<tr>
+<td>Pre-LN</td>
+<td>✅</td>
+<td>❌ 涨 $\sqrt L$</td>
+</tr>
+<tr>
+<td><strong>Gemma 2</strong></td>
+<td>✅</td>
+<td>❌ 涨 $\sqrt L$，但每层增量受控</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Gemma 拿的是 Pre-LN 那一头</strong>，额外加了对每层贡献幅度的控制——它没有回到经典 Post-LN 的收益。</p>
+<p>因为流本身没被归一化，最后还必须补一个 final norm 才能送进 LM head——这就是 $46 \times 4 + 1 = 185$ 里的那个 +1。</p>
+<h3 id="48-为什么不用-batchnorm" class="anchored" data-num="4.8"><span class="clause">4.8</span><span class="htext">为什么不用 BatchNorm</span><button class="cite" type="button" data-ref="4.8" aria-label="复制章节引用">§</button></h3>
+<p>BN 沿 <strong>batch 轴</strong>算统计量：对第 $i$ 个特征，用这一批所有样本的第 $i$ 维求 μ、σ。五条理由按重要性排：</p>
+<p><strong>① Per-sample vs per-batch——训练推理必须一致（最根本）</strong></p>
+<p>BN 训练时用当前 batch 的统计量，推理时用累积的滑动平均，<strong>两套行为</strong>。而 LLM 推理时 batch 可能是 1（本地）也可能是 256（云端），还会因 continuous batching 动态变化。LN 完全不看 batch，<strong>batch=1 和 batch=256 结果逐比特相同</strong>。</p>
+<p><strong>② 序列长度可变</strong></p>
+<p>BN 要为每个位置维护统计量，但 batch 里句子长短不一：位置 5 有 64 个样本，位置 4000 可能只剩 2 个，<strong>靠后位置的统计量噪声极大</strong>，padding 还会污染。若改成沿 (batch, 序列) 一起算，又会把未来位置的信息泄漏到过去，<strong>破坏因果性</strong>。</p>
+<p><strong>③ 分布式训练的通信开销</strong></p>
+<p>BN 需要跨设备 all-reduce 同步统计量。Gemma 2 有 185 个 norm，每步就是 185 次 all-reduce。LN 是纯本地计算，<strong>零通信</strong>。</p>
+<p><strong>④ NLP 的 batch 统计量本身没有意义</strong></p>
+<p>视觉里一个 channel（如"边缘检测器"）在一批图片上的统计量有物理含义。NLP 里同一 batch 中一个 token 是"的"、另一个是"量子力学"——它们第 $i$ 维的均值方差代表什么？Shen et al. 2020（PowerNorm）实测发现 Transformer 里 BN 的 batch 统计量方差远大于 CV，这正是它表现差的直接原因。</p>
+<p><strong>⑤ 小 batch 下退化</strong></p>
+<p>BN 在小 batch 下噪声大、性能掉。而 LLM 训练常因显存限制用极小的 per-device batch（靠梯度累积凑）。</p>
+<blockquote>
+<p><strong>BN 让样本之间产生耦合，LN 不会。</strong> 而语言模型从训练到部署，batch 的构成和大小一直在变——任何依赖 batch 的东西都是负担。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="03-ffn.html"><span class="dir">← 上一章</span>3 FFN</a><a class="next" href="05-backprop.html"><span class="dir">下一章 →</span>5 梯度与反向传播</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

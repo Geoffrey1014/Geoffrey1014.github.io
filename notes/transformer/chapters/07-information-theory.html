@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>7 信息论 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch cur" href="#7-信息论"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-sec" href="#71-熵从编码讲起"><span class="nav-num">7.1</span><span class="nav-txt">熵：从编码讲起</span></a>
+<a class="nav-sec" href="#72-交叉熵用错概率去编码"><span class="nav-num">7.2</span><span class="nav-txt">交叉熵：用错概率去编码</span></a>
+<a class="nav-sec" href="#73-单位与困惑度"><span class="nav-num">7.3</span><span class="nav-txt">单位与困惑度</span></a>
+<a class="nav-sec" href="#74-289-bittoken-的含义"><span class="nav-num">7.4</span><span class="nav-txt">2.89 bit/token 的含义</span></a>
+<a class="nav-sec" href="#75-压缩即智能"><span class="nav-num">7.5</span><span class="nav-txt">压缩即智能</span></a>
+<a class="nav-sec" href="#76-困惑度怎么读能比什么不能比什么"><span class="nav-num">7.6</span><span class="nav-txt">困惑度怎么读：能比什么、不能比什么</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="7-信息论" class="anchored" data-num="7"><span class="clause">7</span><span class="htext">信息论</span><button class="cite" type="button" data-ref="7" aria-label="复制章节引用">§</button></h2>
+<h3 id="71-熵从编码讲起" class="anchored" data-num="7.1"><span class="clause">7.1</span><span class="htext">熵：从编码讲起</span><button class="cite" type="button" data-ref="7.1" aria-label="复制章节引用">§</button></h3>
+<p>香农 1948 年的问题：<strong>传一条消息，最少需要多少位？</strong> 答案取决于概率。</p>
+<table><caption><span class="fignum">表 7-1</span></caption>
+<thead>
+<tr>
+<th>天气</th>
+<th style="text-align: right;">概率</th>
+<th>等长编码</th>
+<th>变长编码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>晴</td>
+<td style="text-align: right;">1/2</td>
+<td>00</td>
+<td><strong>0</strong></td>
+</tr>
+<tr>
+<td>阴</td>
+<td style="text-align: right;">1/4</td>
+<td>01</td>
+<td><strong>10</strong></td>
+</tr>
+<tr>
+<td>雨</td>
+<td style="text-align: right;">1/8</td>
+<td>10</td>
+<td><strong>110</strong></td>
+</tr>
+<tr>
+<td>雪</td>
+<td style="text-align: right;">1/8</td>
+<td>11</td>
+<td><strong>111</strong></td>
+</tr>
+</tbody>
+</table>
+<p>变长平均长度 = <code>½(1) + ¼(2) + ⅛(3) + ⅛(3) = 1.75 bit</code>，比等长的 2 bit <strong>省 12.5%</strong>。</p>
+<p><strong>香农定理</strong>：概率为 p 的事件，理论最短码长就是 <code>−log₂ p</code> 位。</p>
+<table><caption><span class="fignum">表 7-2</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">概率</th>
+<th style="text-align: right;">−log₂p</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1/2</td>
+<td style="text-align: right;">1 bit</td>
+</tr>
+<tr>
+<td style="text-align: right;">1/4</td>
+<td style="text-align: right;">2 bit</td>
+</tr>
+<tr>
+<td style="text-align: right;">1/8</td>
+<td style="text-align: right;">3 bit</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;"><strong>0 bit</strong>（必然发生，不用传）</td>
+</tr>
+<tr>
+<td style="text-align: right;">→ 0</td>
+<td style="text-align: right;">→ ∞</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么是对数</strong>：概率减半 → 候选数量翻倍 → 只需多 1 位区分。</p>
+<p><strong>熵 = 最优编码的平均长度</strong>：</p>
+<p>$$H(p) = -\sum_k p_k \log p_k = \sum_k \underbrace{p_k}_{\text{权重}} \times \underbrace{(-\log p_k)}_{\text{码长}}$$</p>
+<p><strong>这就是一个普通的加权平均</strong>，和算平均分同构。负号纯粹因为 <code>log(小于1的数)</code> 是负的，翻正而已。</p>
+<p><strong>熵在测不确定性</strong>：</p>
+<table><caption><span class="fignum">表 7-3</span></caption>
+<thead>
+<tr>
+<th>分布</th>
+<th style="text-align: right;">熵</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.25, 0.25, 0.25, 0.25</td>
+<td style="text-align: right;"><strong>2.00</strong>（最难猜）</td>
+</tr>
+<tr>
+<td>0.5, 0.25, 0.125, 0.125</td>
+<td style="text-align: right;">1.75</td>
+</tr>
+<tr>
+<td>0.9, 0.05, 0.03, 0.02</td>
+<td style="text-align: right;">0.62</td>
+</tr>
+<tr>
+<td>1, 0, 0, 0</td>
+<td style="text-align: right;"><strong>0</strong>（必然，不携带信息）</td>
+</tr>
+</tbody>
+</table>
+<p>两个极端：<strong>均匀分布时熵最大</strong> = <code>log₂N</code>（25.6 万种 → 17.97 bit）；<strong>确定时熵为 0</strong>。</p>
+<p><strong>技术细节</strong>：<code>0 log 0</code> 按极限约定为 0——不可能发生的事不贡献信息量。这正是 one-hot 下 CE 塌缩的同一机制。</p>
+<h3 id="72-交叉熵用错概率去编码" class="anchored" data-num="7.2"><span class="clause">7.2</span><span class="htext">交叉熵：用错概率去编码</span><button class="cite" type="button" data-ref="7.2" aria-label="复制章节引用">§</button></h3>
+<p>如果你以为四种天气各占 1/4，用了等长的 2 bit 编码，但真实分布是 1/2, 1/4, 1/8, 1/8：</p>
+<p>平均长度 = <code>½(2) + ¼(2) + ⅛(2) + ⅛(2) = 2.0 bit</code>，比最优的 1.75 多 0.25。</p>
+<p>$$H(p, q) = -\sum_k \underbrace{p_k}_{\text{真实概率，决定权重}} \log \underbrace{q_k}_{\text{你以为的概率，决定码长}}$$</p>
+<p class="warn"><strong>⚠️ 记号和第 6 章不一样。</strong> 信息论习惯把真实分布叫 <code>p</code>、模型叫 <code>q</code>；第 6 章按机器学习的习惯，答案叫 <code>y</code>、模型叫 <code>p</code>。对应关系：</p>
+<table><caption><span class="fignum">表 7-4</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>真实答案</th>
+<th>模型输出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第 6 章</td>
+<td><code>y</code></td>
+<td><code>p</code></td>
+</tr>
+<tr>
+<td>第 7 章</td>
+<td><code>p</code></td>
+<td><code>q</code></td>
+</tr>
+</tbody>
+</table>
+<p>所以 6.1 的 $L = -\sum y_k \log p_k$ 和这里的 $H(p,q)$ 是同一个式子，只是换了字母。下文的 <code>H(p)</code> 是<strong>真实答案那个分布</strong>的熵，对应第 6 章的 <code>H(y)</code>。</p>
+<p><strong>熵和交叉熵唯一的区别就是 log 里面是 p 还是 q。</strong></p>
+<p>$$H(p) = -\sum p_k \log p_k \qquad\qquad H(p,q) = -\sum p_k \log q_k$$</p>
+<p>所以 <code>H(p) = H(p,p)</code>——<strong>熵就是"自己对自己"的交叉熵</strong>，猜得完全正确时的下限。</p>
+<p><strong>三个性质</strong>（这就是 CE 能当 loss 用的全部理由）：</p>
+<ol>
+<li><code>H(p,q) ≥ H(p)</code> 永远成立</li>
+<li>等号仅当 <code>q = p</code></li>
+<li>多出的部分叫 <strong>KL 散度</strong>：</li>
+</ol>
+<p>$$\underbrace{H(p,q)}_{\text{实际花费}} = \underbrace{H(p)}_{\text{理论下限}} + \underbrace{D_{KL}(p\|q)}_{\text{猜错的罚款}}$$</p>
+<p>天气例子：<code>2.0 = 1.75 + 0.25</code>。</p>
+<p><strong>KL 本身怎么算。</strong> 把交叉熵减去熵：</p>
+<p>$$D_{KL}(p\|q) = H(p,q) - H(p) = \sum_k p_k \log\frac{p_k}{q_k}$$</p>
+<p>逐项读：结果 $k$ 发生时，按 $q$ 编码要花 $\log\frac{1}{q_k}$，按真实的 $p$ 只要花 $\log\frac{1}{p_k}$，多花了 $\log\frac{p_k}{q_k}$；再按它真实出现的频率 $p_k$ 加权平均。天气例子逐项算（单位 bit）：</p>
+<table><caption><span class="fignum">表 7-5</span></caption>
+<thead>
+<tr>
+<th>天气</th>
+<th style="text-align: right;">真实概率</th>
+<th style="text-align: right;">最优码长</th>
+<th style="text-align: right;">你用的码长</th>
+<th style="text-align: right;">多花</th>
+<th style="text-align: right;">加权</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>晴</td>
+<td style="text-align: right;">1/2</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">+1</td>
+<td style="text-align: right;">+0.5</td>
+</tr>
+<tr>
+<td>阴</td>
+<td style="text-align: right;">1/4</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>雨</td>
+<td style="text-align: right;">1/8</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">−1</td>
+<td style="text-align: right;">−0.125</td>
+</tr>
+<tr>
+<td>雪</td>
+<td style="text-align: right;">1/8</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">−1</td>
+<td style="text-align: right;">−0.125</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"></td>
+<td style="text-align: right;"><strong>0.25</strong></td>
+</tr>
+</tbody>
+</table>
+<p>雨和雪你给的码比最优的还短，单项是负的；但最常出现的晴天多花得更多，总和仍是正的。</p>
+<p><strong>三个要记住的性质：</strong></p>
+<ol>
+<li><strong>≥ 0，只有 $q = p$ 时等于 0。</strong> 就是上面的性质 1、2 换个说法。</li>
+<li><strong>不对称，所以叫"散度"不叫"距离"。</strong> 用下文蒸馏例子的数：老师 [0.6, 0.3, 0.1]、学生 [0.5, 0.3, 0.2]，$D_{KL}(\text{老师}\|\text{学生}) = 0.040$，反过来是 0.047 nat。谁当"真实分布"，结果不一样。</li>
+<li><strong>$p_k &gt; 0$ 而 $q_k = 0$ 时是无穷大。</strong> 真实会发生的事你说绝不可能，罚款无穷大，和 <a href="06-cross-entropy.html#61-公式与直觉">6.1</a> "斩钉截铁地答错，惩罚是无穷大"是同一件事。</li>
+</ol>
+<p>在这份笔记里，KL 主要出现在两处：loss = 熵 + KL，训练只能降 KL 那一段（<a href="06-cross-entropy.html#60-导读两个例子串起第-678-章">6.0</a>、<a href="#75-压缩即智能">7.5</a>）；RLHF 里惩罚新策略到 SFT 模型的 KL，不让模型为了刷奖励跑得太远（<a href="10-post-training.html#108-训练流水线每一步吃什么产出什么">10.8</a> 的 InstructGPT 设置，β = 0.02）。</p>
+<p><strong>为什么最小化 CE 就是最小化 KL</strong>：<code>H(p)</code> 只由数据决定，模型改不了，对模型参数求导时是常数。所以两者的梯度完全一样，优化哪个结果都相同。区别只在<strong>读数</strong>：CE 的下限是 <code>H(p)</code>，KL 的下限是 0。</p>
+<p><code>H(p)</code> 是不是 0，要看 <code>p</code> 指的是哪个分布：</p>
+<table><caption><span class="fignum">表 7-6</span></caption>
+<thead>
+<tr>
+<th><code>p</code> 指什么</th>
+<th><code>H(p)</code></th>
+<th>CE 和 KL 的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单个位置的训练标签（one-hot，<a href="06-cross-entropy.html#61-公式与直觉">6.1</a>）</td>
+<td>0。只有一项是 1，$1 \cdot \log 1 = 0$；其余是 $0 \log 0 = 0$（<a href="#71-熵从编码讲起">7.1</a> 的约定）</td>
+<td>数值完全相等，所以普通训练不必区分</td>
+</tr>
+<tr>
+<td>蒸馏时老师的软分布（<a href="06-cross-entropy.html#62-y-是什么">6.2</a>）</td>
+<td>大于 0</td>
+<td>CE 永远比 KL 多一个常数</td>
+</tr>
+<tr>
+<td>语言本身的真实分布（<a href="#75-压缩即智能">7.5</a>）</td>
+<td>大于 0，就是 loss 降不下去的那部分</td>
+<td>CE = H + KL</td>
+</tr>
+</tbody>
+</table>
+<p><strong>蒸馏的例子</strong>：老师给三个词的概率是 0.6 / 0.3 / 0.1，<code>H = 0.90</code> nat。学生输出 0.5 / 0.3 / 0.2 时，CE = 0.94，KL = 0.04；学生完全学成老师时，KL = 0，CE 却还是 0.90。只看 CE 分不清 0.90 是"已经学完"还是"还差很多"，看 KL 一眼就知道。这就是"必须分清"的意思：要分清的是读数，梯度本来就一样。</p>
+<p><strong>第一行和第三行看起来矛盾</strong>：每个位置的标签都是 one-hot，熵为 0，为什么 <a href="#75-压缩即智能">7.5</a> 又说 loss 有一部分降不掉？因为同一个上文在语料里会接不同的词。"今天"后面，这一处是"的"，那一处是"天气"。每一处的标签都是 one-hot，但模型对同一个上文只能给出一个分布，要同时应付所有这些接法。把这些标签合起来，才是语言真实的条件分布，它不是 one-hot。所以：</p>
+<ul>
+<li>单看一个位置，CE 等于"到这个 one-hot 标签的 KL"，但这个 KL 降不到 0，因为模型不可能同时给"的"和"天气"都打 100%；</li>
+<li>把所有位置合起来，loss 的期望 = 真实分布的熵 + 到真实分布的 KL。前一项是 <a href="#75-压缩即智能">7.5</a> 的"语言固有的不确定性"，也是 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 说的下限。</li>
+</ul>
+<h3 id="73-单位与困惑度" class="anchored" data-num="7.3"><span class="clause">7.3</span><span class="htext">单位与困惑度</span><button class="cite" type="button" data-ref="7.3" aria-label="复制章节引用">§</button></h3>
+<p>信息论用 <code>log₂</code>（bit），机器学习用 <code>ln</code>（<strong>nat</strong>，因为求导干净）：</p>
+<p>$$1 \text{ nat} = 1.443 \text{ bit}$$</p>
+<p><strong>为什么说 ln "求导干净"。</strong> 两点：</p>
+<ol>
+<li><strong>ln 的导数没有多余的常数。</strong> $(\ln x)' = 1/x$，而 $(\log_2 x)' = \dfrac{1}{x \ln 2}$，多出一个 $1/\ln 2 \approx 1.443$。</li>
+<li><strong>ln 和 softmax 里的指数正好抵消。</strong> softmax 用的是 $e^{z}$，而 $\ln e^{z} = z$，所以 <a href="06-cross-entropy.html#63-塌缩是不是故意设计的">6.3</a> 的 loss 能化简成 $-z_c + \ln \sum_j e^{z_j}$，梯度是干净的 $p_k - y_k$（<a href="06-cross-entropy.html#64-为什么是这个公式">6.4</a> ③）。用 $\log_2$ 的话，$\log_2 e^{z} = z / \ln 2$，每一步都拖着这个常数，梯度变成 $(p_k - y_k)/\ln 2$。</li>
+</ol>
+<p>所以选 ln 只是图方便，<strong>不影响训练结果</strong>。$\log_2 x = \ln x / \ln 2$，换底只是把 loss 整体乘以 1.443，最优解完全一样，梯度方向也一样，只是大小差一个固定倍数。对普通 SGD 来说，这等于把学习率调大了 1.443 倍；对 Adam 来说几乎没影响，因为它的更新量是 $\hat m / \sqrt{\hat v}$（<a href="05-backprop.html#56-优化器">5.6</a>），梯度整体乘一个常数，分子分母同时放大，相互抵消（只有很小的 $\epsilon$ 项例外）。bit 的好处是好理解（"要几个二进制位"），所以讲压缩、讲信息量时常换算成 bit，比如 <a href="#74-289-bittoken-的含义">7.4</a>。</p>
+<p><strong>困惑度</strong>：</p>
+<p>$$\text{PPL} = e^{L}$$</p>
+<p>含义是"<strong>模型的迷茫程度相当于在多少个选项里瞎猜</strong>"。</p>
+<p>展开写：$L = -\frac{1}{T}\sum_{t=1}^{T} \ln q(x_t \mid x_{&lt;t})$ 是 $T$ 个 token 交叉熵的平均，所以</p>
+<p>$$\text{PPL} = e^{L} = \Big(\prod_{t=1}^{T} \frac{1}{q(x_t \mid x_{&lt;t})}\Big)^{1/T}$$</p>
+<p>也就是每个 token 上"1 / 猜中概率"的<strong>几何平均</strong>；反过来，$e^{-L}$ 就是猜中概率的几何平均。</p>
+<p><strong>中间四步。</strong> 记 $q_t = q(x_t \mid x_{&lt;t})$，从 $e^{L} = \exp\big(-\frac{1}{T}\sum_t \ln q_t\big)$ 出发：</p>
+<ol>
+<li>负号放进 log：$-\ln q_t = \ln \frac{1}{q_t}$；</li>
+<li>log 的和等于积的 log：$\sum_t \ln \frac{1}{q_t} = \ln \prod_t \frac{1}{q_t}$；</li>
+<li>系数变指数：$\frac{1}{T} \ln X = \ln X^{1/T}$；</li>
+<li>$e$ 和 $\ln$ 抵消：$e^{\ln Y} = Y$。</li>
+</ol>
+<p><strong>为什么偏偏是几何平均。</strong> 模型给整段文本的概率本来就是逐个 token 连乘：$P(\text{文本}) = \prod_t q_t$（自回归就是这么分解的）。所以</p>
+<p>$$\text{PPL} = \Big(\frac{1}{P(\text{文本})}\Big)^{1/T}$$</p>
+<p>意思是把"整段文本有多难猜"平摊到每个 token 上。"相当于在几个选项里瞎猜"也是这么来的：如果每一步都在 $K$ 个等可能的选项里猜，$q_t = 1/K$，整段概率是 $(1/K)^T$，代进去 PPL 正好是 $K$。</p>
+<p>算例：三个 token 猜中的概率分别是 1/2、1/4、1/8。整段概率 = 1/64，PPL = $64^{1/3}$ = 4；按 $L$ 算也一样，$L = (\ln 2 + \ln 4 + \ln 8)/3 = 2\ln 2 \approx 1.386$ nat，$e^{1.386} = 4$。和"每次在 4 个等可能的选项里瞎猜"一样难：那样三步的整段概率也是 $(1/4)^3 = 1/64$。注意是几何平均：1/p 的算术平均是 (2 + 4 + 8)/3 ≈ 4.67，不是 4，它对不上"整段概率是连乘"。</p>
+<p>几何平均有个后果：<strong>一个被判成极小概率的 token 就能把 PPL 拉高很多。</strong> $q_t \to 0$ 时 $1/q_t \to \infty$，PPL 也跟着趋于无穷，和 <a href="06-cross-entropy.html#61-公式与直觉">6.1</a> "斩钉截铁地答错，惩罚是无穷大"是同一件事。</p>
+<p>底数不影响困惑度：用 bit 算就是 $2^{L_{\text{bit}}}$，因为 $2^{L/\ln 2} = e^{L}$，结果一样。</p>
+<p><strong>论文和实验室更常报 log-perplexity（也就是 loss 本身），而不是困惑度</strong>：差距小时看 loss 更直接。loss 降 0.01 nat，困惑度只降约 1%（$e^{-0.01} \approx 0.990$）。</p>
+<p>这是因为 <strong>loss 上的减法，就是困惑度上的乘法</strong>：</p>
+<p>$$e^{L-0.01} = e^{L} \times e^{-0.01} = \text{PPL} \times 0.990$$</p>
+<p>新困惑度是原来的 0.990 倍（$x$ 很小时 $e^{-x} \approx 1 - x$），不管原来在哪个水平都一样：</p>
+<table><caption><span class="fignum">表 7-7</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">loss</th>
+<th style="text-align: right;">困惑度</th>
+<th style="text-align: right;">loss 降 0.01 后</th>
+<th style="text-align: right;">困惑度少了</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">7.39</td>
+<td style="text-align: right;">7.32</td>
+<td style="text-align: right;">0.07（1%）</td>
+</tr>
+<tr>
+<td style="text-align: right;">4.60</td>
+<td style="text-align: right;">99.5</td>
+<td style="text-align: right;">98.5</td>
+<td style="text-align: right;">1.0（1%）</td>
+</tr>
+</tbody>
+</table>
+<p>同样的进步，困惑度的绝对降幅差了十几倍，只有换算成百分比才能比；loss 的差值则直接可比，两个模型 loss 差 0.01，就是困惑度差约 1%。</p>
+<p>困惑度怎么比才公平、它和能力的关系、OpenAI 用它追踪进度的数据，见 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a>。</p>
+<table><caption><span class="fignum">表 7-8</span></caption>
+<thead>
+<tr>
+<th>阶段</th>
+<th style="text-align: right;">CE (nat)</th>
+<th style="text-align: right;">困惑度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>随机初始化</td>
+<td style="text-align: right;"><code>ln 256128 = 12.45</code></td>
+<td style="text-align: right;">256,128</td>
+</tr>
+<tr>
+<td>训练早期</td>
+<td style="text-align: right;">~6</td>
+<td style="text-align: right;">~400</td>
+</tr>
+<tr>
+<td>训练完成</td>
+<td style="text-align: right;">~2</td>
+<td style="text-align: right;">~7</td>
+</tr>
+</tbody>
+</table>
+<p>从 25.6 万降到 7——<strong>整个预训练做的就是这一件事</strong>。</p>
+<h3 id="74-289-bittoken-的含义" class="anchored" data-num="7.4"><span class="clause">7.4</span><span class="htext">2.89 bit/token 的含义</span><button class="cite" type="button" data-ref="7.4" aria-label="复制章节引用">§</button></h3>
+<p><code>CE = 2 nat ÷ 0.6931 = 2.885 bit</code></p>
+<p>$$2.89 \text{ bit} \iff \text{平均 } p = 2^{-2.89} = 13.5\%$$</p>
+<p><strong>对比基准</strong>：</p>
+<table><caption><span class="fignum">表 7-9</span></caption>
+<thead>
+<tr>
+<th>编码方式</th>
+<th style="text-align: right;">bit/token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>定长编码</td>
+<td style="text-align: right;"><strong>17.97</strong>（= log₂256128）</td>
+</tr>
+<tr>
+<td>只用词频（一元模型）</td>
+<td style="text-align: right;">~10</td>
+</tr>
+<tr>
+<td><strong>LLM</strong></td>
+<td style="text-align: right;"><strong>2.89</strong></td>
+</tr>
+</tbody>
+</table>
+<p>相比不用任何统计知识的定长编码，<strong>压缩了 6.2 倍</strong>。这 15 位的差距全部来自"模型读懂了上文"。</p>
+<p><strong>换算成每字符</strong>（英文约 4.5 字符/token）：</p>
+<p>$$2.89 \div 4.5 \approx 0.64 \text{ bit/字符}$$</p>
+<table><caption><span class="fignum">表 7-10</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th style="text-align: right;">bit/字符</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ASCII 原文</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td>gzip</td>
+<td style="text-align: right;">~2.5</td>
+</tr>
+<tr>
+<td>xz / bzip2</td>
+<td style="text-align: right;">~2</td>
+</tr>
+<tr>
+<td><strong>香农 1951 年测人类</strong></td>
+<td style="text-align: right;"><strong>0.6 ~ 1.3</strong></td>
+</tr>
+<tr>
+<td><strong>现代 LLM</strong></td>
+<td style="text-align: right;"><strong>~0.6-0.8</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>平均值掩盖了巨大差异</strong>：</p>
+<table id="tab-code-length-example"><caption><span class="fignum">表 7-11</span></caption>
+<thead>
+<tr>
+<th>token</th>
+<th>上文</th>
+<th style="text-align: right;">概率</th>
+<th style="text-align: right;">码长</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>国</td>
+<td>"中华人民共和"</td>
+<td style="text-align: right;">99.9%</td>
+<td style="text-align: right;"><strong>0.001 位</strong></td>
+</tr>
+<tr>
+<td>的</td>
+<td>"今天"</td>
+<td style="text-align: right;">30%</td>
+<td style="text-align: right;">1.7 位</td>
+</tr>
+<tr>
+<td>生僻人名</td>
+<td>无线索</td>
+<td style="text-align: right;">0.01%</td>
+<td style="text-align: right;"><strong>13.3 位</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>模型的价值在于把绝大多数 token 压到接近 0 位</strong>——语言里大量内容是可预测的冗余。</p>
+<h3 id="75-压缩即智能" class="anchored" data-num="7.5"><span class="clause">7.5</span><span class="htext">压缩即智能</span><button class="cite" type="button" data-ref="7.5" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：语言模型本身就是一台压缩器。用它压缩文本时，每个 token 要占 $-\log_2 q$ 位，正好是这个 token 的 loss（换成 bit）。所以训练 loss 就是"用这个模型压缩训练文本，平均每个 token 占多少位"。模型预测得越准，压出来的文件越小。"压缩即智能"说的就是这件事，但它只是看智能的一个角度（⑥）。</strong></p>
+<p><strong>① 预测就是压缩</strong></p>
+<p><a href="#71-熵从编码讲起">7.1</a> 说过，概率为 $q$ 的符号，最优码长是 $-\log_2 q$ 位。<a href="#74-289-bittoken-的含义">7.4</a> 的<a href="#tab-code-length-example">表 7-11</a>里，"中华人民共和"后面的"国"只要 0.001 位。可是现实中的编码至少要 1 位，0.001 位怎么发？靠<strong>算术编码</strong>：它不给每个 token 单独分配码字，而是把整段文本编成<strong>一个数</strong>，每个 token 只是让这个数的精度多几位。</p>
+<p><strong>② 算术编码：一步一步切区间</strong></p>
+<figure id="fig-arithmetic-coding"><img src="../figures/arithmetic-coding.png" alt="算术编码示意图。第 1 步，上文「埃菲尔铁塔位于」，模型把 0 到 1 的区间按概率切成三段：巴黎 0 到 0.75，罗马 0.75 到 0.875，其他 0.875 到 1，真实的词是巴黎。第 2 步，把巴黎那段 0 到 0.75 放大，按下一步分布再切：的 0 到 0.375，市 0.375 到 0.5625，第七区 0.5625 到 0.75，真实的词是市，区间宽 0.75 乘 0.25 等于 0.1875。发送：二进制小数 0.011 等于 0.375，它代表的小区间 0.375 到 0.5 整个落在市那段里，所以发 011 三个 bit；理想码长 2.42 bit"><figcaption><span class="fignum">图 7-1</span>算术编码示意图。第 1 步，上文「埃菲尔铁塔位于」，模型把 0 到 1 的区间按概率切成三段：巴黎 0 到 0.75，罗马 0.75 到 0.875，其他 0.875 到 1，真实的词是巴黎。第 2 步，把巴黎那段 0 到 0.75 放大，按下一步分布再切：的 0 到 0.375，市 0.375 到 0.5625，第七区 0.5625 到 0.75，真实的词是市，区间宽 0.75 乘 0.25 等于 0.1875。发送：二进制小数 0.011 等于 0.375，它代表的小区间 0.375 到 0.5 整个落在市那段里，所以发 011 三个 bit；理想码长 2.42 bit</figcaption></figure>
+<p>图里的分布是示意值，取成 2 的幂次方便手算；整个过程由 <code>fig_arith.py</code> 计算并检查。</p>
+<p><strong>出处</strong>：例句借自 ROME 的改写演示（<a href="08-knowledge-storage.html#81-为什么是-ffn">8.1</a>），图里的概率是编的。算术编码由 Rissanen（1976）和 Pasco（1976）各自独立提出，Witten、Neal、Cleary（1987）给出了实用算法。拿语言模型的条件概率一步步切 $[0, 1)$，Delétang et al. 2023 的 Figure 1 也是这样画的，例子是编码 "AIXI"。</p>
+<p><strong>压缩端</strong>，要编码"巴黎""市"两个 token：</p>
+<ol>
+<li>从区间 $[0, 1)$ 开始。模型看「埃菲尔铁塔位于」，给出分布：巴黎 0.75、罗马 0.125、其他 0.125。按这个比例把区间切成三段，真实的词是"巴黎"，保留它那段 $[0, 0.75)$。</li>
+<li>把"巴黎"接到上文后面，模型给出下一步的分布：的 0.5、市 0.25、第七区 0.25。在 $[0, 0.75)$ 里再按比例切，保留"市"那段 $[0.375, 0.5625)$。</li>
+<li>最后的区间宽 $0.75 \times 0.25 = 0.1875$，<strong>正好是各步概率的乘积</strong>。</li>
+</ol>
+<p><strong>发送什么</strong>：到这一步，$[0.375, 0.5625)$ 里的<strong>任何一个数</strong>都代表"巴黎 市"这两个词。剩下的问题是：用最少的位数告诉对方一个落在这段里的数。</p>
+<p>先看十进制。告诉别人一个数的前一位小数"0.4"，对方只知道它在 $[0.4, 0.5)$ 之间；说"0.43"，范围缩到 $[0.43, 0.44)$。<strong>每多说一位，范围缩小到十分之一。</strong> 二进制也一样，只是每多一位，范围减半：<code>0.0</code> 表示 $[0, 0.5)$，<code>0.1</code> 表示 $[0.5, 1)$，而 $0.011_2 = 0 \times \tfrac12 + 1 \times \tfrac14 + 1 \times \tfrac18 = 0.375$，只说这三位，表示的是 $[0.375, 0.5)$。</p>
+<p>规则是：<strong>发出的这几位所代表的整个范围，必须都落在"市"那段 $[0.375, 0.5625)$ 里。</strong> 后面没发的位可以是任何值，解码端必须不管它们是什么都解成"市"。逐个试：</p>
+<table><caption><span class="fignum">表 7-12</span></caption>
+<thead>
+<tr>
+<th>位数</th>
+<th>码</th>
+<th>代表的范围</th>
+<th>整个落在"市"那段里吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>0</code> / <code>1</code></td>
+<td>$[0, 0.5)$ / $[0.5, 1)$</td>
+<td>都不行，太宽</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>01</code></td>
+<td>$[0.25, 0.5)$</td>
+<td>不行，前半截 $[0.25, 0.375)$ 属于"的"</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>10</code></td>
+<td>$[0.5, 0.75)$</td>
+<td>不行，后半截属于"第七区"</td>
+</tr>
+<tr>
+<td><strong>3</strong></td>
+<td><strong><code>011</code></strong></td>
+<td>$[0.375, 0.5)$</td>
+<td><strong>可以</strong></td>
+</tr>
+</tbody>
+</table>
+<p>所以发 <code>011</code>，3 位。</p>
+<p><strong>理想码长</strong>：$k$ 位二进制能指定的范围宽 $2^{-k}$。要让它等于最后的区间宽 0.1875，</p>
+<p>$$2^{-k} = 0.1875 \;\Rightarrow\; k = -\log_2 0.1875 = -\log_2 0.75 - \log_2 0.25 = 0.42 + 2 = 2.42 \text{ bit}$$</p>
+<p>每个 token 贡献的正好是它自己的 $-\log_2 q$：大概率的"巴黎"只占 0.42 位，概率 0.25 的"市"占 2 位。<strong>每个词占多少位，只取决于模型给它的概率。</strong> 这就是"loss 就是文件大小"的由来。</p>
+<p>实际发的位数要取整，码代表的范围还得整个落进区间，所以比理想值多一点（这里是 3 对 2.42）。这个开销是整段消息一次性的，最多约 2 位（Shannon–Fano–Elias 编码的经典上界，见 Cover &amp; Thomas，<em>Elements of Information Theory</em>，章节待核实），摊到上百万个 token 上可以忽略。</p>
+<p><strong>解压端</strong>只收到 <code>011</code>，也就是 0.375：</p>
+<ol>
+<li>用<strong>同一个模型</strong>看「埃菲尔铁塔位于」，得到同样的分布、同样的切法。0.375 落在 $[0, 0.75)$，所以第一个词是"巴黎"。</li>
+<li>把"巴黎"接到上文后面再跑模型，得到第 2 步的分布，同样切 $[0, 0.75)$。0.375 落在"市"那段，第二个词是"市"。</li>
+</ol>
+<p>能解出来，全靠<strong>两端跑同一个模型、看到同样的上文，算出同样的分布</strong>。工程上这要求两端的计算逐位一致，浮点误差让两边的切点差了一点，就会解错。</p>
+<p><strong>③ 为什么说压缩即智能</strong></p>
+<p>回到 <a href="06-cross-entropy.html#60-导读两个例子串起第-678-章">6.0</a> 的例子。模型没记住"埃菲尔铁塔在巴黎"时，$q(\text{巴黎}) = 0.10$，编码"巴黎"要 3.3 位；记住之后 $q = 0.85$，只要 0.23 位。<strong>知道这个事实，文件就变小。</strong> 同样，要把代码压得小，就得猜中下一行写什么；要把数学推导压得小，就得会推。压缩率因此成了能力的一个可量化的代理指标。这把尺子量不到什么，见 <a href="#76-困惑度怎么读能比什么不能比什么">7.6</a>。</p>
+<p>实测上，Delétang et al. 2023（DeepMind，<em>Language Modeling Is Compression</em>，arXiv 2309.10668）用 Chinchilla 70B 压缩 enwik9（英文维基百科前 1 GB），压到原大小的 8.3%；gzip 整个文件一起压是 32.3%。</p>
+<p><strong>④ ⚠️ 这个账没算模型本身</strong></p>
+<p>上面的码长只算了文本，没算解压端要的那份模型。把模型算进去，结果完全反过来：</p>
+<ul>
+<li><strong>论文的数</strong>：Delétang et al. 把每个参数按 2 字节计入文件大小。Chinchilla 70B 就是 140 GB，而 enwik9 只有 1 GB，压缩率从 8.3% 变成 14008.3%，比原文件大 140 倍。</li>
+<li><strong>按本文的数估算</strong>：Gemma 2 27B 约 54 GB。按 <a href="#74-289-bittoken-的含义">7.4</a> 的粗略值，它比 gzip 每个字符省 $2.5 - 0.64 = 1.86$ 位，也就是约 0.23 字节。要把 54 GB 省回来，文本得超过约 <strong>230 GB</strong>。</li>
+</ul>
+<p>所以"模型是压缩器"要成立，得满足下面之一：</p>
+<ul>
+<li><strong>收发双方已经各有一份模型</strong>：模型相当于双方共享的字典，只传文本的码；</li>
+<li><strong>要压的数据远大于模型</strong>：模型那份开销被摊薄；</li>
+<li><strong>在线方案</strong>：双方用同一个随机种子初始化模型，每解出一段文本，就拿这段训练一步。两边的训练过程完全一样，所以不用传模型。这时文件总大小等于训练过程中每个 token <strong>当时</strong>的 loss 之和，也就是训练 loss 曲线下的面积。学得越快，面积越小，文件越小。这种编码叫 prequential（在线）编码，Blier &amp; Ollivier 2018 用它量深度网络的描述长度，模型参数始终不需要单独编码。</li>
+</ul>
+<p><strong>理论上：压缩做不到最优，还能保证预测好吗</strong></p>
+<p>本节一直默认模型就是那台"最好的压缩器"，可实际训练只能近似优化。Li, Mao, Teng &amp; Yang 2026（<em>Prediction Under Imperfect Compression: A Theory of Approximate MDL</em>，arXiv 2606.04834，2026-12-08 核对原文）研究的就是这个缺口。</p>
+<p>设定是经典的 MDL（最小描述长度）在线预测：</p>
+<ul>
+<li><strong>候选模型</strong>：一个可数的模型集合，真实分布 $\mu$ 就在其中。每个模型 $\nu$ 有一个先验权重 $w_\nu$，单是说出"用的是哪个模型"，就要 $K(\nu) = -\log_2 w_\nu$ 位。</li>
+<li><strong>两段码长</strong>：$L(\nu; x) = \lambda\,K(\nu) - \log_2 \nu(x)$。第一段说"用哪个模型"，第二段用这个模型去编码数据，也就是本节一直在算的码长。这正好就是 ④ 那笔账：<strong>模型本身的开销加上数据的码长</strong>。$\lambda$ 是给模型复杂度的权重。</li>
+<li><strong>MDL 预测</strong>：每一步，在已经看到的前缀上挑 $L$ 最小的模型，用它预测下一个符号。</li>
+<li><strong>近似</strong>：挑出来的模型，$L$ 只比最小值多一个常数 $C$（加性误差），或者是最小值的 $1+\varepsilon$ 倍（乘性误差）。</li>
+<li><strong>怎么算预测好不好</strong>：把每一步"模型给的概率和真实概率之差的平方"加起来，即累计期望平方误差。</li>
+</ul>
+<table><caption><span class="fignum">表 7-13</span></caption>
+<thead>
+<tr>
+<th>情形</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>加性误差 $C$，且 $\lambda \ge 1$</td>
+<td>累计误差有限，上界正比于 $2^{C/\lambda} / w_\mu$。也就是说，迟早会预测得和真实分布一样好</td>
+</tr>
+<tr>
+<td>加性误差，但 $\lambda &lt; 1$</td>
+<td>有反例，累计误差无穷大：模型复杂度罚得太轻，模型可以把样本本身编进自己的描述里，相当于死记硬背</td>
+</tr>
+<tr>
+<td>乘性误差 $1+\varepsilon$，$\lambda$ 取多少都一样</td>
+<td>有反例，累计误差无穷大。乘性误差相当于允许多出 $\varepsilon\cdot\text{OPT}$ 位，而最优码长 OPT 一般随数据长度线性增长</td>
+</tr>
+</tbody>
+</table>
+<p>原文的结论是：加性近似"既充分又必要"。</p>
+<p>怎么接回本节：乘性误差好比每个 token 都多花固定比例的位，序列越长，欠下的越多；加性误差是总共只多花固定几位。前者破坏了预测保证，后者没有。这是笔者的类比。要注意，这篇是纯理论，设定是离散的模型集合和先验，没有做神经网络或 LLM 的实验，相关工作里也只是把 Delétang et al. 和 Blier &amp; Ollivier 列为"MDL 在现代机器学习里的体现"。它能提醒的是："压缩得差不多好"，得看是按什么尺度算的差不多。</p>
+<p><strong>⑤ loss 曲线为什么会平</strong></p>
+<p>把 loss 看成文件大小，<a href="#72-交叉熵用错概率去编码">7.2</a> 的分解就是：</p>
+<p>$$\underbrace{\text{模型的 loss}}_{H(p,q)} = \underbrace{\text{语言本身的不确定性}}_{H(p)\text{，降不掉}} + \underbrace{\text{模型还没学会的部分}}_{D_{KL}\text{，训练只能降这项}}$$</p>
+<p>loss 曲线变平，有两种原因，要分开看：</p>
+<ul>
+<li><strong>逼近了熵的下限</strong>：这部分谁也降不掉。6.0 的上文 B「我今天吃了」训练后 loss 4.16，熵是 4.15，只差 0.01。</li>
+<li><strong>模型容量到头了</strong>：KL 还没降完，但参数存不下更多事实和规律（<a href="08-knowledge-storage.html#82-容量2-bit--参数">8.2</a>）。上文 A「埃菲尔铁塔位于」如果没存下这个事实，就停在 2.47，而熵只有 0.54。换大模型还能继续降。<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ④ 的 Chinchilla 公式里，$A/N^{0.34}$ 这项就是容量造成的差距。按它的拟合值，27B 参数的模型即使数据无限，loss 也比下限 $E$ 高约 0.12（只能示意，换数据和分词器数值就变）。</li>
+</ul>
+<p>所以 <strong>loss 平了，不一定说明到了语言的熵</strong>；也可能是模型装不下了。整段语料的 loss 是大量 A 类、B 类位置的平均：B 类早就贴着下限，A 类能降多少取决于模型能存下多少。</p>
+<p><strong>⑥ 这只是看智能的一个角度</strong></p>
+<p>压缩率量的是：模型把<strong>已有的文本</strong>预测得多准。可人们更看重的，是用模型解决新问题，甚至得出新的结论。这两件事相关，但不是一回事。</p>
+<p><strong>相关的部分</strong>：要把数学推导、代码压得小，模型得学会其中的规律，而规律能迁移到没见过的问题上。"压缩即智能"成立的是这一部分。</p>
+<p><strong>压缩之外还要靠什么</strong>：</p>
+<ul>
+<li>推理时多花算力：一步步推、试错、回头检查（<a href="08-knowledge-storage.html#86-幻觉怎么治推理时计算能做到哪一步">8.6</a>）；</li>
+<li>后训练和强化学习：用可验证的奖励教模型解题（<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a>）；</li>
+<li>工具和外部验证器：代码有测试，数学有 Lean（<a href="08-knowledge-storage.html#86-幻觉怎么治推理时计算能做到哪一步">8.6</a> ④）。</li>
+</ul>
+<p><strong>证据</strong>：<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ② 里 OpenAI 公布的曲线，2023–2025 年 base 模型的困惑度几乎没降，o1、o3 这些推理模型的能力却大涨。OpenAI 的文章自己也说，思维链推理不降低困惑度。Anthropic 的 Kaplan 给出了更直接的对照：o3 的 loss（0.902）和 GPT-4o（约 0.904）几乎一样，能力分却高了 22 分；GPT-4.5 的 loss 比 o3 低，能力分反而低 12 分（<a href="#76-困惑度怎么读能比什么不能比什么">7.6</a> ⑤）。</p>
+<p><strong>2026 年的例子</strong>：OpenAI 和 Anthropic 陆续公布了一批数学、理论物理和密码学上的新结果。对本节来说，值得看的是它们<strong>怎么做出来的</strong>。下表按可信度从高到低排（2026-12-04 核对）：</p>
+<table><caption><span class="fignum">表 7-14</span></caption>
+<thead>
+<tr>
+<th>时间</th>
+<th>成果</th>
+<th>怎么做出来的</th>
+<th>核查状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2026-05</td>
+<td>OpenAI 内部模型否证 Erdős 的平面单位距离猜想</td>
+<td>未详细公开</td>
+<td>Noga Alon、Tim Gowers 等外部数学家核查过，评价登在 OpenAI 的配套材料里；未经期刊评审</td>
+</tr>
+<tr>
+<td>2026-09</td>
+<td>Anthropic 的 Fable 5.1 把平面 N=4 超杨–米尔斯理论的六粒子散射振幅从 8 圈算到 9 圈</td>
+<td>用已有方法一步步计算</td>
+<td>Lance Dixon（SLAC）独立验证；未经同行评审</td>
+</tr>
+<tr>
+<td>2026-08</td>
+<td>OpenAI 内部版 Astra 在 10 个悬了十年以上的问题上给出新结果</td>
+<td>每个论证都由模型写成 Lean 证明</td>
+<td>Lean 检查通过；未经同行评审，形式化的命题是否就是原问题，还要人来核对</td>
+</tr>
+<tr>
+<td>2026-11</td>
+<td>Anthropic 的 Fable 5.2 解出两个黑洞物理的开放问题</td>
+<td>多个 agent 跑了约 6 周，关键部分各做两遍，其中一个结果有 Lean 验证</td>
+<td>Anthropic 自己的声明；未经同行评审</td>
+</tr>
+<tr>
+<td>2026-11</td>
+<td>Anthropic 内部模型给出攻击某些模块格问题的量子准多项式算法（4 篇论文）</td>
+<td>未详细公开</td>
+<td>密码学家认为是理论进展，但对 ML-KEM、ML-DSA 的实际参数没有威胁</td>
+</tr>
+<tr>
+<td>2026-09</td>
+<td>OpenAI 称解决了 Navier–Stokes 千禧年问题，利用题面允许外力这一点构造出爆破解</td>
+<td>约 1 万个 agent 运行约 88 小时，论证写成 Lean</td>
+<td>有争议：有专家认为没有真正解决原问题，也没有看到 Clay 研究所认可。7.6 的<a href="#tab-perplexity-capability">表 7-17</a>里"千禧年大奖难题"很可能指这一项（待核实）</td>
+</tr>
+</tbody>
+</table>
+<p>出处：<a href="https://openai.com/index/model-disproves-discrete-geometry-conjecture/">OpenAI 单位距离</a>、<a href="https://openai.com/index/ten-advances-in-mathematics/">OpenAI 十个结果</a>、<a href="https://www.anthropic.com/research/yes-claude-can-do-nine-loops">Anthropic 九圈</a>、<a href="https://www.anthropic.com/research/claude-black-hole-physics">Anthropic 黑洞</a>、<a href="https://cirg.org/statements/1/">CIRG 对格密码结果的评估</a>、<a href="https://www.scientificamerican.com/article/openais-blockbuster-navier-stokes-proof-isnt-what-we-thought-it-was/">Scientific American 对 Navier–Stokes 证明的报道</a>。</p>
+<p>过程公开的几项，都不是模型一次答出来的，而是靠长时间的 agent 搜索、反复试错和形式化验证。预训练给了足够好的先验，真正做出新结果的是搜索和验证。读这些结果时也要打折扣：它们都是厂商自己发布的，大多没有经过同行评审；据 Scientific American 报道，OpenAI 批量发布的数百篇稿件里，已有一些因为发现错误而撤回；Lean 只保证证明对形式化后的命题成立。</p>
+<p>所以更准确的说法是：<strong>压缩得好是能力的基础，但不是能力的全部。</strong> 预训练靠压缩学到知识和规律；拿这些去解决新问题，还要靠推理时计算、强化学习和外部验证。</p>
+<h3 id="76-困惑度怎么读能比什么不能比什么" class="anchored" data-num="7.6"><span class="clause">7.6</span><span class="htext">困惑度怎么读：能比什么、不能比什么</span><button class="cite" type="button" data-ref="7.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：困惑度只在"同一份测试数据、同一个分词器"下才能直接比；在这个前提下，它和模型能力的关系出奇地紧，OpenAI 2026 年甚至提议拿它当行业共用的安全标尺。但它看不到推理时的算力、后训练和架构带来的能力差异，也有一个谁都不知道在哪的下限。</strong></p>
+<p><strong>① 换了分词器、换了数据，就不能直接比</strong></p>
+<p>困惑度是<strong>每个 token</strong> 的平均，而不同模型切 token 的方式不一样。看一个算例：同一段 1200 字节的文本，两个模型给整段文本的总概率完全一样，压缩后都是 600 bit，只是分词器不同：</p>
+<table><caption><span class="fignum">表 7-15</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">模型 A</th>
+<th style="text-align: right;">模型 B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>切出多少个 token</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: right;">400</td>
+</tr>
+<tr>
+<td>每 token 平均码长</td>
+<td style="text-align: right;">600 / 300 = 2.0 bit</td>
+<td style="text-align: right;">600 / 400 = 1.5 bit</td>
+</tr>
+<tr>
+<td>困惑度</td>
+<td style="text-align: right;">$2^{2.0}$ = 4.0</td>
+<td style="text-align: right;">$2^{1.5}$ ≈ 2.83</td>
+</tr>
+<tr>
+<td>每字节码长（BPB）</td>
+<td style="text-align: right;">600 / 1200 = 0.5 bit</td>
+<td style="text-align: right;">0.5 bit</td>
+</tr>
+</tbody>
+</table>
+<p>B 的困惑度低了三成，但两者的压缩能力<strong>一模一样</strong>，只是 B 把文本切得更碎，每个 token 要猜的东西更少。所以跨模型比较时要换成和分词无关的单位：</p>
+<ul>
+<li><strong>每字节位数（bits per byte，BPB）</strong>：The Pile 论文（Gao et al. 2020）推荐用它，换算是 $\text{BPB} = \frac{L_T}{L_B} \cdot \frac{\ell}{\ln 2}$，其中 $\ell$ 是每 token 的平均 loss（nat），$L_T / L_B$ 是"token 数 / 字节数"。论文给的例子：GPT-2 分词器在 Pile 上平均每字节 0.29335 个 token。</li>
+<li><strong>每字符位数（BPC）</strong>：Huang et al. 2024 和 <a href="03-ffn.html#38-同样大小moe-真的比稠密模型好吗">3.8</a> ⑤ 的 Li et al. 2025 用的都是它；<a href="#74-289-bittoken-的含义">7.4</a> 那个"0.64 bit/字符"也是这样换算来的。</li>
+</ul>
+<p>除了分词器，还要注意：</p>
+<ul>
+<li><strong>测试数据必须相同。</strong> 代码比散文好猜得多，同一个模型在两类数据上的困惑度可以差很多。</li>
+<li><strong>测试数据不能进过训练集。</strong> 背过的文本困惑度会低得不正常（数据污染）。</li>
+<li><strong>要比 base 模型。</strong> OpenAI 下面公布的也是 base 模型的数字。</li>
+</ul>
+<p><strong>② 困惑度和能力：为什么说它是"智能"的代理指标</strong></p>
+<p><a href="#75-压缩即智能">7.5</a> 讲了"压缩即智能"的道理，下面三篇论文给了实证，也给了反方意见：</p>
+<table><caption><span class="fignum">表 7-16</span></caption>
+<thead>
+<tr>
+<th>论文</th>
+<th>做了什么</th>
+<th>发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Huang et al. 2024（COLM 2024）</td>
+<td>31 个公开大模型（分词器、数据、规模都不同），在外部语料上测 BPC，再和 12 个 benchmark 的平均分比</td>
+<td>两者<strong>几乎线性相关</strong>，每个能力领域（知识与常识、代码、数学推理）的 Pearson 相关系数都在 −0.95 左右</td>
+</tr>
+<tr>
+<td>Du et al. 2024（NeurIPS 2024）</td>
+<td>固定语料、分词器和架构，训练 300M 到 32B 不同规模、不同数据量的模型</td>
+<td><strong>预训练 loss 相同，下游表现就相同</strong>，和模型多大、训练了多少数据无关。TriviaQA、HellaSwag、RACE、WinoGrande 随 loss 下降平滑变好；MMLU、C-Eval、GSM8K 在 loss 高于约 2.2 时一直停在随机水平，降到 2.2 以下才开始涨</td>
+</tr>
+<tr>
+<td>Schaeffer et al. 2023（NeurIPS 2023）</td>
+<td>重新分析号称"涌现"的能力</td>
+<td>很多"突然出现"是评测指标造成的：用"全对才算对"这类不连续指标会显得突变，换成连续指标就是平滑变化</td>
+</tr>
+</tbody>
+</table>
+<p>Du et al. 回应了 Schaeffer et al.：他们看到的阈值现象在连续指标上<strong>同样存在</strong>。两者合起来的读法是：能力随 loss 变化，loss 才是更基本的自变量；某些难任务要等 loss 低过一个阈值才开始起步。注意 Du et al. 的结论有前提（同一份语料、同一个分词器、同一种架构），2.2 这个数也只对他们的设置有意义。</p>
+<p><strong>③ OpenAI 2026 年公布的数据</strong></p>
+<p>2026 年 11 月，OpenAI 首席科学家 Jakub Pachocki 在 "Perplexity and Intelligence" 一文里公布了 OpenAI 历代 base 模型在内部代码库上的 log-perplexity（即每 token 交叉熵）：</p>
+<figure id="fig-perplexity-openai"><img src="../figures/perplexity-openai.png" alt="OpenAI base 模型在内部代码库上的 log-perplexity：GPT-3.5 为 0.986，GPT-4 为 0.913，2023 到 2025 年基本持平在 0.88 到 0.91，2026 年快速下降到 GPT-6.2 Astra 的 0.761，内部模型 0.732；OpenAI 预计 0.68 到 0.70 会出现下一批变革性能力"><figcaption><span class="fignum">图 7-2</span>OpenAI base 模型在内部代码库上的 log-perplexity：GPT-3.5 为 0.986，GPT-4 为 0.913，2023 到 2025 年基本持平在 0.88 到 0.91，2026 年快速下降到 GPT-6.2 Astra 的 0.761，内部模型 0.732；OpenAI 预计 0.68 到 0.70 会出现下一批变革性能力</figcaption></figure>
+<p>文章把能力和阈值对应起来：</p>
+<table id="tab-perplexity-capability"><caption><span class="fignum">表 7-17</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">log-perplexity</th>
+<th>模型</th>
+<th>文章描述的能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">≈ 0.99</td>
+<td>GPT-3.5</td>
+<td>能流畅对话，ChatGPT 的起点</td>
+</tr>
+<tr>
+<td style="text-align: right;">≈ 0.91</td>
+<td>GPT-4</td>
+<td>能有效利用思维链，由此引出了后来的推理模型</td>
+</tr>
+<tr>
+<td style="text-align: right;">&lt; 0.8</td>
+<td>2026 年的模型</td>
+<td>网络安全、数学等领域出现"变革性"能力</td>
+</tr>
+<tr>
+<td style="text-align: right;">≈ 0.76</td>
+<td>GPT-6.2 Astra</td>
+<td>开始在数学开放问题上产出突破性结果（图上标注为解出一个千禧年大奖难题，这是 OpenAI 的说法，本文未核实）</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.68–0.70</td>
+<td>尚未达到</td>
+<td>预计会出现下一批变革性能力，具体是什么作者也说不知道</td>
+</tr>
+</tbody>
+</table>
+<p>几个读法：</p>
+<ol>
+<li><strong>换算成直觉。</strong> 文章没说对数的底；按自然对数算，GPT-3.5 的 0.986 对应困惑度 2.68、每个 token 猜中的几何平均概率 37.3%；GPT-6.2 Astra 的 0.761 对应困惑度 2.14、几何平均概率 46.7%；0.68–0.70 的区间对应约 50%。这是在代码上，代码本来就比自然语言好猜，所以这些数和 <a href="#73-单位与困惑度">7.3</a> 里 Gemma 的"约 2 nat"不能比。</li>
+<li><strong>2023–2025 年几乎是平的。</strong> 从 GPT-4（0.913）到 GPT-5.2（0.888），33 个月只降了 0.025；GPT-4.1 / o3（0.902）甚至比更早的 GPT-4.5（0.876）还高。可这正是 o1、o3 这些推理模型能力大涨的时期。文章自己点明了原因：<strong>思维链推理不降低困惑度</strong>，那段时间的进步主要来自后训练和强化学习（<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a>），不是来自更好的压缩。</li>
+<li><strong>2026 年突然加速。</strong> 11 个月里从 0.888 降到 0.761（降了 0.127），是前 33 个月降幅的 5 倍。文章脚注把它主要归因于长期的研究和算力投入，只有较小部分归因于 AI 参与研发。</li>
+<li><strong>为什么公开这些数字。</strong> 作者认为能力的意外涌现主要来自压缩的进步，所以提议各家前沿实验室用"困惑度加其他指标"设一个共同上限：在理解和监控 AI 行为的能力达到某个具体里程碑之前（他举的例子是"思维链监控的下一代替代方案"），大家都不越过这个上限。</li>
+</ol>
+<p>文章也自己列了拿困惑度当共用标尺的四个难处：各家的测试集和训练数据不同，很难横向比；困惑度不对应任何具体任务；它看不到预训练之外的进步，最典型的就是思维链；不知道下限在哪。这些数字目前只能看 OpenAI 自己的趋势，不能拿去和别家比。</p>
+<p><strong>④ 下限在哪：越接近下限，每一点进步越值钱</strong></p>
+<p><a href="#75-压缩即智能">7.5</a> 的分解给出了答案的形式：</p>
+<p>$$\text{loss} = \underbrace{H(p)}_{\text{数据本身的熵，降不掉}} + \underbrace{D_{KL}}_{\text{模型还没学会的部分}}$$</p>
+<p>Chinchilla 论文（Hoffmann et al. 2022）拟合的 scaling law 把这一项单独写了出来：</p>
+<p>$$L(N, D) = E + \frac{A}{N^{0.34}} + \frac{B}{D^{0.28}}, \qquad E = 1.69,\ A = 406.4,\ B = 410.7$$</p>
+<p>其中 $N$ 是参数量，$D$ 是训练 token 数；论文说 $E$ 对应"自然文本的熵"，即理想模型也降不掉的部分。1.69 只对他们的数据和分词器有意义，换个数据集就是另一个数。</p>
+<p>这带来一个反直觉的结果：loss 的绝对降幅越来越小，但能消掉的部分是"loss − 下限"，越接近下限，同样 0.01 的进步占剩余可学部分的比例就越大。举个<strong>假设</strong>的例子：如果某个数据集的下限是 0.60，从 0.76 降到 0.70，消掉的是剩余可学部分（0.16）里的 0.06，即 37.5%。OpenAI 文章说的"越接近下限，困惑度的小进步对应越大的智能飞跃"就是这个意思。麻烦在于，没人知道真实的下限是多少。</p>
+<p><strong>⑤ 困惑度看不到的东西</strong></p>
+<table><caption><span class="fignum">表 7-18</span></caption>
+<thead>
+<tr>
+<th>看不到什么</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>推理时多花的算力</td>
+<td>思维链、测试时扩展都不改变 base 模型的困惑度（OpenAI 文章明确这么说）；上面 2023–2025 年的平台期</td>
+</tr>
+<tr>
+<td>后训练</td>
+<td>强化学习带来的推理能力提升，不体现在 base 模型的困惑度上（<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a>；具体数字见表下 Anthropic 的对照）</td>
+</tr>
+<tr>
+<td>能不能用上长上下文</td>
+<td>困惑度不掉，不等于用上了远处的信息（<a href="02-attention.html#29-rope-的长度外推为什么超出训练长度就失效">2.9</a>）</td>
+</tr>
+<tr>
+<td>架构不同时的能力结构</td>
+<td><a href="03-ffn.html#39-循环-transformer反过来少参数多计算">3.9</a> 的循环模型 12⊗2 困惑度 7.90，比 24 层模型的 7.40 差，推理题却更好；<a href="03-ffn.html#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 DeepSeekMoE 和 Dense×16 Pile loss 几乎相同（1.808 对 1.806），benchmark 却互有胜负。Du et al. 的"同 loss 同能力"是在架构固定的前提下</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Anthropic 的对照数据</strong>：2026-12-04，Anthropic 首席科学官 Jared Kaplan 回应 Pachocki，公布了 Anthropic 的预训练 loss 曲线，并把 loss 和能力分放在一起比。能力分用的是 AECI，即 Anthropic 内部版的 Epoch Capabilities Index（ECI）：把许多 benchmark 合成一个分数，预训练和强化学习带来的进步都算在内。</p>
+<table><caption><span class="fignum">表 7-19</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">预训练 loss（在各家自己的代码库上测）</th>
+<th style="text-align: right;">AECI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GPT-4o</td>
+<td style="text-align: right;">约 0.904</td>
+<td style="text-align: right;">127</td>
+</tr>
+<tr>
+<td>o1</td>
+<td style="text-align: right;">约 0.904（OpenAI 图上和 GPT-4o 画成同一个点）</td>
+<td style="text-align: right;">142.5</td>
+</tr>
+<tr>
+<td>o3</td>
+<td style="text-align: right;">0.902</td>
+<td style="text-align: right;">149</td>
+</tr>
+<tr>
+<td>GPT-4.5</td>
+<td style="text-align: right;">约 0.876</td>
+<td style="text-align: right;">137</td>
+</tr>
+<tr>
+<td>Claude 3.5 / 3.6 / 3.7 Sonnet</td>
+<td style="text-align: right;">几乎相同</td>
+<td style="text-align: right;">130 / 133 / 140</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>loss 不动，能力涨</strong>：GPT-4o → o1 → o3，loss 几乎没变，能力分涨了 22 分。大规模强化学习的到来，在 loss 上看不见。三代 Sonnet 也一样。</li>
+<li><strong>loss 更低，能力反而低</strong>：GPT-4.5 的 loss 比 o3 低，能力分却低 12 分。Kaplan 指出，如果按 loss 设上限，会先拦住 GPT-4.5，而不是能力更强的 o3。</li>
+<li><strong>反过来也不同步</strong>：METR 估计 OpenAI 的 loss 从 2026 年初起降得快了"大约 4 到 10 倍"，ECI 却没有相应加速。</li>
+<li><strong>怎么读这张表</strong>：两家的 loss 在各自的代码库上测，数值不能互相比较；AECI 里 Claude 用最佳内部设置、OpenAI 用公开设置，跨家也不完全对等。上面每组对比都是同一家之内的。</li>
+</ul>
+<p>Kaplan 还有一句概括：在没见过的数据上 loss 低，说明模型至少有这么强；loss 高却不一定说明模型弱，换个学习率收尾方式、训练目标或数据格式，都能让 loss 变差而最终模型不变。所以 <strong>loss 给的是能力的下限，不是上限</strong>。</p>
+<blockquote>
+<p><strong>困惑度是一把好尺子，但只量一件事：模型对数据压缩得多好。</strong> 同一把尺子、同一份数据、同一种架构下，它和能力的关系很紧；跨分词器、跨数据、跨架构，或者把推理时算力和后训练算进来，就要换别的尺子补上。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="06-cross-entropy.html"><span class="dir">← 上一章</span>6 交叉熵</a><a class="next" href="08-knowledge-storage.html"><span class="dir">下一章 →</span>8 知识存储在哪</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

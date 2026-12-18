@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title> 附录 A：勘误与易踩的坑 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch cur" href="#附录-a勘误与易踩的坑"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-sec" href="#a1-原图gemma-2-幻灯片的两处错误"><span class="nav-num"></span><span class="nav-txt">A.1 原图（Gemma 2 幻灯片）的两处错误</span></a>
+<a class="nav-sec" href="#a2-论文与-config-的口径不一致"><span class="nav-num"></span><span class="nav-txt">A.2 论文与 config 的口径不一致</span></a>
+<a class="nav-sec" href="#a3-gemma-2-27b-特有的缩放因子"><span class="nav-num"></span><span class="nav-txt">A.3 Gemma 2 27B 特有的缩放因子</span></a>
+<a class="nav-sec" href="#a4-早先写得不准确后来修正的地方"><span class="nav-num"></span><span class="nav-txt">A.4 早先写得不准确、后来修正的地方</span></a>
+<a class="nav-sec" href="#a5-概念上最容易混的几组"><span class="nav-num"></span><span class="nav-txt">A.5 概念上最容易混的几组</span></a>
+<a class="nav-sec" href="#a6-代码层面的常见-bug"><span class="nav-num"></span><span class="nav-txt">A.6 代码层面的常见 bug</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="附录-a勘误与易踩的坑" class="anchored"><span class="htext">附录 A：勘误与易踩的坑</span><button class="cite" type="button" data-ref="附录 A：勘误与易踩的坑" aria-label="复制章节引用">§</button></h2>
+<h3 id="a1-原图gemma-2-幻灯片的两处错误" class="anchored"><span class="htext">A.1 原图（Gemma 2 幻灯片）的两处错误</span><button class="cite" type="button" data-ref="A.1 原图（Gemma 2 幻灯片）的两处错误" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 13-31</span></caption>
+<thead>
+<tr>
+<th>项</th>
+<th>原图</th>
+<th>正确</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>KV cache 用的 head 数</td>
+<td>32（Num heads）</td>
+<td><strong>16（Num KV heads）</strong> — 表里明写了 GQA</td>
+</tr>
+<tr>
+<td>每 token 大小</td>
+<td>753664 B (736 KB)</td>
+<td><strong>376832 B (368 KiB)</strong></td>
+</tr>
+<tr>
+<td>A100 能放</td>
+<td>114k tokens</td>
+<td><strong>≈ 6.8 万</strong>（原式把整张卡都给了 KV cache，没扣 54.5 GB 权重）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a2-论文与-config-的口径不一致" class="anchored"><span class="htext">A.2 论文与 config 的口径不一致</span><button class="cite" type="button" data-ref="A.2 论文与 config 的口径不一致" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 13-32</span></caption>
+<thead>
+<tr>
+<th>项</th>
+<th style="text-align: right;">论文</th>
+<th style="text-align: right;">HF config</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Feedforward dim</td>
+<td style="text-align: right;">73728</td>
+<td style="text-align: right;"><code>intermediate_size</code> = 36864</td>
+<td>论文把 gate 和 up <strong>两个并行投影加在一起</strong>报</td>
+</tr>
+<tr>
+<td>Vocab size</td>
+<td style="text-align: right;">256128</td>
+<td style="text-align: right;"><code>vocab_size</code> = 256000</td>
+<td>分词器只有 256000 个 token；256128 是官方 JAX 实现里 embedding 的行数，HF 权重删掉了多出的 128 行（见 <a href="01-basics.html#12-词表256128-的含义">1.2</a>）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>看到门控结构（GeGLU/SwiGLU）时，论文报的 FFN 维度要留意是不是已经乘了 2。</strong></p>
+<h3 id="a3-gemma-2-27b-特有的缩放因子" class="anchored"><span class="htext">A.3 Gemma 2 27B 特有的缩放因子</span><button class="cite" type="button" data-ref="A.3 Gemma 2 27B 特有的缩放因子" aria-label="复制章节引用">§</button></h3>
+<p>注意力缩放用的是 <code>1/√144</code>，<strong>不是</strong> <code>1/√head_dim = 1/√128</code>。config 里有单独的 <code>query_pre_attn_scalar: 144</code>（恰好 = d_model/n_heads），而 2B/9B 的这个字段 = head_dim = 256。</p>
+<p>当年不少推理实现在这里踩过坑——<strong>输出质量悄悄劣化但不报错</strong>。</p>
+<h3 id="a4-早先写得不准确后来修正的地方" class="anchored"><span class="htext">A.4 早先写得不准确、后来修正的地方</span><button class="cite" type="button" data-ref="A.4 早先写得不准确、后来修正的地方" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 13-33</span></caption>
+<thead>
+<tr>
+<th>原话</th>
+<th>修正</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"256128 = 256000 真 token + 128 个对齐用的占位"</td>
+<td>前半句对：原始模型的 embedding 确实是 256128 行，其中 128 行没有对应 token。后半句不对：256000 本身已能被 128 整除，多出的 128 行不是对齐填充，原因论文和代码都没说明（见 <a href="01-basics.html#12-词表256128-的含义">1.2</a>）</td>
+</tr>
+<tr>
+<td>"KV cache 用 144 算多 15%"</td>
+<td>混用了 KB/KiB，正确比例是 <strong>11%</strong></td>
+</tr>
+<tr>
+<td>"注意力把 4608 切成 32 段"</td>
+<td>应为<strong>先投影到 4096 再切</strong>，没有任何东西被丢掉（见 <a href="02-attention.html#22-先投影再切头">2.2</a>）</td>
+</tr>
+<tr>
+<td>"32 个头各自看历史时权重加起来是 1"</td>
+<td>有歧义。精确表述见 <a href="02-attention.html#23-softmax-归一化的轴">2.3</a>：<strong>某一个头里的某一个 query 对所有可见 key 之和 = 1</strong></td>
+</tr>
+<tr>
+<td>投机解码期望 3.4 个、加速 2.9×</td>
+<td>精确计算是 <strong>3.29 个、2.7×</strong>（见 <a href="09-memory-compute.html#95-投机解码">9.5</a>）</td>
+</tr>
+<tr>
+<td>"GQA 不省 FLOPs"</td>
+<td>说过头了。attention 核心确实不省，但 QKV 投影省，合计约 <strong>3%</strong>（见 <a href="02-attention.html#25-gqa为什么-kv-比-q-窄一半">2.5</a>）</td>
+</tr>
+<tr>
+<td>"LN 只改尺度，不改方向；正负、排序、相对比例全部保留"</td>
+<td>只对 <strong>RMSNorm</strong> 成立。LayerNorm 的减均值是垂直投影，会改方向、翻正负、破坏比例（见 <a href="04-normalization-residual.html#45-只有-rmsnorm-保方向">4.5</a>）</td>
+</tr>
+<tr>
+<td>"Gemma 2 是 Post-LN，post 压住残差流膨胀"</td>
+<td>Gemma 的 norm 加在<strong>支路输出</strong>上而非和上，残差直通轴是干净的；且它锁住每层贡献幅度，并不消除 $\sqrt{L}$ 增长（见 <a href="04-normalization-residual.html#47-pre-ln-vs-post-ln">4.7</a>）</td>
+</tr>
+<tr>
+<td>"取 γ=σ、β=μ 就恢复成恒等映射"</td>
+<td>论证有漏洞。$\sigma$ 逐 token 现算，$\gamma$ 是全体共用的固定参数——<strong>逐 token 的尺度被永久丢弃了</strong>（见 <a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a>）</td>
+</tr>
+<tr>
+<td>"归一化后每维被压成同样的分布"</td>
+<td>错。LN 沿<strong>特征轴</strong>归一化，只约束整个向量的和与长度；逐维标准化的是 BatchNorm（见 <a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a>）</td>
+</tr>
+<tr>
+<td>"尺度每层被强制归零重来"</td>
+<td>错。<strong>残差流主干从未被归一化</strong>，只有送进支路的拷贝被 norm 处理——否则本节"残差流按 $\sqrt{L}$ 膨胀"就不成立了（见 <a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a>）</td>
+</tr>
+<tr>
+<td>"γ 可被 weight decay 约束，行为可控"</td>
+<td>容易误解。主流实现通常把 norm 参数<strong>排除</strong>在 decay 之外；$\gamma$ 的价值是尺度成了显式参数、<strong>可选择约束与否</strong>（见 <a href="04-normalization-residual.html#41-layernorm-公式逐项拆解">4.1</a>）</td>
+</tr>
+<tr>
+<td>"int8 无损、int4 开始伤害容量，这是信息论算出来的边界"（8.2 旧版）</td>
+<td>说过头了。int4 的 4 位同样大于 2 bit，容量却从 2 掉到 <strong>0.7 bit/参数</strong>；损失来自逐参数四舍五入这种粗糙的编码方式，不是信息量装不下（见 <a href="09-memory-compute.html#910-量化与2-bit--参数那个上限">9.10</a>）</td>
+</tr>
+<tr>
+<td>"后续工作把 GPT 类估计上修到 ~3.6 bit/参数"（8.2 旧版）</td>
+<td>不是"上修"。Morris et al. 2025 的 3.6 测的是记忆<strong>随机数据</strong>的容量，和 Allen-Zhu &amp; Li 的知识容量是两个不同的量，不能直接比（见 <a href="09-memory-compute.html#910-量化与2-bit--参数那个上限">9.10</a>）</td>
+</tr>
+<tr>
+<td>"DeepSeek-V2 用 MLA 把 KV cache 减少 93.3%"</td>
+<td>93.3% 是论文摘要的数字，但部署时 KV cache 还被压到平均 6 bit；按 config 只算元素个数，MLA 本身的减少约 82%（见 <a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a>，属推算）</td>
+</tr>
+<tr>
+<td>"GPTQ 让 OPT-175B 能在单张 A100 上运行"</td>
+<td>只对 <strong>3 位</strong>成立；4 位约放不进 80 GB（见 <a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a>）</td>
+</tr>
+<tr>
+<td>9.9 玩具实验："输入相关时 GPTQ 降误差约 30%""有离群通道时 AWQ 更有用，GPTQ 帮助小一些"</td>
+<td>原实验代码没有保存，重写后把"相关"和"离群"拆成两个因素：GPTQ 的收益随相关程度从 −5% 到 −71% 不等，"30%"只是其中一个点；AWQ 约 −36% 能复现；两种结构并存时谁更有用取决于各自强弱，没有普遍排序（见 <a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a>，代码 <code>experiments/quant_toy.py</code>）</td>
+</tr>
+<tr>
+<td>12.2 模拟："换一批题造成的标准差 3.5 pp"</td>
+<td>应为 <strong>4.3 pp</strong>，理论值 $\sqrt{\text{Var}(p_i)/n}$ 同样是 4.3；"只采样 1 次时重跑的波动大于换题"的结论不变（见 <a href="12-eval-statistics.html#122-多次采样两种方差只有一种能靠重跑消掉">12.2</a>，代码 <code>experiments/eval_stats_sim.py</code>）</td>
+</tr>
+<tr>
+<td>2.3 只给了 $A_{ij} = \exp(s_{ij})/\sum\exp(s_{ij'})$，没说 $s_{ij}$ 怎么来</td>
+<td>补上了打分（含 $1/\sqrt{d_{\text{head}}}$ 缩放）、mask、softmax 三步和数值例子；9.7 原来写的 $S = QK^\top$ 省略了缩放、$\text{softmax}(s_i)$ 与 2.3 下标不一致，现已对齐并加对照表（见 <a href="02-attention.html#23-softmax-归一化的轴">2.3</a>、<a href="09-memory-compute.html#97-flashattention分块与在线-softmax">9.7</a>）</td>
+</tr>
+<tr>
+<td>"upcycling 从同一份权重出发也要故意打破对称，否则分化会很慢"（3.6 旧版）</td>
+<td>和原论文不符。Komatsuzaki et al. 2023 的专家就是原 MLP 的完全相同拷贝，分化靠随机初始化的路由器把不同 token 分给不同专家；加独立噪声小了没影响、大了有害。重新初始化 50% 参数是 Qwen2 自己的选择（见 <a href="03-ffn.html#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
+</tr>
+<tr>
+<td>"Shazeer et al. 2017 最多数千个专家"（3.6 旧版）</td>
+<td>摘要确实写"up to thousands"，但正文实验最多到 <strong>131072</strong> 个专家（分层 MoE，MoE 层 137B 参数）（见 <a href="03-ffn.html#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
+</tr>
+<tr>
+<td>3.7 辅助损失只给了 $\partial\mathcal{L}/\partial P_i = \alpha N f_i$</td>
+<td>容易误读成所有专家的概率都被压。$P_i$ 出自同一个 softmax，落到 logit 上是 $\propto p_j(f_j-\bar f)$：高于平均负载的被压、低于平均的被抬；已补算例（见 <a href="03-ffn.html#37-负载均衡为什么路由会塌以及怎么防">3.7</a>）</td>
+</tr>
+<tr>
+<td>"MoE 在小 batch 下解码效率特别难看……这也是 MoE 主要出现在云端而非本地部署的原因"（9.4、3.6 旧版）；"显存紧张（比如本地部署）时，同尺寸的稠密模型更好"（3.8 旧版）</td>
+<td>混淆了硬件利用率和单用户速度。batch = 1 时 MoE 每个 token 只读激活参数，速度远快于同总参数的稠密模型；利用率最差的是中等 batch。本地部署要分"装不装得下"（总参数）和"跑得快不快"（激活参数）两个约束（见 <a href="03-ffn.html#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦、<a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a>）</td>
+</tr>
+<tr>
+<td>"attention 本身 t = 8192 时约 0.13 GFLOPs，占 0.25%"（9.3 旧版）</td>
+<td>0.13 GFLOPs 是<strong>一层</strong>的量，忘了乘层数。按 23 个全局层 + 23 个局部层（窗口 4096）算，整个模型约 <strong>4.63 GFLOPs</strong>，相当于权重部分的 <strong>8.5%</strong>；0.3 的 54.5 GFLOPs 因此只适用于短上下文（见 <a href="09-memory-compute.html#93-为什么是-2--参数量-flops">9.3</a>、<a href="09-memory-compute.html#90-走一遍生成第-100-个-token">9.0</a>）</td>
+</tr>
+<tr>
+<td>"RMSNorm 约 3 次运算/元素，算术强度 0.75"（4.3 旧版）</td>
+<td>按 Gemma 的实现，归一化后还要乘 $1+\gamma$，是 <strong>4 次/元素</strong>，算术强度约 <strong>1</strong>，离 A100 临界点差约 150 倍；"完全卡在带宽上"的结论不变（见 <a href="04-normalization-residual.html#43-rmsnorm">4.3</a>）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a5-概念上最容易混的几组" class="anchored"><span class="htext">A.5 概念上最容易混的几组</span><button class="cite" type="button" data-ref="A.5 概念上最容易混的几组" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 13-34</span></caption>
+<thead>
+<tr>
+<th>A</th>
+<th>B</th>
+<th>区别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>词表</strong></td>
+<td><strong>embedding 表</strong></td>
+<td>词表是清单（0 参数，训练前定死）；embedding 表是数字（1.18B 参数，训练学出来）</td>
+</tr>
+<tr>
+<td><strong>d_model</strong></td>
+<td><strong>序列长度</strong></td>
+<td>每个词多"厚" vs 有几个词。10 个词是 <code>10 × 4608</code>，行数变列数不变</td>
+</tr>
+<tr>
+<td><strong>head_dim</strong></td>
+<td><strong>d_model / n_heads</strong></td>
+<td>现代模型已解耦，必须从 config 读</td>
+</tr>
+<tr>
+<td><strong>注意力权重 A</strong></td>
+<td><strong>W_Q/W_K/W_V</strong></td>
+<td>A 是每次前向现算现扔的中间结果，不在模型文件里</td>
+</tr>
+<tr>
+<td><strong>tied</strong></td>
+<td><strong>初始化相同</strong></td>
+<td>tied 是共享<strong>同一个张量</strong>到训练结束，梯度加到同一块内存</td>
+</tr>
+<tr>
+<td><strong>稀疏梯度</strong></td>
+<td><strong>梯度很小</strong></td>
+<td>稀疏 = 严格等于 0（没参与前向），不是"数值小"</td>
+</tr>
+<tr>
+<td><strong>前向的 loss</strong></td>
+<td><strong>反向的梯度</strong></td>
+<td>one-hot 下 loss 只看 1 项，梯度动全部 25.6 万项</td>
+</tr>
+<tr>
+<td><strong>激活函数</strong></td>
+<td><strong>softmax</strong></td>
+<td>逐元素变换特征 vs 整行归一化成概率</td>
+</tr>
+<tr>
+<td><strong>上游梯度</strong></td>
+<td><strong>下游梯度</strong></td>
+<td>跟着梯度走不跟数据走：上游=靠近 loss，下游=靠近输入（见 <a href="05-backprop.html#53-为什么必须倒着走">5.3</a>）</td>
+</tr>
+<tr>
+<td><strong>Pre-LN / Post-LN</strong> 里的 LN</td>
+<td>$\text{LN}(x)$、$J^{LN}$ 里的 LN</td>
+<td>前者泛指归一化层的<strong>位置</strong>（Gemma 用 RMSNorm 也叫 Post-LN），后者特指 LayerNorm（见 <a href="04-normalization-residual.html#47-pre-ln-vs-post-ln">4.7</a>）</td>
+</tr>
+<tr>
+<td><strong>经典 Post-LN</strong></td>
+<td><strong>Gemma 的 post-norm</strong></td>
+<td>前者 LN 套在加号<strong>外</strong>（流不涨、直通轴被挡），后者套在<strong>里</strong>（流照涨、直通轴干净）——两者收益完全不同（见 <a href="04-normalization-residual.html#47-pre-ln-vs-post-ln">4.7</a>）</td>
+</tr>
+<tr>
+<td>$\hat x$（4.4）</td>
+<td>$\hat y$（5.2）/ $\hat m,\hat v$（5.6）</td>
+<td>帽子只表示"处理后的版本"，具体处理各不相同</td>
+</tr>
+<tr>
+<td><strong>GQA</strong></td>
+<td><strong>MLA</strong></td>
+<td>GQA 是头之间<strong>共享</strong>同一份 K/V（组内 K 相同）；MLA 是所有头共用一个<strong>压缩向量</strong>，每个头解出的 K 各不相同（见 <a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a>）</td>
+</tr>
+<tr>
+<td><strong>困惑度能外推</strong></td>
+<td><strong>能用上长上下文</strong></td>
+<td>前者只说明位置编码没出分布；ALiBi 困惑度外推好，但远处 token 被压得几乎看不见（见 <a href="02-attention.html#210-rope-之外alibi-与-nope">2.10</a>）</td>
+</tr>
+<tr>
+<td><strong>总参数</strong></td>
+<td><strong>激活参数</strong></td>
+<td>MoE 的显存占用按总参数算，FLOPs 按激活参数算；每一步读多少权重看这一步碰到几个专家，batch = 1 时约等于激活参数（见 <a href="03-ffn.html#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</td>
+</tr>
+<tr>
+<td><strong>每参数存储位数</strong></td>
+<td><strong>每参数信息量</strong></td>
+<td>前者是 16 / 8 / 4；后者是 ~2 bit 的知识量。信息量小于位数不等于可以随便砍位数（见 <a href="09-memory-compute.html#910-量化与2-bit--参数那个上限">9.10</a>）</td>
+</tr>
+<tr>
+<td><strong>题目方差</strong></td>
+<td><strong>采样方差</strong></td>
+<td>前者来自抽到哪些题，只能加题减小；后者来自同一题每次答得不同，可以靠每题多采样 K 次减小（见 <a href="12-eval-statistics.html#122-多次采样两种方差只有一种能靠重跑消掉">12.2</a>）</td>
+</tr>
+<tr>
+<td><strong>标准差</strong></td>
+<td><strong>标准误</strong></td>
+<td>前者描述单道题得分的离散程度；后者是平均分的不确定度，等于标准差 ÷ $\sqrt n$（见 <a href="11-math.html#113-概率论">11.3</a>）</td>
+</tr>
+<tr>
+<td><strong>两个区间不重叠</strong></td>
+<td><strong>差距显著</strong></td>
+<td>同一批题上比较两个模型应该看配对差的区间；"区间重叠就不显著"会把误差高估（见 <a href="12-eval-statistics.html#123-比较两个模型用配对别用两个独立区间">12.3</a>）</td>
+</tr>
+<tr>
+<td><strong>DPO 的参考模型</strong></td>
+<td><strong>PPO 的价值模型</strong></td>
+<td>前者冻结、只用来算 log 概率比；后者要训练、用来估计期望回报。GRPO 只保留了参考模型（见 <a href="10-post-training.html#108-训练流水线每一步吃什么产出什么">10.8</a>）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="a6-代码层面的常见-bug" class="anchored"><span class="htext">A.6 代码层面的常见 bug</span><button class="cite" type="button" data-ref="A.6 代码层面的常见 bug" aria-label="复制章节引用">§</button></h3>
+<ul>
+<li><strong><code>F.cross_entropy</code> 自带 softmax</strong> — 手动 softmax 一次再喂进去是最常见的新手错误</li>
+<li><strong>不要先算 softmax 再取 log</strong> — exp 容易上溢/下溢，用融合的 <code>log_softmax</code></li>
+<li><strong><code>head_dim</code> 不要用 <code>d_model // n_heads</code> 推算</strong></li>
+<li><strong>KV cache 不要用 <code>n_heads</code></strong></li>
+</ul>
+<nav class="pager" aria-label="翻页"><a class="prev" href="13-interpretability.html"><span class="dir">← 上一章</span>13 可解释性：神经元能不能当解释单位</a><a class="next" href="B-automation-limits.html"><span class="dir">下一章 →</span> 附录 B：延伸——自动化的边界（非技术）</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

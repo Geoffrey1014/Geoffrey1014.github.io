@@ -1,0 +1,1900 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3 FFN · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch cur" href="#3-ffn"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-sec" href="#31-geglu-的三个矩阵"><span class="nav-num">3.1</span><span class="nav-txt">GeGLU 的三个矩阵</span></a>
+<a class="nav-sec" href="#32-ffn-是一张-key-value-查找表"><span class="nav-num">3.2</span><span class="nav-txt">FFN 是一张 key-value 查找表</span></a>
+<a class="nav-sec" href="#33-非线性的两种类型"><span class="nav-num">3.3</span><span class="nav-txt">非线性的两种类型</span></a>
+<a class="nav-sec" href="#34-为什么必须交替"><span class="nav-num">3.4</span><span class="nav-txt">为什么必须交替</span></a>
+<a class="nav-sec" href="#35-ffn-才是大头"><span class="nav-num">3.5</span><span class="nav-txt">FFN 才是大头</span></a>
+<a class="nav-sec" href="#36-moe每层放很多个-ffn每个-token-只走几个"><span class="nav-num">3.6</span><span class="nav-txt">MoE：每层放很多个 FFN，每个 token 只走几个</span></a>
+<a class="nav-sec" href="#37-负载均衡为什么路由会塌以及怎么防"><span class="nav-num">3.7</span><span class="nav-txt">负载均衡：为什么路由会塌，以及怎么防</span></a>
+<a class="nav-sec" href="#38-同样大小moe-真的比稠密模型好吗"><span class="nav-num">3.8</span><span class="nav-txt">同样大小，MoE 真的比稠密模型好吗</span></a>
+<a class="nav-sec" href="#39-循环-transformer反过来少参数多计算"><span class="nav-num">3.9</span><span class="nav-txt">循环 Transformer：反过来，少参数、多计算</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch" href="10-post-training.html"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h2 id="3-ffn" class="anchored" data-num="3"><span class="clause">3</span><span class="htext">FFN</span><button class="cite" type="button" data-ref="3" aria-label="复制章节引用">§</button></h2>
+<p><strong>FFN 和 MLP 指的是同一块</strong>：</p>
+<ul>
+<li><strong>FFN</strong>（feed-forward network，前馈网络）是原始论文的叫法，<em>Attention Is All You Need</em> 3.3 节标题就是 "Position-wise Feed-Forward Networks"。</li>
+<li><strong>MLP</strong>（multilayer perceptron，多层感知机）说的是它的结构：几层"矩阵乘 + 非线性"叠在一起，层数不限。Transformer 每层里的这一块是只有一个隐藏层的 MLP：先把 4608 维升到 36864 维、过非线性，再降回 4608 维，一共两次矩阵乘，所以也常说"两层 MLP"。这里的"两层"数的是权重矩阵，不是两个 Transformer 层：Gemma 2 27B 有 46 个 Transformer 层，每层各有一块这样的 MLP。GeGLU 有三个矩阵，但 $W_{gate}$ 和 $W_{up}$ 是并排的两个升维矩阵（结果逐元素相乘），仍算一步，所以还是"升一次、降一次"。</li>
+<li><strong>position-wise</strong> 的意思是它对每个 token 单独作用，token 之间不交换信息；交换信息是 attention 的事（<a href="02-attention.html#24-token-mixing-vs-channel-mixing">2.4</a>）。</li>
+<li>两个名字都常见：Hugging Face 的 Gemma 2 代码里，这一块的类名是 <code>Gemma2MLP</code>，三个矩阵叫 <code>gate_proj</code>、<code>up_proj</code>、<code>down_proj</code>（对应下面的 $W_{gate}$、$W_{up}$、$W_{down}$）。第 8、13 章的可解释性文献习惯说"MLP 层""MLP 神经元"，指的都是这一块；"神经元"就是中间那 36864 维里的一维。</li>
+</ul>
+<h3 id="31-geglu-的三个矩阵" class="anchored" data-num="3.1"><span class="clause">3.1</span><span class="htext">GeGLU 的三个矩阵</span><button class="cite" type="button" data-ref="3.1" aria-label="复制章节引用">§</button></h3>
+<p>原始 Transformer（2017）：</p>
+<p>$$\text{FFN}(x) = \text{ReLU}(xW_1)\,W_2 \qquad \text{两个矩阵}$$</p>
+<p>Gemma 2：</p>
+<p>$$\text{FFN}(x) = \big(\underbrace{\text{GELU}(xW_{gate})}_{\text{门}} \odot \underbrace{xW_{up}}_{\text{值}}\big)W_{down} \qquad \text{三个矩阵}$$</p>
+<p><code>⊙</code> 是逐元素相乘。多出来的"门"用来动态决定每个通道放行多少。</p>
+<p><strong>两点注意</strong>：</p>
+<ul>
+<li>GELU 比 ReLU 平滑（<code>x·Φ(x)</code> 处处可导，Φ 是标准正态分布的 CDF，推导见 <a href="11-math.html#113-概率论">11.3</a>；ReLU 在 0 处硬拐弯），训练更稳，现代模型基本都换掉 ReLU 了</li>
+<li><strong>那个 <code>⊙</code> 本身也是非线性</strong> — 两个都依赖 x 的东西相乘 = 二次项。GeGLU 的非线性有两个来源</li>
+</ul>
+<p class="warn"><strong>⚠️ 73728 vs 36864</strong>：论文表格里 27B 的 Feedforward dim 写 73728，是把 gate 和 up <strong>两个并行投影加在一起</strong>报的（2 × 36864）；HF config 的 <code>intermediate_size</code> 是单个投影的 36864。<strong>看到门控结构（GeGLU/SwiGLU）时，论文报的 FFN 维度要留意是不是已经乘了 2。</strong></p>
+<p><strong>gate / up / down 分别在干嘛</strong></p>
+<p>GeGLU（Gemma）和 SwiGLU（Llama）是同一个结构，只是把 GELU 换成 Swish/SiLU：</p>
+<table><caption><span class="fignum">表 3-1</span></caption>
+<thead>
+<tr>
+<th>矩阵</th>
+<th>角色</th>
+<th>非线性？</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>W_up</code></td>
+<td>x 投影成"要写入的内容"</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>W_gate</code></td>
+<td>x 投影成"每个通道该开多大"，过 GELU 后变成软性阀门</td>
+<td>有（GELU）</td>
+</tr>
+<tr>
+<td><code>W_down</code></td>
+<td>把"阀门 × 内容"压回 d_model，写回残差流</td>
+<td>无</td>
+</tr>
+</tbody>
+</table>
+<pre><code>        ┌── W_gate ──→ [GELU] ──┐
+        │                       ⊙ ──→ W_down ──→ FFN(x)
+   x ───┴── W_up ────────────────┘
+</code></pre>
+<p><code>⊙</code> 左边是 gate（36864 维，每个数经过 GELU 后大致落在"关"到"原样放行"之间），右边是 up（36864 维，未经非线性的原始内容）。逐元素相乘之后，content 里没被对应通道 gate 打开的部分直接被乘成接近 0——这就是"门"字的来源。<code>W_down</code> 把这 36864 维再投影回 4608，和原始 <code>x</code> 相加写回残差流（见 <a href="04-normalization-residual.html#47-pre-ln-vs-post-ln">4.7</a>）。</p>
+<h3 id="32-ffn-是一张-key-value-查找表" class="anchored" data-num="3.2"><span class="clause">3.2</span><span class="htext">FFN 是一张 key-value 查找表</span><button class="cite" type="button" data-ref="3.2" aria-label="复制章节引用">§</button></h3>
+<p><strong>先把"按列/行拆开"这一步讲清楚，它不是比喻，是矩阵乘法定义的直接展开。</strong> 用简化的两矩阵版本 <code>FFN(x) = act(xW₁)W₂</code> 举例：<code>xW₁</code> 是 x（1×4608）乘一个 4608×36864 的矩阵，结果是 36864 个数——按矩阵乘法的定义，第 i 个数恰好就是 x 和 <code>W₁</code> <strong>第 i 列</strong>的点积。把这一列单独记作 <code>kᵢ</code>：</p>
+<p>$$(xW_1)_i = x \cdot k_i$$</p>
+<p>同样，<code>act(xW₁)</code> 这 36864 个数再乘 <code>W₂</code>（36864×4608）得到最终输出，而矩阵乘法本身就是"每一行乘一个系数、再全部加起来"——<code>W₂</code> 的<strong>第 i 行</strong>（记作 <code>vᵢ</code>）恰好被第 i 个激活值加权求和：</p>
+<p>$$\text{act}(xW_1)\,W_2 = \sum_{i=1}^{36864} \text{act}(x\cdot k_i)\cdot v_i$$</p>
+<p>整理成下面这个形式：</p>
+<p>$$\boxed{\text{FFN}(x) = \sum_{i=1}^{36864} \underbrace{\text{act}(x \cdot k_i)}_{\text{匹配度}} \cdot \underbrace{v_i}_{\text{写入内容}}}$$</p>
+<p><strong>为什么这就是"查表"</strong>：把 <code>x·kᵢ</code> 想成"x 跟第 i 个模式的匹配程度"——两个向量方向越接近，点积越大。<code>act</code>（GELU/ReLU）的作用是<strong>过滤</strong>：匹配不上的（点积为负或很小），act 直接压成 0；匹配上的，act 放行。所以每一项 <code>act(x·kᵢ)·vᵢ</code> 要么是 0（这次没参与），要么是"匹配强度 × vᵢ"（把 vᵢ 这份内容按匹配强度加进输出）。</p>
+<p>下面用一个 4 维、6 个神经元的小例子把 <code>act(xW₁)W₂</code> 画出来（真实是 4608 维、36864 个神经元）。图由 <code>fig_ffn_kv.py</code> 生成，脚本会检查左右两种算法的结果一致。</p>
+<figure id="fig-ffn-kv-lookup"><img src="../figures/ffn-kv-lookup.png" alt="FFN 的两种看法：左为矩阵乘法 act(xW₁)W₂ 的三步，W₁ 的列是 key、W₂ 的行是 value；右为把同一个计算按神经元逐行展开成查找表，只有 k₃、k₆ 命中（k₂ 弱命中），输出 = 0.2·v₂ + 1.9·v₃ + 1.2·v₆"><figcaption><span class="fignum">图 3-1</span>FFN 的两种看法：左为矩阵乘法 act(xW₁)W₂ 的三步，W₁ 的列是 key、W₂ 的行是 value；右为把同一个计算按神经元逐行展开成查找表，只有 k₃、k₆ 命中（k₂ 弱命中），输出 = 0.2·v₂ + 1.9·v₃ + 1.2·v₆</figcaption></figure>
+<p><strong>左图：按矩阵乘法的顺序算，分三步。</strong></p>
+<ol>
+<li><strong>比对，<code>xW₁</code>。</strong> x 和 <code>W₁</code> 的 6 列分别做点积，得到 6 个匹配分数 <code>[−0.8, 0.2, 1.9, −1.5, −0.3, 1.2]</code>。每一列是一个 key，分数越大，说明 x 越像这个 key 描述的模式。</li>
+<li><strong>过滤，<code>act(·)</code>。</strong> 图里用 ReLU，负数变成 0，剩下 <code>[0, 0.2, 1.9, 0, 0, 1.2]</code>。这一步是非线性的。去掉它，<code>xW₁W₂</code> 就只是乘了一个合并后的矩阵 <code>W₁W₂</code>，每个槽位都会参与，"只取命中的几条"也就无从谈起。</li>
+<li><strong>取值，<code>·W₂</code>。</strong> 行向量乘矩阵，按定义就是用向量的第 i 个数乘矩阵的第 i 行，再把各行加起来。<code>W₂</code> 的第 i 行就是 value <code>vᵢ</code>，所以结果是 <code>0.2·v₂ + 1.9·v₃ + 1.2·v₆</code>。分数为 0 的三行不管存了什么，都进不了输出。</li>
+</ol>
+<p><strong>右图：同一个计算，按神经元逐行列出来。</strong> 每一行是一个 (key, value) 槽位：先算匹配度 <code>x·kᵢ</code>，过 act，再按这个系数取出 <code>vᵢ</code>。把每行的贡献加起来，就得到左图矩阵乘法的结果（脚本里两者相差 4×10⁻¹⁶，只是浮点误差）。所以"查表"不是比喻，只是把矩阵乘法按神经元拆开来看。</p>
+<p>和真实模型的两点区别：</p>
+<ul>
+<li>Gemma 2 用的是 GELU，没命中的槽位输出接近 0 的小负数，不是正好为 0。</li>
+<li>Gemma 2 是门控结构，"匹配度"是 <code>GELU(x·k_gate,i) × (x·k_up,i)</code>，不是一个点积过激活。查表的读法不变。</li>
+</ul>
+<p><strong>每个中间神经元就是一个 (key, value) 对</strong>：</p>
+<table><caption><span class="fignum">表 3-2</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>是什么</th>
+<th>存在哪</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>k_i</code>（键）</td>
+<td>模式探测器 — "当前状态像不像 XX"</td>
+<td><code>W_gate</code>/<code>W_up</code> 的第 i <strong>列</strong></td>
+</tr>
+<tr>
+<td><code>v_i</code>（值）</td>
+<td>匹配上就往残差流写这个</td>
+<td><code>W_down</code> 的第 i <strong>行</strong></td>
+</tr>
+</tbody>
+</table>
+<p>这也是为什么单个神经元经常能被解读出"人能看懂的模式"。Geva et al. 2021 的做法是：拿大量文本跑模型，挑出让第 i 个神经元激活最强的那些片段，看它们有什么共同点。结果浅层神经元多对应表层模式（比如某个固定搭配），深层神经元多对应语义主题（比如都在谈电视节目）。能这样逐个研究，是因为每个神经元的行为完全由两个固定向量决定：<code>kᵢ</code> 决定<strong>什么时候亮</strong>，<code>vᵢ</code> 决定<strong>亮了写什么</strong>，不论输入是什么，它能写进输出的只有 <code>vᵢ</code> 这一个方向，变的只是强度；而且 act 逐元素作用，它亮不亮和其他神经元无关。</p>
+<p>不过"经常"不等于"总是"：很多神经元会同时对几种无关的模式响应（多义），原因见 <a href="08-knowledge-storage.html#83-叠加superposition">8.3</a>。神经元到底能不能当作解释单位，以及 2025–2026 年的新证据，见第 <a href="13-interpretability.html">13</a> 章。</p>
+<p>规模：<code>36864 槽/层 × 46 层 = 1,695,744 个记忆槽</code>，每槽 3 个 4608 维向量，<code>1.7M × 13824 = 23.4B</code> ✓ 正好是 FFN 参数量。</p>
+<p><strong>与 attention 的对偶</strong>：</p>
+<p>$$\text{Attention}(x) = \sum_j \alpha_j v_j \qquad\qquad \text{FFN}(x) = \sum_i \beta_i v_i$$</p>
+<table><caption><span class="fignum">表 3-3</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>Attention</th>
+<th>FFN</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>key/value 从哪来</td>
+<td><strong>当前上下文</strong>算出来</td>
+<td><strong>训练时学好的权重</strong></td>
+</tr>
+<tr>
+<td>有多少个</td>
+<td>随句长变（t 个）</td>
+<td>固定 36864 个</td>
+</tr>
+<tr>
+<td>权重归一</td>
+<td>softmax，和为 1，<strong>竞争</strong></td>
+<td>逐元素激活，<strong>不竞争</strong></td>
+</tr>
+<tr>
+<td>检索什么</td>
+<td><strong>刚才说过的话</strong></td>
+<td><strong>训练语料里的世界</strong></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>attention 是对上下文的检索，FFN 是对训练数据的检索。</strong></p>
+</blockquote>
+<h3 id="33-非线性的两种类型" class="anchored" data-num="3.3"><span class="clause">3.3</span><span class="htext">非线性的两种类型</span><button class="cite" type="button" data-ref="3.3" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 3-4</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>激活函数（ReLU/GELU）</th>
+<th>Softmax</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>位置</td>
+<td>FFN 中间</td>
+<td>attention 权重、最终输出层</td>
+</tr>
+<tr>
+<td>逐元素？</td>
+<td>✅ 每个数独立处理</td>
+<td>❌ 要看整行所有数</td>
+</tr>
+<tr>
+<td>目的</td>
+<td><strong>变换特征</strong></td>
+<td><strong>归一化成概率</strong></td>
+</tr>
+<tr>
+<td>输出约束</td>
+<td>无</td>
+<td>每行和 = 1，全为正</td>
+</tr>
+</tbody>
+</table>
+<p><strong>什么是线性，什么是非线性</strong></p>
+<p>一个函数 <code>f</code> 是<strong>线性</strong>的，当且仅当同时满足：</p>
+<p>$$f(a+b) = f(a) + f(b) \qquad(\text{可加性}) \qquad\qquad f(c\cdot a) = c\cdot f(a) \qquad(\text{齐次性})$$</p>
+<p>矩阵乘法 <code>y=Wx</code> 天生满足这两条——这是矩阵乘法自带的分配律，对<strong>任何</strong>矩阵 W 都成立：<code>W(a+b)=Wa+Wb</code>，<code>W(ca)=cWa</code>，不需要额外证明。</p>
+<p><strong>为什么两层线性等于一层</strong>：把两层串起来 <code>y=W₂(W₁x)</code>，矩阵乘法满足结合律，括号可以随便挪：</p>
+<p>$$y = W_2(W_1x) = (W_2W_1)x = Wx \qquad W = W_2W_1 \text{ 就是另一个矩阵}$$</p>
+<p>不管中间插几层线性层，效果都只是某一个矩阵——<strong>堆 46 层纯线性层，全部乘在一起还是一个矩阵，深度对函数的表达能力没有任何贡献</strong>。这是"为什么必须有非线性"的第一层原因。</p>
+<p><strong>非线性到底破坏了什么</strong>：非线性就是不满足上面可加性那条的函数。用 ReLU 代入具体数字：</p>
+<table><caption><span class="fignum">表 3-5</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>算式</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>取 a=1, b=−1</td>
+<td>a+b</td>
+<td>0</td>
+</tr>
+<tr>
+<td>先加再过 ReLU</td>
+<td>ReLU(a+b) = ReLU(0)</td>
+<td><strong>0</strong></td>
+</tr>
+<tr>
+<td>先过 ReLU 再加</td>
+<td>ReLU(a)+ReLU(b) = 1+0</td>
+<td><strong>1</strong></td>
+</tr>
+</tbody>
+</table>
+<p>0 ≠ 1，可加性不成立——ReLU 不是线性函数。正因为这条等式不成立，ReLU（以及 GELU、softmax）没法被提前合并成一个矩阵，每插入一次非线性，函数族就真正变大了一圈，而不是原地打转。</p>
+<p><strong>几何上：线性只能拉伸，非线性才能折叠</strong>。线性变换（旋转、缩放、切变）有一条铁律：原点不动，直线还是直线，平行线还是平行线——堆多少层线性变换，空间顶多被拉伸旋转压扁，永远不会"打折"。但很多真实的分类边界恰恰是弯的，经典例子是 XOR：</p>
+<table><caption><span class="fignum">表 3-6</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">x₁</th>
+<th style="text-align: right;">x₂</th>
+<th>类别</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td>A</td>
+</tr>
+<tr>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1</td>
+<td>B</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0</td>
+<td>B</td>
+</tr>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td>A</td>
+</tr>
+</tbody>
+</table>
+<p>把 x₁ 当横轴、x₂ 当纵轴画出这四个点，A 类落在左下和右上两个对角，B 类落在左上和右下两个对角——<strong>任何一条直线，两侧都会同时踩到 A 和 B</strong>，平面上不存在能分开它们的直线。但如果先经过一次非线性"折叠"（隐层在干的事），把同类的点拉到一起、异类的点推开，折叠后的空间里一条直线就够用了。这正是"万能近似"直觉的来源：非线性负责折叠、线性负责拉伸组合，理论上能拼出任意复杂的决策边界；没有非线性，不管多少层线性层加起来，能表达的东西永远只是"一次拉伸+旋转"那么多。</p>
+<p><strong>整个 block 的非线性清单</strong>：</p>
+<table><caption><span class="fignum">表 3-7</span></caption>
+<thead>
+<tr>
+<th>组件</th>
+<th>非线性从哪来</th>
+<th>一个反例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RMSNorm</td>
+<td>除以 x 自己的均方根</td>
+<td>输入翻倍，输出不变</td>
+</tr>
+<tr>
+<td>QKᵀ → softmax</td>
+<td>① Q、K 都由 x 算出，相乘是二次的；② softmax</td>
+<td>输入翻倍，分数变 4 倍；softmax 输入翻倍，输出不翻倍</td>
+</tr>
+<tr>
+<td>FFN</td>
+<td>① GELU；② 门控相乘，两路都依赖 x</td>
+<td>GELU(1)+GELU(−1) ≠ GELU(0)；去掉 GELU 只剩门控，输入翻倍，输出变 4 倍</td>
+</tr>
+<tr>
+<td>全部权重矩阵</td>
+<td><strong>无，纯线性</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>判断方法就是上面那两条，最好用的是齐次性：<strong>把输入换成 $2x$，看输出是不是正好变成 2 倍</strong>。不是 2 倍，就是非线性。逐行看：</p>
+<p><strong>1. RMSNorm：除以自身范数</strong></p>
+<p><a href="04-normalization-residual.html#43-rmsnorm">4.3</a> 的公式核心是把向量除以它自己的均方根。因为 $\text{RMS}(x) = \Vert x\Vert/\sqrt d$，去掉常数 $\sqrt d$ 和逐元素缩放 $\gamma$（这两个都是线性的），剩下的就是：</p>
+<p>$$f(x) = \frac{x}{\Vert x\Vert}$$</p>
+<ul>
+<li><strong>为什么非线性</strong>：分母不是固定常数，而是随输入 $x$ 一起变。</li>
+<li><strong>代入 $2x$</strong>：$f(2x) = \dfrac{2x}{\Vert 2x\Vert} = \dfrac{2x}{2\Vert x\Vert} = f(x)$。输入放大 2 倍，输出纹丝不动（还是 1 倍，不是 2 倍），齐次性不成立。这就是 <a href="04-normalization-residual.html#44-雅可比与-0-次齐次">4.4</a> 说的 <strong>0 次齐次</strong>：输入乘 $c$，输出乘 $c^0 = 1$。</li>
+<li><strong>可加性也不成立</strong>：取 $a=(1,0)$、$b=(0,1)$，分别归一化再相加得 $(1,1)$；先相加再归一化得 $(1,1)/\sqrt2 \approx (0.71, 0.71)$。</li>
+<li>几何上，它把所有向量拉到同一个球面上，只保留方向，就是 <a href="04-normalization-residual.html#42-几何图像投影与缩放">4.2</a> 的<a href="04-normalization-residual.html#fig-layernorm-geometry">图 4-1</a>里的"第二步"。（分母里还有个很小的 $\epsilon$，翻倍后的输出因此不是严格不变，差别可以忽略。）</li>
+</ul>
+<p><strong>2. $QK^\top \to \text{softmax}$：两层非线性叠在一起</strong></p>
+<p>① <strong>Q、K 都来自 $x$，本身是二次的。</strong> $Q = xW_Q$ 和 $K = xW_K$ 各自都是线性的，但乘在一起时 $x$ 出现了两次：</p>
+<p>$$QK^\top = (xW_Q)(xW_K)^\top = x\,(W_Q W_K^\top)\,x^\top$$</p>
+<ul>
+<li><strong>代入 $2x$</strong>：$Q$ 放大 2 倍，$K$ 也放大 2 倍，乘积放大 $2\times2 = 4$ 倍。和 $y = x^2$ 一样是二次项，不是 2 倍。</li>
+<li>所以哪怕后面不接 softmax，光 $QK^\top$ 这一步就已经是非线性的。</li>
+<li>3.1 节 GeGLU 的门控相乘 $\odot$ 被算作非线性，也是这个原因：两边都带 $x$，一乘就是二次项（下面 FFN 那条再展开）。</li>
+</ul>
+<p>② <strong>softmax。</strong></p>
+<p>$$\text{softmax}(s)_i = \frac{e^{s_i}}{\sum_j e^{s_j}}$$</p>
+<ul>
+<li>先套了指数函数 $e^{(\cdot)}$，又像 RMSNorm 一样除以一个依赖输入自身的求和项，两处都是非线性。</li>
+<li><strong>代入 $2s$</strong>：$\text{softmax}([1, 0]) = [0.73, 0.27]$，$\text{softmax}([2, 0]) = [0.88, 0.12]$，而 2 倍应是 $[1.46, 0.54]$。其实不用算也知道：softmax 的输出每行加起来恒为 1，输入怎么放大，输出加起来都不可能变成 2。</li>
+</ul>
+<p>一个容易混淆的点：<strong>权重一旦算定，"按权重对 V 加权平均"这一步本身是线性的</strong>。attention 的非线性在于权重是从 $x$ 算出来的，由输入决定"看谁"。</p>
+<p><strong>3. FFN：GELU + 门控相乘</strong></p>
+<p>① <strong>GELU。</strong> $\text{GELU}(z) = z\,\Phi(z)$，乘的 $\Phi(z)$ 随输入变，和 RMSNorm 的分母一样不是常数。用可加性测：</p>
+<p>$$\text{GELU}(1) + \text{GELU}(-1) = 0.841 - 0.159 = 0.683 \;\neq\; \text{GELU}(1 + (-1)) = \text{GELU}(0) = 0$$</p>
+<p>② <strong>门控相乘。</strong> GeGLU 的中间结果是 $\text{GELU}(xW_{gate}) \odot (xW_{up})$，两路都依赖 $x$。即使把 GELU 拿掉，剩下的 $(xW_{gate}) \odot (xW_{up})$ 代入 $2x$ 后，两路各放大 2 倍，逐元素相乘后放大 4 倍，和 $QK^\top$ 一样是二次项。所以 GeGLU 就算把激活换成恒等函数，也还是非线性的。</p>
+<p><strong>4. 全部权重矩阵：线性。</strong> $W_Q$、$W_K$、$W_V$、$W_O$、$W_{gate}$、$W_{up}$、$W_{down}$ 单拿出来都只是"$x$ 乘一个固定矩阵"，代入 $2x$ 输出正好 2 倍。</p>
+<blockquote>
+<p><strong>带参数的部分全是线性的，非线性全在不带参数的地方</strong>：除以自身范数、两个依赖 $x$ 的量相乘、softmax、GELU，都没有可学习的参数。参数只决定"往哪个方向投影"，弯曲来自这几个固定的运算。</p>
+</blockquote>
+<p>（上面的数字都用 numpy 核对过：RMSNorm 对 $x$ 和 $2x$ 输出相同；$QK^\top$ 和去掉 GELU 的门控在输入翻倍后都正好变 4 倍；softmax 和 GELU 的数值同上。）</p>
+<h3 id="34-为什么必须交替" class="anchored" data-num="3.4"><span class="clause">3.4</span><span class="htext">为什么必须交替</span><button class="cite" type="button" data-ref="3.4" aria-label="复制章节引用">§</button></h3>
+<p>去掉 FFN 只堆纯注意力，输出会<strong>双指数级塌缩成秩 1</strong>（Dong et al. 2021, <em>Attention is not all you need</em>），所有 token 表示趋同。拆成三步看这是怎么发生的。</p>
+<p><strong>第一步：attention 的输出本质是加权平均</strong>。见 <a href="02-attention.html#23-softmax-归一化的轴">2.3</a>，softmax 保证每行权重和为 1、全部非负——这正是"加权平均"的定义。一个 token 新的表示，是它自己和其他 token 的 value 向量按某种权重<strong>混合</strong>出来的，混合结果不可能比参与混合的向量更"极端"，只会落在它们中间。</p>
+<p><strong>第二步：反复平均会把差异越抹越平</strong>。关键直觉：<strong>平均是一种收缩</strong>——两个数取平均，结果一定比这两个数原本的差距更近；反复平均，差距会越缩越小。46 层纯注意力，等于对同一批向量反复做加权平均 46 次，每做一次，token 之间残留的差异就被削掉一部分。</p>
+<p><strong>第三步：差异归零 = 矩阵的秩塌缩成 1</strong>。<strong>秩</strong>衡量的是一组向量里"真正不同的方向"有几个。如果 t 个 token 的表示两两之间的差异都被磨掉，最后所有行都变成同一个方向上的（近似）倍数——这个 t×d 矩阵的秩就塌缩到了 1。此时不管序列里原本有多少个不同的 token，模型能读出的信息只剩"一个平均方向"，谁是谁已经分不清了。</p>
+<p class="warn">⚠️ <strong>"双指数"具体多快</strong>：普通的指数衰减是"每层固定打个折"，比如每层剩 90%，46 层后是 0.9⁴⁶≈0.008，已经很小；论文证明的塌缩比这更狠——收缩的<strong>比例本身</strong>也在随层数加速变小，数学形式接近 <code>exp(−exp(层数))</code>，也就是"指数的指数"。这是一个已证明的上界，不是拍脑袋的类比，具体推导见原论文。</p>
+<p>FFN 的非线性和残差连接正是阻止塌缩的东西——FFN 逐位置独立处理（不做跨 token 的平均），非线性又能把被拉近的表示重新推开；残差连接则保证每层都有一条不经衰减的直通路径（见 <a href="05-backprop.html#54-连乘带来的三个问题">5.4</a>）。<strong>"交替使用"不是随意选择，是必需的。</strong></p>
+<h3 id="35-ffn-才是大头" class="anchored" data-num="3.5"><span class="clause">3.5</span><span class="htext">FFN 才是大头</span><button class="cite" type="button" data-ref="3.5" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 3-8</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">参数占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FFN</td>
+<td style="text-align: right;"><strong>86.1%</strong></td>
+</tr>
+<tr>
+<td>Attention</td>
+<td style="text-align: right;">9.6%</td>
+</tr>
+</tbody>
+</table>
+<p>FFN : Attention ≈ <strong>9 : 1</strong>。Transformer 论文叫《Attention Is All You Need》，但真正装参数的是那个平平无奇的 FFN（也就是 MLP，见第 3 章开头）。</p>
+<p><strong>逐个矩阵算一遍</strong>（Gemma 2 27B 一层，配置见 <a href="00-cheatsheet.html#01-架构参数">0.1</a>：d_model = 4608，32 个 Q 头、16 个 KV 头，head_dim = 128，FFN 中间宽度 36864）。一个 $n_{in} \times n_{out}$ 的矩阵有 $n_{in} \times n_{out}$ 个参数（Gemma 2 的线性层没有 bias）：</p>
+<table><caption><span class="fignum">表 3-9</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>矩阵</th>
+<th>形状</th>
+<th style="text-align: right;">参数量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Attention</td>
+<td><code>W_Q</code></td>
+<td>4608 × (32 × 128 = 4096)</td>
+<td style="text-align: right;">18,874,368</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_K</code></td>
+<td>4608 × (16 × 128 = 2048)</td>
+<td style="text-align: right;">9,437,184</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_V</code></td>
+<td>4608 × (16 × 128 = 2048)</td>
+<td style="text-align: right;">9,437,184</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_O</code></td>
+<td>4096 × 4608</td>
+<td style="text-align: right;">18,874,368</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>小计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>56,623,104 ≈ 56.6M</strong></td>
+</tr>
+<tr>
+<td>FFN</td>
+<td><code>W_gate</code></td>
+<td>4608 × 36864</td>
+<td style="text-align: right;">169,869,312</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_up</code></td>
+<td>4608 × 36864</td>
+<td style="text-align: right;">169,869,312</td>
+</tr>
+<tr>
+<td></td>
+<td><code>W_down</code></td>
+<td>36864 × 4608</td>
+<td style="text-align: right;">169,869,312</td>
+</tr>
+<tr>
+<td></td>
+<td><strong>小计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>509,607,936 ≈ 509.6M</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么正好是 9 倍</strong>：两边都提出公因子 4608。</p>
+<p>$$\text{Attention} = 4608 \times \underbrace{(4096 + 2048 + 2048 + 4096)}_{12288}, \qquad \text{FFN} = 4608 \times \underbrace{3 \times 36864}_{110592}, \qquad \frac{110592}{12288} = 9$$</p>
+<p>括号里就是"每个矩阵另一边有多宽"。attention 四个矩阵加起来是 12288，还不到 3 个 d_model；FFN 三个矩阵每个都是 36864，是 d_model 的 8 倍。</p>
+<p><strong>乘上 46 层，再加上不在层里的部分</strong>：</p>
+<table><caption><span class="fignum">表 3-10</span></caption>
+<thead>
+<tr>
+<th>组件</th>
+<th>算式</th>
+<th style="text-align: right;">参数量</th>
+<th style="text-align: right;">占比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FFN</td>
+<td>46 × 509,607,936</td>
+<td style="text-align: right;">23,441,965,056</td>
+<td style="text-align: right;"><strong>86.1%</strong></td>
+</tr>
+<tr>
+<td>Attention</td>
+<td>46 × 56,623,104</td>
+<td style="text-align: right;">2,604,662,784</td>
+<td style="text-align: right;">9.6%</td>
+</tr>
+<tr>
+<td>Embedding</td>
+<td>256000 × 4608（tied，只算一次，见 <a href="01-basics.html#14-tied-embedding">1.4</a>）</td>
+<td style="text-align: right;">1,179,648,000</td>
+<td style="text-align: right;">4.3%</td>
+</tr>
+<tr>
+<td>RMSNorm</td>
+<td>185 × 4608（每层 4 个 + final，见 <a href="04-normalization-residual.html#43-rmsnorm">4.3</a>）</td>
+<td style="text-align: right;">852,480</td>
+<td style="text-align: right;">0.003%</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td></td>
+<td style="text-align: right;"><strong>27,227,128,320 ≈ 27.2B</strong></td>
+<td style="text-align: right;"></td>
+</tr>
+</tbody>
+</table>
+<p>核对：前两行加 RMSNorm 是 26,047,480,320，和官方报的 non-embedding 参数量一个不差（<a href="00-cheatsheet.html#02-参数拆解">0.2</a>）。官方的 embedding 数按论文的 256128 行算，比这里多 589,824，见 <a href="01-basics.html#12-词表256128-的含义">1.2</a>。</p>
+<p>原因是宽度：FFN 中间层 36864 是 d_model 的 8 倍（4 倍 × gate/up 并行），attention 内部宽度只有 4096，还不到 d_model。</p>
+<p><strong>算力上没有 9 : 1 那么悬殊。</strong> 每个 token 过一个矩阵要做约 2 × 参数量次浮点运算（<a href="09-memory-compute.html#93-为什么是-2--参数量-flops">9.3</a>），所以只看权重矩阵，算力也是 9 : 1：FFN 每层每 token 约 1.02 GFLOPs，attention 的四个投影约 0.11 GFLOPs。但 attention 还有两步不带参数的计算，开销随上下文长度 t 增长：</p>
+<p>$$\underbrace{QK^\top}_{32 \times 128 \times t \times 2} + \underbrace{AV}_{32 \times 128 \times t \times 2} = 16384\,t \;\text{FLOPs}$$</p>
+<table><caption><span class="fignum">表 3-11</span></caption>
+<thead>
+<tr>
+<th style="text-align: right;">上下文 t</th>
+<th style="text-align: right;">attention（投影 + 打分 + 加权）</th>
+<th style="text-align: right;">FFN</th>
+<th style="text-align: right;">attention / FFN</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">4096（局部层的窗口上限）</td>
+<td style="text-align: right;">0.11 + 0.07 = 0.18 GFLOPs</td>
+<td style="text-align: right;">1.02 GFLOPs</td>
+<td style="text-align: right;">0.18</td>
+</tr>
+<tr>
+<td style="text-align: right;">8192（全局层的训练长度）</td>
+<td style="text-align: right;">0.11 + 0.13 = 0.25 GFLOPs</td>
+<td style="text-align: right;">1.02 GFLOPs</td>
+<td style="text-align: right;">0.24</td>
+</tr>
+</tbody>
+</table>
+<p>光打分加权一项要追上 FFN，t 得到 $1.02\text{G} / 16384 \approx 62{,}000$。在 Gemma 2 的 8K 上下文里，FFN 在算力上也还是大头，只是从 9 倍缩到了 4 倍左右。</p>
+<p>这也是为什么 MoE（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）、剪枝、量化（见 <a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a>）的研究都盯着 FFN 下手——<strong>那里才是肉</strong>。</p>
+<h3 id="36-moe每层放很多个-ffn每个-token-只走几个" class="anchored" data-num="3.6"><span class="clause">3.6</span><span class="htext">MoE：每层放很多个 FFN，每个 token 只走几个</span><button class="cite" type="button" data-ref="3.6" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：MoE（Mixture of Experts）把每层的一个 FFN 换成 $N_E$ 个权重各自独立的 FFN（专家），再加一个路由器，每个 token 只送给打分最高的 k 个专家。参数量随 $N_E$ 涨，每个 token 的计算量只随 k 涨。</strong></p>
+<p><strong>MoE 到底解决什么问题。</strong> 稠密模型里参数和计算量绑在一起：参数翻倍，每个 token 的计算量也翻倍。Shazeer et al. 2017 的出发点是：网络能吸收多少信息受参数量限制，而"条件计算"（每个输入只激活网络的一部分）可以大幅增加容量，计算量却不按比例增加。MoE 就是把两者拆开：<strong>总参数决定能存多少，激活参数决定每个 token 花多少算力。</strong> 训练和推理的计算量都按激活参数算，所以两头都受益：</p>
+<table><caption><span class="fignum">表 3-12</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>收益</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>训练</td>
+<td>同样的算力预算，练出更好的模型</td>
+<td>Switch Transformer 摘要：以 T5-Base / T5-Large 为基础，相同计算资源下预训练速度最高提升 7 倍；<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ② 里计算量相同的 Switch，loss 比 Dense 低得多</td>
+</tr>
+<tr>
+<td>推理</td>
+<td>同样的效果，每个 token 更便宜</td>
+<td>DeepSeek-V3 总参数 671B，每个 token 只激活 37B，大 batch 服务时的计算成本按 37B 算；本地 batch = 1 时还能更快（<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ⑦）</td>
+</tr>
+</tbody>
+</table>
+<p>但 MoE 没有消除瓶颈，而是把它挪了地方：省下了 FLOPs，代价是显存（所有专家都要放下，训练和推理都是）、跨卡通信、负载均衡（<a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>），以及中等 batch 下的低硬件利用率（下文 ④）。Switch Transformer 的摘要就把复杂度、通信成本和训练不稳定列为 MoE 推广的障碍；DeepSeek-V3 报告则专门设计了 DualPipe 等方案，让跨节点 MoE 训练中的通信和计算几乎完全重叠。所以与其说 MoE 是为了解决训练的算力瓶颈，不如说它<strong>用显存和通信去换 FLOPs</strong>，训练和推理都吃到这份红利。反方向的做法，即不加参数、只加计算，见 <a href="#39-循环-transformer反过来少参数多计算">3.9</a> 的循环 Transformer。</p>
+<p><strong>接 <a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的查找表视角最好理解。</strong> FFN 是 36864 个 (key, value) 记忆槽，<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 那张图里每次真正"命中"的只是少数，其余槽位的激活接近 0，算了也白算。MoE 把这个观察做成结构：<strong>放很多组槽位，每组是一个专家，先猜哪几组会命中，只算那几组。</strong></p>
+<figure id="fig-moe-routing"><img src="../figures/moe-routing.png" alt="MoE 路由：左边稠密模型每层一个 FFN；右边 8 个专家，token A 的路由器选中专家 2、4，token B 选中专家 7、5，输出是选中专家输出的加权和"><figcaption><span class="fignum">图 3-2</span>MoE 路由：左边稠密模型每层一个 FFN；右边 8 个专家，token A 的路由器选中专家 2、4，token B 选中专家 7、5，输出是选中专家输出的加权和</figcaption></figure>
+<p><strong>① 专家是"复制"出来的，还是"拆"出来的？</strong></p>
+<p>两种说法都能见到，但指的是三件不同的事：</p>
+<table><caption><span class="fignum">表 3-13</span></caption>
+<thead>
+<tr>
+<th>说法</th>
+<th>实际指什么</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"FFN 复制成 N 份"</td>
+<td>复制的是<strong>形状</strong>，不是权重。每个专家和稠密模型的 FFN 一样大，但权重各自独立，各学各的</td>
+<td>Switch Transformer、Mixtral（每个专家宽 14336，和 Mistral 7B 的 FFN 一样）</td>
+</tr>
+<tr>
+<td>"一个大 FFN 拆成 N 份"</td>
+<td>本来是一个<strong>观察视角</strong>：训练好的稠密 FFN 每次只有少数神经元明显激活，那就可以把神经元分组、每次只算几组</td>
+<td>MoEfication（Zhang et al. 2022）真的这么做了：把训练好的 T5 的 FFN 神经元分组当专家，再训练路由器，用 10%–30% 的 FFN 参数保住 95% 以上的性能</td>
+</tr>
+<tr>
+<td>"从稠密模型拷权重"</td>
+<td>一种<strong>初始化</strong>办法（sparse upcycling）：先把训好的稠密 FFN 拷进每个专家，再继续训练让它们分化</td>
+<td>Komatsuzaki et al. 2023 提出；Qwen1.5-MoE-A2.7B 由 Qwen-1.8B 改造；Qwen2-57B-A14B 由 Qwen2-7B 改造</td>
+</tr>
+</tbody>
+</table>
+<p>所以：<strong>MoE 是一种新架构，要（继续）训练；专家不是同一个 FFN 的副本。</strong> 从头训练时每个专家随机初始化，起点就不同（DeepSeekMoE、Switch 都是从头训的）；用 upcycling 时，各专家起点完全相同，靠的是<strong>随机初始化的路由器</strong>：它把不同的 token 分给不同的专家，专家吃到不同的数据，继续训练中才慢慢分化。Komatsuzaki et al. 的原始做法就是直接拷贝、不加扰动；他们试过给每个专家加独立的高斯噪声，噪声小时几乎没影响，噪声大了反而变差。Qwen2 选了更激进的做法：把稠密 FFN 拷几份、沿中间维打乱、切成小专家，再把每个专家 50% 的参数重新随机初始化，让专家的起点就不一样。Mixtral 论文只说"和 Mistral 7B 架构相同，只是每层有 8 个 FFN"，<strong>没说</strong>专家是否从 Mistral 7B 初始化，网上"Mixtral 是 upcycle 出来的"属于推测。</p>
+<p><strong>② 结构和公式</strong></p>
+<p>$$\text{MoE}(x) = \sum_{i \in \text{TopK}(s(x),\,k)} g_i(x)\cdot \text{FFN}_i(x), \qquad s(x) = \text{softmax}(x W_r)$$</p>
+<table><caption><span class="fignum">表 3-14</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$W_r$</td>
+<td>路由器，一个 $d \times N_E$ 的矩阵，给每个专家打分</td>
+</tr>
+<tr>
+<td>TopK</td>
+<td>选出分数最高的 k 个专家</td>
+</tr>
+<tr>
+<td>$\text{FFN}_i$</td>
+<td>第 i 个专家，结构就是 <a href="#31-geglu-的三个矩阵">3.1</a> 的 FFN，权重 $W_1^{(i)}, W_2^{(i)}$ 是它自己的</td>
+</tr>
+<tr>
+<td>$g_i$</td>
+<td>门控权重，一般是被选中专家的分数（Mixtral 对选中的 k 个再做一次 softmax，DeepSeek-V3 用 sigmoid 打分后在选中的专家间归一化）</td>
+</tr>
+</tbody>
+</table>
+<p><a href="#fig-moe-routing">图 3-2</a>的玩具数字：token A 的路由分数里专家 2、4 最高（0.39、0.26），在这两个之间重新归一化得到 $g = 0.60, 0.40$，输出 = 0.60·专家₂(x) + 0.40·专家₄(x)；其余 6 个专家对 token A 完全不算。token B 选的是另外两个。<strong>选谁是每个 token、每一层各自决定的。</strong></p>
+<p>Attention、归一化、残差都不变，<strong>只有 FFN 被换掉</strong>。这和 <a href="#35-ffn-才是大头">3.5</a> 的"那里才是肉"对得上：参数大头在 FFN，扩容也就扩那里。</p>
+<p><strong>③ 具体数字：Mixtral 8x7B 为什么是 47B / 13B，而不是 56B</strong></p>
+<p>Mixtral 的配置：$d$ = 4096，32 层，32 个 Q 头、8 个 KV 头（head_dim 128），每个专家 FFN 宽 14336（SwiGLU，三个矩阵），词表 32000，输入输出 embedding 不共享。</p>
+<table><caption><span class="fignum">表 3-15</span></caption>
+<thead>
+<tr>
+<th>部分</th>
+<th style="text-align: right;">每层参数</th>
+<th>怎么算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>attention</td>
+<td style="text-align: right;">41,943,040</td>
+<td>$W_Q, W_O$：4096×4096 各一个；$W_K, W_V$：4096×1024 各一个</td>
+</tr>
+<tr>
+<td>一个专家</td>
+<td style="text-align: right;">176,160,768</td>
+<td>3 × 4096 × 14336</td>
+</tr>
+<tr>
+<td>8 个专家</td>
+<td style="text-align: right;">1,409,286,144</td>
+<td>× 8</td>
+</tr>
+<tr>
+<td>路由器</td>
+<td style="text-align: right;">32,768</td>
+<td>4096 × 8</td>
+</tr>
+<tr>
+<td>embedding + 输出层</td>
+<td style="text-align: right;">262,144,000（全模型一份）</td>
+<td>2 × 32000 × 4096</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>总参数</strong> = 32 ×（attention + 8 个专家 + 路由器 + 归一化）+ embedding ≈ <strong>46.7B</strong></li>
+<li><strong>每个 token 激活</strong> = 32 ×（attention + <strong>2</strong> 个专家 + 路由器 + 归一化）+ embedding ≈ <strong>12.9B</strong></li>
+</ul>
+<p>和 Mistral 官方公布的 46.7B / 12.9B 一致。56B 的说法错在把 attention 和 embedding 也乘了 8：它们只有一套，被乘 8 的只有 FFN。</p>
+<p><strong>④ 训练和推理分开看</strong></p>
+<p>同一个路由公式，训练和推理时要操心的事完全不同：</p>
+<table><caption><span class="fignum">表 3-16</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>训练时</th>
+<th>推理时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>权重从哪来</td>
+<td>从头随机初始化，或从稠密模型 upcycle（见 ①）</td>
+<td>训练好的，固定不变</td>
+</tr>
+<tr>
+<td>路由</td>
+<td>有时加噪声（Shazeer 2017 的 noisy top-k），让没被选中的专家也有机会被试到</td>
+<td>确定性 top-k，不加噪声</td>
+</tr>
+<tr>
+<td>梯度</td>
+<td>只有被选中的 k 个专家拿到这个 token 的梯度；路由器经 $g_i$ 拿到梯度（见下文）</td>
+<td>没有梯度</td>
+</tr>
+<tr>
+<td>负载均衡</td>
+<td>必须管：辅助损失、偏置调节、容量上限（见 <a href="#37-负载均衡为什么路由会塌以及怎么防">3.7</a>）</td>
+<td>不再调整，但热门专家所在的卡仍可能排队</td>
+</tr>
+<tr>
+<td>硬件</td>
+<td>专家分散在不同 GPU 上（专家并行），token 要发到专家所在的卡、算完再收回来</td>
+<td>同样分卡；所有专家都要常驻显存</td>
+</tr>
+<tr>
+<td>主要瓶颈</td>
+<td>跨卡通信、负载不均</td>
+<td>显存容量按总参数算；每一步读多少权重看这一步碰到了几个专家（batch = 1 时约等于激活参数），见下文和 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a></td>
+</tr>
+</tbody>
+</table>
+<p><strong>路由器是怎么学的</strong>：$W_r$ 和其他权重一起端到端训练，梯度经 $g_i$ 流回 $W_r$：哪个被选中专家的输出让 loss 降得多，它的分数就被推高。⚠️ TopK 这一步不可导，<strong>没被选中的专家拿不到这个 token 的梯度</strong>，路由器也得不到"如果当时选了别的专家会怎样"的信号。这正是下一节负载均衡问题的根源。</p>
+<p><strong>推理的账要按 batch 大小分开算。</strong> 所有专家都得常驻显存，占用按总参数算；但解码时每一步要从显存读哪些权重，取决于这一步的 token 一共选中了哪些专家：</p>
+<table><caption><span class="fignum">表 3-17</span></caption>
+<thead>
+<tr>
+<th>场景</th>
+<th>这一步要读的专家权重</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>batch = 1（本地自己用）</td>
+<td>每层只读被选中的 k 个专家，约等于激活参数</td>
+<td>速度接近同激活参数的小稠密模型，远快于同总参数的稠密模型</td>
+</tr>
+<tr>
+<td>中等 batch（几个到几十个请求）</td>
+<td>不同 token 选不同专家，合起来很快碰到大部分专家。例：256 选 8 时，32 个 token 平均碰到约 64% 的专家（按均匀、独立路由估算）</td>
+<td>读的量接近整个大模型，每个专家却只分到几个 token，算力大半闲着，<strong>最不划算</strong></td>
+</tr>
+<tr>
+<td>大 batch（云端服务）</td>
+<td>几乎读全部专家，但每个专家分到很多 token</td>
+<td>读一次权重能做足够多计算，FLOPs 省下来的好处才真正兑现</td>
+</tr>
+</tbody>
+</table>
+<p>所以"MoE 推理吃亏"说的是中等 batch 下的硬件利用率，不是单用户的速度（算术强度的分析见 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a>，本地部署怎么选见 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> 的 ⑦）。</p>
+<p><strong>⑤ 演化</strong></p>
+<table><caption><span class="fignum">表 3-18</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">专家数</th>
+<th style="text-align: right;">每 token 激活</th>
+<th style="text-align: right;">总参数</th>
+<th style="text-align: right;">激活参数</th>
+<th>出处</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shazeer et al. 2017</td>
+<td style="text-align: right;">最多 131072（分层 MoE）</td>
+<td style="text-align: right;">k（带噪声 top-k）</td>
+<td style="text-align: right;">MoE 层最多 137B</td>
+<td style="text-align: right;">—</td>
+<td>LSTM 时代</td>
+</tr>
+<tr>
+<td>GShard（2020）</td>
+<td style="text-align: right;">2048</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">600B</td>
+<td style="text-align: right;">—</td>
+<td>翻译</td>
+</tr>
+<tr>
+<td>Switch-C（2021）</td>
+<td style="text-align: right;">2048</td>
+<td style="text-align: right;"><strong>1</strong></td>
+<td style="text-align: right;">1.6T</td>
+<td style="text-align: right;">—</td>
+<td>T5 系</td>
+</tr>
+<tr>
+<td>Mixtral 8x7B（2024）</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">46.7B</td>
+<td style="text-align: right;">12.9B</td>
+<td></td>
+</tr>
+<tr>
+<td>DeepSeek-V3（2024）</td>
+<td style="text-align: right;">256 路由 + 1 共享</td>
+<td style="text-align: right;">8 + 1</td>
+<td style="text-align: right;">671B</td>
+<td style="text-align: right;">37B</td>
+<td></td>
+</tr>
+<tr>
+<td>Qwen3-235B-A22B（2025）</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">235B</td>
+<td style="text-align: right;">22B</td>
+<td>无共享专家</td>
+</tr>
+</tbody>
+</table>
+<p><strong>⑥ DeepSeek 的两个结构改动</strong>（DeepSeekMoE，Dai et al. 2024）</p>
+<figure id="fig-moe-fine-grained"><img src="../figures/moe-fine-grained.png" alt="细粒度切分：32 个神经元的玩具 FFN。常规 4 个专家选 1 个只有 4 种组合；每个专家切成 4 份变成 16 个小专家选 4 个，激活的神经元同样是 8 个，组合有 1820 种；再留 1 个共享专家"><figcaption><span class="fignum">图 3-3</span>细粒度切分：32 个神经元的玩具 FFN。常规 4 个专家选 1 个只有 4 种组合；每个专家切成 4 份变成 16 个小专家选 4 个，激活的神经元同样是 8 个，组合有 1820 种；再留 1 个共享专家</figcaption></figure>
+<p><strong>改动一：细粒度切分。</strong> 先回到 <a href="#32-ffn-是一张-key-value-查找表">3.2</a>：一个专家就是一个 FFN，一个 FFN 就是一堆 (key, value) 槽位，宽 14336 就是 14336 个槽位。"把一个专家切成 m 份"就是把这些槽位分成 m 组：$W_1$ 的列、$W_2$ 的行按组分开，每组仍然是一个完整的小 FFN，只是宽度变成 1/m。</p>
+<p>按这个切法，<strong>大专家的输出正好等于它 m 个小块的输出之和</strong>（激活函数是逐个神经元作用的，各组互不干扰；<code>fig_moe.py</code> 用 GeGLU 验证过，误差 4×10⁻¹⁴）。所以切细之后：</p>
+<table><caption><span class="fignum">表 3-19</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>常规</th>
+<th>切成 m 份后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>专家数</td>
+<td>N</td>
+<td>mN</td>
+</tr>
+<tr>
+<td>每个专家的宽度</td>
+<td>w</td>
+<td>w / m</td>
+</tr>
+<tr>
+<td>每个 token 选几个</td>
+<td>K</td>
+<td>mK</td>
+</tr>
+<tr>
+<td>总参数</td>
+<td>N·w</td>
+<td>mN · w/m = N·w，<strong>不变</strong></td>
+</tr>
+<tr>
+<td>每个 token 激活的宽度</td>
+<td>K·w</td>
+<td>mK · w/m = K·w，<strong>不变</strong></td>
+</tr>
+<tr>
+<td>能选出的组合</td>
+<td>C(N, K)</td>
+<td>C(mN, mK)，<strong>暴增</strong></td>
+</tr>
+</tbody>
+</table>
+<p>计算量和参数量都没变，变的是<strong>选择的自由度</strong>。常规 MoE 里，大专家的 m 个小块只能"捆在一起"被选；切细后路由器可以从不同的大专家里各挑几块拼起来。论文的例子：16 个专家选 2 个，只有 C(16,2) = 120 种组合；每个切 4 份变成 64 选 8，有 C(64,8) = 4,426,165,368 种。直觉上，粗专家不得不把分到它那里的各种 token 需要的知识混在一起存；细专家让每个 token 按需拼出自己的组合，每个小专家可以只管很窄的一类东西。</p>
+<p><strong>改动二：共享专家隔离。</strong> 单独留出几个专家，<strong>每个 token 都过</strong>，不经路由。它们存通用知识（语法、常见搭配这类几乎每个 token 都要的东西），路由专家就不必各自重复存一份。<a href="#fig-moe-fine-grained">图 3-3</a>第三行：共享专家占掉一部分激活预算，路由专家少选几个，总激活量不变。</p>
+<p><strong>DeepSeek-V3 的真实数字</strong>：前 3 层是普通稠密 FFN，宽 18432；之后每层 1 个共享专家 + 256 个路由专家，每个专家宽 2048（正好是 18432 的 1/9），每个 token 过 1 个共享 + 8 个路由 = 9 个专家，激活宽度 9 × 2048 = 18432，<strong>和一个稠密层的计算量相同</strong>；但这一层的总宽度是 257 × 2048 = 526,336，是稠密层的 28.6 倍。</p>
+<p>共享专家不是共识：Qwen1.5-MoE 用 4 个共享 + 60 个路由（选 4），Qwen2-57B-A14B 用 8 个共享 + 64 个路由（选 8），而 Qwen3 MoE 明确<strong>不用</strong>共享专家。</p>
+<h3 id="37-负载均衡为什么路由会塌以及怎么防" class="anchored" data-num="3.7"><span class="clause">3.7</span><span class="htext">负载均衡：为什么路由会塌，以及怎么防</span><button class="cite" type="button" data-ref="3.7" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：路由器有"富者愈富"的倾向，几个专家吃掉大部分 token，其余专家饿死。传统做法是加辅助损失惩罚不均衡，代价是干扰主任务；DeepSeek-V3 改成给每个专家一个只影响"选谁"、不进 loss 的偏置，按负载调。</strong></p>
+<figure id="fig-moe-load-balance"><img src="../figures/moe-load-balance.png" alt="路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家几乎各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例"><figcaption><span class="fignum">图 3-4</span>路由塌缩与两种均衡办法：上排玩具模拟中，不做均衡时两个专家几乎各吃掉 50% 的分配，辅助损失和偏置调节都把每个专家稳在 1/8；下排是辅助损失按负载压概率、偏置改变选中专家的一步算例</figcaption></figure>
+<p><strong>先看图。</strong> 上排是一个玩具模拟（<code>fig_load_balance.py</code>，8 个专家、每个 token 选 2 个），只演示机制，不是真实训练曲线。设定很简单：专家接到的 token 越多就学得越快，路由器又会把分数推向学得好的专家。</p>
+<table><caption><span class="fignum">表 3-20</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>发生了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不做均衡</td>
+<td>起初大家都在 1/8 附近，随机波动让某个专家略占上风；150 步之后差距开始自我放大，到第 400 步，两个专家各占约 50% 的分配（0.500、0.495），也就是<strong>几乎所有 token 都只走这两个专家</strong>，其余 6 个合计不到 1%（MaxVio = 3.00，按最后 50 步平均算）。50% 是上限：每个 token 选 2 个不同的专家，一个专家最多拿到一半的分配</td>
+</tr>
+<tr>
+<td>辅助损失</td>
+<td>每个专家都稳在 1/8（MaxVio ≈ 0）。⚠️ 这个玩具没有建模主任务质量，所以看不出"干扰主任务"的代价，那部分证据要看下文 Wang et al. 的实验</td>
+</tr>
+<tr>
+<td>偏置调节</td>
+<td>同样稳在 1/8（MaxVio = 0.01），而且偏置不进 loss</td>
+</tr>
+</tbody>
+</table>
+<p>下排是两种办法各自的一步。</p>
+<p><strong>左下，辅助损失：图上的梯度数字分三步算出来</strong>（损失的完整定义见下文"办法一"）。</p>
+<ol>
+<li><strong>损失长什么样</strong>：$\mathcal{L}_{\text{aux}} = \alpha N \sum_i f_i P_i$。$\alpha$ = 0.01 是 Switch Transformer 用的系数，$N$ = 8 是专家数；$f_i$ 是这个 batch 里实际分给专家 i 的 token 比例（图里的柱高），$P_i$ 是路由器给专家 i 的平均概率。</li>
+<li><strong>谁能求导</strong>：$f_i$ 是数出来的个数，没法求导，求导时当常数；能求导的只有 $P_i$。这样损失对 $P_i$ 就是一次函数，系数就是梯度：$\partial\mathcal{L}/\partial P_i = \alpha N f_i$。代入：专家 1 接了 34%，0.01 × 8 × 0.34 = 0.0272 ≈ 0.027；专家 8 接了 3%，0.01 × 8 × 0.03 = 0.0024 ≈ 0.002。</li>
+<li><strong>数字的意思</strong>：$P_1$ 涨 0.01，损失涨 0.000272；$P_8$ 涨 0.01，损失只涨 0.000024。梯度下降往损失变小的方向走，所以压 $P_1$ 的力度是压 $P_8$ 的 11 倍多（0.34 / 0.03）。<strong>接得越多，概率被压得越狠。</strong></li>
+</ol>
+<p class="warn">⚠️ 光看 $\partial\mathcal{L}/\partial P_i$ 会以为 8 个专家的概率都在被压，只是轻重不同。但这 8 个 $P_i$ 出自同一个 softmax，加起来恒为 1，不可能一起降。路由器真正被更新的是 logit $z_j$，链式法则算下来，每个 token 上 $\partial\mathcal{L}/\partial z_j \propto p_j\,(f_j - \bar f)$，其中 $\bar f = \sum_i f_i\, p_i$ 是按路由概率加权的平均负载。假设每个 token 的路由概率正好等于图里的负载，那么 $\bar f$ = 0.202：专家 1、2（0.34、0.22）高于它，logit 被压低；专家 3–8 低于它，logit 被<strong>抬高</strong>（<code>numpy</code> 中心差分验证过，和公式一致）。所以净效果是<strong>把概率从忙的专家挪给闲的专家</strong>。</p>
+<p><strong>右下，偏置调节</strong>：专家 1、2 之前一直超载，偏置被调成 −0.20、−0.15。这个 token 的原始分数里专家 1、2 最高（0.62、0.55），本来会选它们；加上偏置后最高的变成专家 4（0.50）和 6（0.45），于是改选 4、6。门控仍用原始分数：$g_4$ = 0.48 / (0.48 + 0.35) = 0.58，$g_6$ = 0.42。</p>
+<p><strong>塌缩是怎么发生的</strong></p>
+<p>Shazeer et al. 2017 的原话大意是：这种不均衡会自我强化，被偏爱的专家训练得更快，于是更容易被门控网络选中。和 <a href="05-backprop.html#55-梯度的稀疏与稠密">5.5</a> 的稀疏梯度是同一个逻辑：没被选中就没梯度，没梯度就不进步，不进步就更不会被选中。</p>
+<table><caption><span class="fignum">表 3-21</span></caption>
+<thead>
+<tr>
+<th>层面</th>
+<th>后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型质量</td>
+<td>大半专家形同虚设，等于白付了参数</td>
+</tr>
+<tr>
+<td>系统</td>
+<td>专家分布在不同 GPU 上（专家并行），热门专家所在的卡排长队，其余卡空转</td>
+</tr>
+</tbody>
+</table>
+<p><strong>办法一：辅助负载均衡损失</strong></p>
+<p>Switch Transformer 的版本最常见（$N_E$ 个专家，一个 batch 有 T 个 token）：</p>
+<p>$$\mathcal{L}_{\text{aux}} = \alpha \cdot N_E \cdot \sum_{i=1}^{N_E} f_i \cdot P_i, \qquad f_i = \frac{1}{T}\sum_{x} \mathbb{1}\{\arg\max p(x) = i\}, \qquad P_i = \frac{1}{T}\sum_{x} p_i(x)$$</p>
+<table><caption><span class="fignum">表 3-22</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$f_i$</td>
+<td>这个 batch 里实际被分给专家 i 的 token 比例</td>
+</tr>
+<tr>
+<td>$P_i$</td>
+<td>路由器给专家 i 的平均概率</td>
+</tr>
+<tr>
+<td>$\alpha$</td>
+<td>系数，论文全文取 $10^{-2}$（扫过 $10^{-1}$ 到 $10^{-5}$）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么要两个量相乘</strong>：$f_i$ 来自 argmax，<strong>不可导</strong>；$P_i$ 来自 softmax 的平均，可导。乘起来后梯度只经 $P_i$ 流动，$\partial\mathcal{L}/\partial P_i = \alpha N_E f_i$——实际接 token 越多的专家，路由器给它的概率被压得越狠。因为 softmax 的概率加起来恒为 1，落到 logit 上的净效果是：负载高于平均的专家被压，低于平均的被抬（见上面的算例）。完全均匀时 $\sum f_iP_i = N_E\cdot\frac{1}{N_E}\cdot\frac{1}{N_E} = \frac{1}{N_E}$，乘上 $N_E$ 正好等于 $\alpha$，这就是那个 $N_E$ 的作用：让损失值不随专家数变化。</p>
+<p>更早的版本：Shazeer 2017 用"重要性"（每个专家收到的门控权重之和）的变异系数平方当损失；GShard 用的是同样"不可导的计数 × 可导的平均门控"的乘积结构。</p>
+<p class="warn">⚠️ <strong>代价</strong>：这个损失和语言建模无关，它的梯度会和主任务梯度打架。$\alpha$ 大了伤质量，小了压不住塌缩。</p>
+<p><strong>办法二：容量因子（capacity factor）</strong></p>
+<p>即使有辅助损失，单个 batch 里还是会有专家超载。每个专家设一个上限：</p>
+<p>$$\text{专家容量} = \frac{\text{batch 内 token 数}}{N_E} \times \text{容量因子}$$</p>
+<p>容量因子 = 1 表示刚好平均分；1.25 就留 25% 余量。超出容量的 token 被<strong>丢弃</strong>（token dropping）：这一层不处理它，直接经残差连接原样传到下一层。</p>
+<p>这是硬件逼出来的设计：GPU 上张量形状要预先固定，每个专家的输入缓冲区必须是固定大小。DeepSeek-V2 把这个思路放到设备级：每个 token 最多发往 3 张卡（device-limited routing），另加设备级、通信级两个均衡损失，训练时按设备容量丢 token。</p>
+<p><strong>办法三：DeepSeek-V3 的无辅助损失均衡</strong></p>
+<p>Wang et al. 2024 提出，DeepSeek-V3 采用。给每个专家一个偏置 $b_i$，<strong>只在选 top-k 时加上</strong>：</p>
+<p>$$g'_{i,t} = \begin{cases} s_{i,t}, & s_{i,t} + b_i \in \text{TopK}\big(\{s_{j,t} + b_j\},\, K_r\big) \\ 0, & \text{否则} \end{cases}$$</p>
+<p>注意门控值用的仍是原始分数 $s_{i,t}$，偏置只决定<strong>选谁</strong>，不影响<strong>加权多少</strong>，也不进 loss。</p>
+<p>每个训练步结束后按负载调偏置：超载的专家 $b_i$ 减 γ，欠载的加 γ。DeepSeek-V3 取 γ = 0.001（前 14.3T token），最后 500B token 设为 0。</p>
+<table><caption><span class="fignum">表 3-23</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>辅助损失</th>
+<th>偏置调节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>怎么起作用</td>
+<td>往总 loss 里加一项</td>
+<td>只改"选谁"</td>
+</tr>
+<tr>
+<td>干扰主任务梯度</td>
+<td>有</td>
+<td><strong>没有</strong></td>
+</tr>
+<tr>
+<td>怎么调</td>
+<td>梯度下降</td>
+<td>固定步长的反馈规则（像一个恒温器）</td>
+</tr>
+</tbody>
+</table>
+<p>Wang et al. 的原话大意是：辅助损失太大会引入不可忽视的干扰梯度，损害模型性能。他们在 1B、3B 规模上用 MaxVio（最大负载超出平均负载的比例）衡量均衡度，偏置法在均衡和困惑度上都更好。</p>
+<p>DeepSeek-V3 的其他配套：</p>
+<table><caption><span class="fignum">表 3-24</span></caption>
+<thead>
+<tr>
+<th>设计</th>
+<th>取值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>路由打分</td>
+<td>sigmoid（而非 softmax），选中的 8 个再归一化</td>
+</tr>
+<tr>
+<td>序列级辅助损失</td>
+<td><strong>仍保留</strong>，系数 α = 0.0001（极小），防单条序列内极端不均衡</td>
+</tr>
+<tr>
+<td>节点限制</td>
+<td>每个 token 最多发往 4 个节点</td>
+</tr>
+<tr>
+<td>token dropping</td>
+<td><strong>训练和推理都不丢</strong></td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 一个容易想到的替代方案是<strong>专家选 token</strong>（Expert Choice，Zhou et al. 2022）：反过来让每个专家挑自己最想要的 k 个 token，天然完全均衡。但专家要看到整批 token 才能挑，<strong>包括未来的 token</strong>，作者自己在局限一节承认它不能直接用于自回归生成，Wang et al. 也指出它会破坏因果约束。所以 decoder-only 大模型基本还是 token 选专家。</p>
+<blockquote>
+<p><strong>负载均衡的难点在于：均衡是系统的要求，不是建模的目标。</strong> 把它塞进 loss 就会和建模目标打架；DeepSeek-V3 的做法是把它从 loss 里拿出来，交给一个不走梯度的反馈规则。</p>
+</blockquote>
+<p><strong>稳定性的另一个技巧：router z-loss</strong>（ST-MoE，Zoph et al. 2022）：</p>
+<p>$$L_z = \frac{1}{B}\sum_{i=1}^{B}\Big(\log\sum_{j=1}^{N_E} e^{x_j^{(i)}}\Big)^2$$</p>
+<p>惩罚路由器 logits 的 log-sum-exp，把 logits 压小，系数取 0.001。动机是数值越大、舍入误差越大（论文指出 bf16 的舍入误差最坏可比 float32 大 65536 倍），路由器 logits 一大就容易引发不可恢复的训练不稳——和 <a href="09-memory-compute.html#97-flashattention分块与在线-softmax">9.7</a> 的"减最大值防溢出"同属数值问题。Switch Transformer 的对策更直接：只在路由器内部用 float32。</p>
+<h3 id="38-同样大小moe-真的比稠密模型好吗" class="anchored" data-num="3.8"><span class="clause">3.8</span><span class="htext">同样大小，MoE 真的比稠密模型好吗</span><button class="cite" type="button" data-ref="3.8" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：要看"同样"指的是什么。每个 token 的计算量相同时，MoE 明显更好；总参数相同时，稠密模型是上界，MoE 最多接近它。MoE 真正的卖点是用几分之一的算力，拿到接近同尺寸稠密模型的效果，代价是显存。</strong></p>
+<p><strong>① "同样大小"有三种意思</strong></p>
+<p>一个 MoE 模型有三个量可以拿来和稠密模型对齐，结论各不相同：</p>
+<table><caption><span class="fignum">表 3-25</span></caption>
+<thead>
+<tr>
+<th>对齐什么</th>
+<th>它代表什么</th>
+<th>结论</th>
+<th>主要证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>激活参数（每个 token 实际用到的参数）</td>
+<td>每个 token 的计算量</td>
+<td><strong>MoE 明显更好</strong></td>
+<td>② 的 Switch vs Dense</td>
+</tr>
+<tr>
+<td>总参数</td>
+<td>显存占用、能存多少东西</td>
+<td><strong>稠密 ≥ MoE</strong>，MoE 最多接近</td>
+<td>② ③ 的 Dense×16；④ 的 Mixture of Parrots</td>
+</tr>
+<tr>
+<td>总参数 + 训练算力 + 训练数据，三样全相同</td>
+<td>最严格的公平</td>
+<td>MoE 可以略好，但条件苛刻</td>
+<td>⑤ 的 Li et al. 2025</td>
+</tr>
+</tbody>
+</table>
+<p><strong>发布出来的比较通常哪个都没对齐。</strong> 新发布的 MoE 往往比"原来的模型"大得多：Mixtral 8x7B 共 46.7B，对照的 Mistral 7B 是 7B；DeepSeekMoE 16B 对照 DeepSeek 7B；Qwen2-57B-A14B 是从 Qwen2-7B 改造来的。MoE 赢了这种比较，也可能只是因为参数多，说明不了架构更好。Mixtral 论文说它在多数基准上追平或超过 Llama 2 70B，但两者训练数据不同，也不是受控对照。</p>
+<p><strong>② 一组受控实验：DeepSeekMoE 论文的验证实验</strong></p>
+<p>DeepSeekMoE 论文（Dai et al. 2024，arXiv 2401.06066）在小规模上做了一组很干净的对照：所有模型都是 9 层、隐藏维度 1280，用同一份语料训练 100B token，attention 部分完全一样，<strong>只有 FFN 不同</strong>。</p>
+<p>先定一个单位。<strong>"1 份"= 这个规模下一个标准稠密模型的 FFN</strong>（9 层加起来约 0.118B 参数）。各个模型的区别，只在 FFN 一共有几份、每个 token 用几份：</p>
+<ul>
+<li><strong>Dense×N</strong>：把 FFN 加宽到 N 份，每个 token 全部都用。所以 Dense×4 就是"FFN 是标准大小 4 倍的稠密模型"，总参数 = 激活参数 = 4 份。论文的实现方式是放 N 个标准大小、每个 token 都过的共享专家，按 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> 的切分等式，这和一个 N 倍宽的 FFN 完全等价。为了让对照只差 FFN，作者故意没按常见的 attention : FFN ≈ 1 : 2 去配比例，所以 Dense×16 是一个 FFN 特别胖的稠密模型。</li>
+<li><strong>Switch</strong>：16 个标准大小的专家，每个 token 选 1 个。</li>
+<li><strong>DeepSeekMoE 2B</strong>：1 个共享 + 63 个路由专家，每个只有 1/4 份；每个 token 过 1 个共享 + 7 个路由，共 8 个小专家 = 2 份。</li>
+</ul>
+<p>把论文表 1、表 2 和附录 B 表 9 里的模型排在一起（Pile loss 是在 Pile 验证集上的交叉熵，越低越好，见 <a href="06-cross-entropy.html#61-公式与直觉">6.1</a>）：</p>
+<table><caption><span class="fignum">表 3-26</span></caption>
+<thead>
+<tr>
+<th>模型</th>
+<th style="text-align: right;">FFN 共几份</th>
+<th style="text-align: right;">每 token 用几份</th>
+<th style="text-align: right;">FLOPs / 2K token</th>
+<th style="text-align: right;">Pile loss</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dense</td>
+<td style="text-align: right;">1 †</td>
+<td style="text-align: right;">1 †</td>
+<td style="text-align: right;">2.9T</td>
+<td style="text-align: right;">2.060</td>
+</tr>
+<tr>
+<td>Switch</td>
+<td style="text-align: right;">16 †</td>
+<td style="text-align: right;">1 †</td>
+<td style="text-align: right;">2.9T</td>
+<td style="text-align: right;">1.881</td>
+</tr>
+<tr>
+<td>Dense×4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">未报告</td>
+<td style="text-align: right;">1.908</td>
+</tr>
+<tr>
+<td>DeepSeekMoE 2B</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">4.3T</td>
+<td style="text-align: right;"><strong>1.808</strong></td>
+</tr>
+<tr>
+<td>Dense×16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">24.6T</td>
+<td style="text-align: right;"><strong>1.806</strong></td>
+</tr>
+</tbody>
+</table>
+<p>"FFN 共几份"决定总参数，"每 token 用几份"决定计算量。Dense、Switch 来自表 1，Dense×4 来自表 9，DeepSeekMoE 和 Dense×16 来自表 2（表 9 里也有）。</p>
+<p>† 表 1 只给了总参数（0.2B / 2.0B）和激活参数（都是 0.2B），这四个份数是按论文的配置说明推算的：所有 MoE 的专家总参数都是 16 份，Switch 和 Dense 的激活参数对齐。其余三行的份数直接来自表 2 和表 9 的专家数与专家相对大小。</p>
+<p>这张表可以读出三个比较：</p>
+<ol>
+<li><strong>计算量相同，MoE 完胜。</strong> Switch 和 Dense 每个 token 都只用 1 份 FFN，FLOPs 都是 2.9T；Switch 多出来的 15 份只占显存、不增加计算，loss 从 2.060 降到 1.881。</li>
+<li><strong>MoE 用一半计算量，赢过稠密。</strong> DeepSeekMoE 每个 token 用 2 份，Dense×4 用 4 份，loss 是 1.808 对 1.908，③ 里的 11 项指标 DeepSeekMoE 全胜。</li>
+<li><strong>总参数相同，稠密略好或打平。</strong> DeepSeekMoE 和 Dense×16 都是 16 份，loss 1.808 对 1.806，几乎一样；但 Dense×16 每个 token 用了 8 倍的 FFN，总 FLOPs 是 5.7 倍（24.6T / 4.3T）。论文自己把 Dense×16 称为 MoE 的"严格上界"，DeepSeekMoE 是"接近上界"，不是超过。</li>
+</ol>
+<p><strong>③ 总参数相同时，逐项看 benchmark</strong></p>
+<p>下表是表 2 和表 9 的全部 11 项指标，按论文的分类排列。三列按每 token 计算量从小到大排；每行加粗的是三者中最好的（Dense×4 一项也没拿到）：</p>
+<table><caption><span class="fignum">表 3-27</span></caption>
+<thead>
+<tr>
+<th>类别</th>
+<th>指标</th>
+<th style="text-align: right;">Dense×4</th>
+<th style="text-align: right;">DeepSeekMoE 2B</th>
+<th style="text-align: right;">Dense×16</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语言建模</td>
+<td>Pile loss（越低越好）</td>
+<td style="text-align: right;">1.908</td>
+<td style="text-align: right;">1.808</td>
+<td style="text-align: right;"><strong>1.806</strong></td>
+</tr>
+<tr>
+<td>理解与推理</td>
+<td>HellaSwag（0-shot）</td>
+<td style="text-align: right;">47.6</td>
+<td style="text-align: right;">54.8</td>
+<td style="text-align: right;"><strong>55.1</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>PIQA（0-shot）</td>
+<td style="text-align: right;">70.0</td>
+<td style="text-align: right;"><strong>72.3</strong></td>
+<td style="text-align: right;">71.9</td>
+</tr>
+<tr>
+<td></td>
+<td>ARC-easy（0-shot）</td>
+<td style="text-align: right;">43.9</td>
+<td style="text-align: right;">49.4</td>
+<td style="text-align: right;"><strong>51.9</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>ARC-challenge（0-shot）</td>
+<td style="text-align: right;">30.5</td>
+<td style="text-align: right;"><strong>34.3</strong></td>
+<td style="text-align: right;">33.8</td>
+</tr>
+<tr>
+<td>阅读理解</td>
+<td>RACE-middle（5-shot）</td>
+<td style="text-align: right;">42.4</td>
+<td style="text-align: right;">44.0</td>
+<td style="text-align: right;"><strong>46.3</strong></td>
+</tr>
+<tr>
+<td></td>
+<td>RACE-high（5-shot）</td>
+<td style="text-align: right;">30.7</td>
+<td style="text-align: right;">31.7</td>
+<td style="text-align: right;"><strong>33.0</strong></td>
+</tr>
+<tr>
+<td>代码</td>
+<td>HumanEval（Pass@1，0-shot）</td>
+<td style="text-align: right;">1.8</td>
+<td style="text-align: right;"><strong>4.9</strong></td>
+<td style="text-align: right;">4.3</td>
+</tr>
+<tr>
+<td></td>
+<td>MBPP（Pass@1，3-shot）</td>
+<td style="text-align: right;">0.2</td>
+<td style="text-align: right;">2.2</td>
+<td style="text-align: right;">2.2</td>
+</tr>
+<tr>
+<td>闭卷问答</td>
+<td>TriviaQA（EM，5-shot）</td>
+<td style="text-align: right;">9.9</td>
+<td style="text-align: right;"><strong>16.6</strong></td>
+<td style="text-align: right;">16.5</td>
+</tr>
+<tr>
+<td></td>
+<td>NaturalQuestions（EM，5-shot）</td>
+<td style="text-align: right;">3.0</td>
+<td style="text-align: right;">5.7</td>
+<td style="text-align: right;"><strong>6.3</strong></td>
+</tr>
+</tbody>
+</table>
+<p>DeepSeekMoE 对 Dense×16：稠密好 6 项，MoE 好 4 项，MBPP 持平。读这张表要注意三点：</p>
+<ul>
+<li><strong>差距都很小，而且互有胜负。</strong> 差距最大的是 ARC-easy（2.5 分）和 RACE-middle（2.3 分），其余都在 1.3 分以内。"稠密在多数项上略好"成立，但不是压倒性的。</li>
+<li><strong>小模型的部分分数接近地板。</strong> HumanEval 4–5%、MBPP 2%、NQ 6%，这么低的分数随机波动占比很大，单项胜负不宜过度解读。</li>
+<li><strong>这张表看不出"知识类追平、推理类落后"。</strong> 闭卷问答一胜一负，推理类也一胜一负，只有阅读理解两项都是稠密赢。④ 的知识/推理分化来自另一篇专门研究它的论文，不是从这里读出来的。</li>
+</ul>
+<p><strong>为什么稠密是上界。</strong> 接 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> 的切分等式：一层 MoE 的输出等于一个 $N \cdot w$ 宽的大 FFN，只是每个 token 把没被选中的那些组的激活强行置 0（再乘上门控 $g_i$）。稠密模型每个 token 都能用上全部槽位，MoE 每次只能用其中 k/N。参数一样多时，MoE 是在"少算"，不是在"多学"。</p>
+<p><strong>④ 知识和推理：Mixture of Parrots（Jelassi et al. 2025）</strong></p>
+<p>这篇论文专门比较 MoE 在两类任务上的表现，用 65B token 训练了一系列稠密模型和 MoE：</p>
+<table><caption><span class="fignum">表 3-28</span></caption>
+<thead>
+<tr>
+<th>实验</th>
+<th>发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定激活参数，只增加专家数</td>
+<td>记忆类（世界知识问答，如 TriviaQA、NQ）成绩持续上涨；推理类（常识推理、数学）很快饱和</td>
+</tr>
+<tr>
+<td>固定总参数</td>
+<td>世界知识题上，激活参数少得多的 MoE 大致追平稠密；常识推理和数学上，MoE 不如稠密</td>
+</tr>
+<tr>
+<td>理论构造（单层 Transformer）</td>
+<td>存在一类图连通性问题：某个宽度的专家，放多少个都解不了，而稍宽一点的稠密模型就能解。总参数相同时，专家数超过 $(\log N)^2$ 量级（$N$ 是输入序列长度，图就编码在序列里），MoE 就解不了稠密模型能解的题</td>
+</tr>
+</tbody>
+</table>
+<p>直觉是：存知识靠的是<strong>总共有多少个槽位</strong>（<a href="#32-ffn-是一张-key-value-查找表">3.2</a> 的 key-value 视角，MoE 可以便宜地加槽位）；推理靠的是<strong>每个 token 能动用多宽的计算</strong>，这由激活参数决定。反过来只加深度、不加参数的做法见 <a href="#39-循环-transformer反过来少参数多计算">3.9</a>，那里的结果正好是镜像：推理涨，知识不涨。</p>
+<p><strong>⑤ 三样资源全对齐：Li et al. 2025</strong></p>
+<p>最严格的问法是：总参数、训练算力、训练数据都相同，MoE 还能不能赢？Li et al. 2025 的答案是能，但有条件。</p>
+<ul>
+<li><strong>激活率要合适。</strong> 激活率 = 激活参数 / 总参数。2B 模型上，激活率在约 15%–48% 之间时 MoE 胜过同算力的稠密模型；最佳点约 20%，验证集 BPC（bits per character，每个字符的平均编码位数，越低越好，见 <a href="07-information-theory.html#73-单位与困惑度">7.3</a>）比同算力稠密模型低 0.0064，只比两倍算力的稠密模型高 0.0049。7B 模型上最佳点同样约 20%。</li>
+<li><strong>要多吃数据。</strong> 在 20% 激活率下，MoE 的优势依赖约 4.6 倍的训练数据。作者用重复使用数据（data reuse）的办法把数据量拉回到和稠密模型相同，才算做到"三样全相等"。</li>
+</ul>
+<p><strong>⑥ 直接切现成的稠密模型</strong></p>
+<p>另一个问法是：拿一个已经训好的稠密模型，把 FFN 切成专家，会怎样？MoEfication（Zhang et al. 2022）就是这么做的：每个 token 只用 10%–30% 的 FFN 参数，保住原模型 95% 以上的性能。结果比原模型略差，换来的是省算力。总参数没变，所以这也符合"稠密是上界"。</p>
+<p><strong>⑦ 本地部署怎么选</strong></p>
+<p>本地自己用时有两个约束，分别由两个量决定：</p>
+<ul>
+<li><strong>装不装得下，看总参数。</strong> 所有专家都要放进显存或内存。</li>
+<li><strong>跑得快不快，看激活参数。</strong> 一个人用基本是 batch = 1，解码速度卡在"每生成一个 token 要从显存读多少字节的权重"（<a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a>）。batch = 1 时 MoE 每层只读被选中的专家，读的量约等于激活参数（<a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④）。</li>
+</ul>
+<p>用 Qwen3 的三个模型算一笔账（参数量来自官方模型卡；int4 按 0.5 字节/参数估算，只算权重，忽略 KV cache 和量化的额外开销）：</p>
+<table><caption><span class="fignum">表 3-29</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">Qwen3-14B（稠密）</th>
+<th style="text-align: right;">Qwen3-30B-A3B（MoE）</th>
+<th style="text-align: right;">Qwen3-32B（稠密）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>总参数</td>
+<td style="text-align: right;">14.8B</td>
+<td style="text-align: right;">30.5B</td>
+<td style="text-align: right;">32.8B</td>
+</tr>
+<tr>
+<td>激活参数</td>
+<td style="text-align: right;">14.8B</td>
+<td style="text-align: right;">3.3B</td>
+<td style="text-align: right;">32.8B</td>
+</tr>
+<tr>
+<td>int4 权重占用</td>
+<td style="text-align: right;">≈ 7.4 GB</td>
+<td style="text-align: right;">≈ 15.3 GB</td>
+<td style="text-align: right;">≈ 16.4 GB</td>
+</tr>
+<tr>
+<td>每 token 要读的权重</td>
+<td style="text-align: right;">≈ 7.4 GB</td>
+<td style="text-align: right;">≈ 1.7 GB</td>
+<td style="text-align: right;">≈ 16.4 GB</td>
+</tr>
+<tr>
+<td>速度上限（假设带宽 1 TB/s）</td>
+<td style="text-align: right;">≈ 135 token/s</td>
+<td style="text-align: right;">≈ 600 token/s</td>
+<td style="text-align: right;">≈ 61 token/s</td>
+</tr>
+</tbody>
+</table>
+<p>实际速度会比上限低（attention、KV cache 也要读），但倍数关系大致成立。</p>
+<ul>
+<li><strong>和 Qwen3-14B 比：效果相当，MoE 多占一倍显存，换来 4 倍多的速度。</strong> Qwen3 技术报告称 Qwen3-30B-A3B-Base 与 Qwen3-14B-Base 表现相当。</li>
+<li><strong>和 Qwen3-32B 比：显存差不多，MoE 快约 10 倍，但效果通常更弱。</strong> 报告没有直接比较这两个；按 ②–④ 的规律，总参数相同时稠密更强。</li>
+</ul>
+<table><caption><span class="fignum">表 3-30</span></caption>
+<thead>
+<tr>
+<th>你的情况</th>
+<th>选哪个</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>显存刚好只够装一个模型（比如一张 24 GB 显卡）</td>
+<td>同样的显存，要效果选稠密，要速度选 MoE</td>
+</tr>
+<tr>
+<td>内存大、带宽或算力一般（大统一内存的 Mac，或"显卡 + 大容量内存"）</td>
+<td><strong>MoE 往往更好</strong>：装得下大的总参数，速度按激活参数算。llama.cpp 的 <code>--cpu-moe</code>（全部专家权重放 CPU 内存）、<code>--n-cpu-moe N</code>（前 N 层的专家放 CPU）可以只把 attention 等每个 token 都要用的部分留在 GPU</td>
+</tr>
+<tr>
+<td>内存很小（比如 8 GB）</td>
+<td>大 MoE 装不下，只能用小模型（稠密或小 MoE）</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>结论：MoE 换的是"算力 → 显存"，不是"同样大小更聪明"。</strong> 同样的显存，稠密模型更聪明；同样的效果，MoE 要多占显存，但每个 token 读得少、算得少，所以更快。本地部署看你卡在哪：显存装不下就选稠密，显存够、嫌慢就选 MoE。云端大 batch 服务时，MoE 用一小部分 FLOPs 拿到接近大稠密模型的效果；中等 batch 最不划算（见 <a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a> ④、<a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a>）。</p>
+</blockquote>
+<h3 id="39-循环-transformer反过来少参数多计算" class="anchored" data-num="3.9"><span class="clause">3.9</span><span class="htext">循环 Transformer：反过来，少参数、多计算</span><button class="cite" type="button" data-ref="3.9" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：循环 Transformer（looped / recurrent-depth Transformer）把同一组层反复跑很多遍，每一遍共享权重。参数只算一组层，计算量和"深度"按跑了几遍算。MoE（<a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）是"多参数、少计算"，循环正好反过来；它补的主要是推理，不是知识。</strong></p>
+<figure id="fig-looped-structure"><img src="../figures/looped-structure.png" alt="循环 Transformer 的结构：三列对比 2 层普通、2 层循环 3 次、6 层普通，循环模型的参数和 2 层一样，展开深度和 6 层一样"><figcaption><span class="fignum">图 3-5</span>循环 Transformer 的结构：三列对比 2 层普通、2 层循环 3 次、6 层普通，循环模型的参数和 2 层一样，展开深度和 6 层一样</figcaption></figure>
+<p><strong>① 结构</strong></p>
+<p>记号 $k \otimes L$（Saunshi et al. 2025）：一个 $k$ 层的块循环 $L$ 遍。它的参数只有 $k$ 层，展开深度是 $kL$ 层，每个 token 的计算量和 $kL$ 层的普通模型一样，因为每一遍都要实打实算一次。所以 <a href="09-memory-compute.html#93-为什么是-2--参数量-flops">9.3</a> 的"每 token 约 2 × 参数量 FLOPs"在这里要改成 2 × 展开后的参数量。</p>
+<p>和普通 Transformer、MoE 放在一起看：</p>
+<table><caption><span class="fignum">表 3-31</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>普通 Transformer</th>
+<th>MoE（<a href="#36-moe每层放很多个-ffn每个-token-只走几个">3.6</a>）</th>
+<th>循环 Transformer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>总参数（占显存、存知识）</td>
+<td>基准</td>
+<td>多得多</td>
+<td>少（只有一组层）</td>
+</tr>
+<tr>
+<td>每 token 计算量</td>
+<td>基准</td>
+<td>少（只走几个专家）</td>
+<td>多（一组层 × 遍数）</td>
+</tr>
+<tr>
+<td>主要补什么</td>
+<td>—</td>
+<td>记忆、知识（<a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ④）</td>
+<td>多步推理（下文 ②）</td>
+</tr>
+</tbody>
+</table>
+<p>实际的大模型不一定整段循环，常见的是下面这种三段式（Geiping et al. 2025）：</p>
+<figure id="fig-looped-three-stage"><img src="../figures/looped-three-stage.png" alt="三段式结构：前段 P 把 token 编进隐空间，循环块 R 反复调用 r 遍，前段输出 e 每一遍都重新喂给循环块，最后由后段 C 输出；Geiping et al. 的模型是 (2, 4, 2)，平均 r = 32 时展开 132 层"><figcaption><span class="fignum">图 3-6</span>三段式结构：前段 P 把 token 编进隐空间，循环块 R 反复调用 r 遍，前段输出 e 每一遍都重新喂给循环块，最后由后段 C 输出；Geiping et al. 的模型是 (2, 4, 2)，平均 r = 32 时展开 132 层</figcaption></figure>
+<p>$$e = P(x), \qquad s_i = R(e,\ s_{i-1}),\ \ i = 1, \dots, r, \qquad p = C(s_r)$$</p>
+<table><caption><span class="fignum">表 3-32</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$P$</td>
+<td>前段（prelude），几层普通 Transformer 层，把 token 编进隐空间，输出 $e$</td>
+</tr>
+<tr>
+<td>$R$</td>
+<td>循环块（recurrent block），被反复调用的那组层</td>
+</tr>
+<tr>
+<td>$s_i$</td>
+<td>第 $i$ 遍之后的隐状态；$s_0$ 是随机初始化的</td>
+</tr>
+<tr>
+<td>$C$</td>
+<td>后段（coda），几层普通层加输出头，从最后的 $s_r$ 预测下一个 token</td>
+</tr>
+<tr>
+<td>$r$</td>
+<td>循环遍数，训练时随机抽，测试时可以改</td>
+</tr>
+</tbody>
+</table>
+<p>两个细节：<strong>$e$ 每一遍都重新喂给循环块</strong>（输入注入），$s_0$ 用随机值。作者的解释是这样能让循环稳定，结果不依赖初始值；类比梯度下降，每一步都要用到数据，不能只看上一步的位置。他们的模型是 (2, 4, 2)，即前段 2 层、循环块 4 层、后段 2 层，隐藏维度 5280；参数约 1.5B 在前段和后段，1.5B 在循环块，0.5B 在 embedding，共 3.5B。平均循环 32 遍时，展开深度是 2 + 4 × 32 + 2 = 132 层。</p>
+<p>变体主要在"跑几遍"上：Universal Transformer（Dehghani et al. 2018）最早给每个位置加了动态停止；Ouro（Zhu et al. 2025）让整段 24 层循环 4 遍，每一遍后面接一个退出门，简单的输入可以提前停；Mixture-of-Recursions（Bae et al. 2025）用路由器给每个 token 分配不同的循环次数，相当于把 MoE 的路由从"宽度"挪到了"深度"。</p>
+<p><strong>② 要解决什么问题</strong></p>
+<p><strong>问题一：推理需要深度，不一定需要参数。</strong> 这是现在最主要的动机。Saunshi et al. 2025 在 Pile 上训练 250B token，对比三种模型：$k \otimes 1$（参数少、浅）、$k \otimes 24/k$（参数少、循环到 24 层深）、$24 \otimes 1$（24 层 1B 普通模型）。下图是 $k = 12$ 的结果：</p>
+<figure id="fig-looped-results"><img src="../figures/looped-results.png" alt="Saunshi et al. 2025 表 3 中 k = 12 的结果：12 层循环 2 次的模型在数学应用题（34.3）和推理原语（51.2）上超过 24 层普通模型（29.3、47.5），在闭卷问答（9.3 对 11.2）和开卷问答（30.8 对 33.9）上不如它"><figcaption><span class="fignum">图 3-7</span>Saunshi et al. 2025 表 3 中 k = 12 的结果：12 层循环 2 次的模型在数学应用题（34.3）和推理原语（51.2）上超过 24 层普通模型（29.3、47.5），在闭卷问答（9.3 对 11.2）和开卷问答（30.8 对 33.9）上不如它</figcaption></figure>
+<ul>
+<li><strong>闭卷问答</strong>（TriviaQA 这类直接考记住了什么）：循环几乎没帮上忙，8.2 → 9.3，离 24 层的 11.2 还差得远。知识要靠参数存。</li>
+<li><strong>推理原语</strong>（纯粹考多步推理的合成题）和<strong>数学应用题</strong>：循环模型反而<strong>超过</strong>参数多一倍的 24 层模型（51.2 对 47.5，34.3 对 29.3）。</li>
+<li><strong>困惑度</strong>介于两者之间：8.16 → 7.90，24 层是 7.40。</li>
+</ul>
+<p>参数更少时这个分化更明显：$4 \otimes 6$ 只有 24 层模型 1/6 的参数，推理原语 56.9，比 24 层模型的 47.5 还高；闭卷问答只有 6.7，是 24 层模型（11.2）的六成。</p>
+<p>这和 <a href="#38-同样大小moe-真的比稠密模型好吗">3.8</a> ④ 的 Mixture of Parrots 正好互为镜像：加专家（加参数）主要涨记忆，加循环（加深度）主要涨推理。论文还从理论上说明了为什么：很多推理问题可以用迭代算法解，迭代正好对应循环；他们证明 $m$ 步思维链（CoT）可以用 $m$ 遍循环来模拟（循环块需要略多几层和一点额外维度），所以每一遍循环可以看成一步"不写出来的思考"。</p>
+<p><strong>问题二：在隐空间里思考，不用多吐 token。</strong> 现在的推理模型靠生成更长的思维链来多花算力；循环模型改成在内部多转几圈。Geiping et al. 2025 的摘要列了三个好处：不需要专门的 CoT 训练数据，上下文窗口小也能用，还能表达不容易用文字说出来的推理。他们的 3.5B 模型（训练 800B token）测试时转的遍数越多，成绩越好，最多相当于 50B 参数模型的计算量：</p>
+<table><caption><span class="fignum">表 3-33</span></caption>
+<thead>
+<tr>
+<th>循环遍数 r</th>
+<th style="text-align: right;">4</th>
+<th style="text-align: right;">8</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">32</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ARC-Challenge</td>
+<td style="text-align: right;">28.0</td>
+<td style="text-align: right;">35.2</td>
+<td style="text-align: right;">37.7</td>
+<td style="text-align: right;">38.2</td>
+</tr>
+<tr>
+<td>HellaSwag</td>
+<td style="text-align: right;">43.5</td>
+<td style="text-align: right;">58.5</td>
+<td style="text-align: right;">64.7</td>
+<td style="text-align: right;">65.2</td>
+</tr>
+<tr>
+<td>MMLU</td>
+<td style="text-align: right;">23.4</td>
+<td style="text-align: right;">25.3</td>
+<td style="text-align: right;">31.3</td>
+<td style="text-align: right;">31.4</td>
+</tr>
+</tbody>
+</table>
+<p>（论文表 1，零样本。）从 16 遍到 32 遍几乎不再涨，多转的收益会饱和。</p>
+<p><strong>问题三：小模型拿到大模型的推理成绩。</strong> Ouro 1.4B 是 24 层循环 4 遍，预训练 7.7T token。论文表 7 拿它和 Qwen3-4B 比：</p>
+<table><caption><span class="fignum">表 3-34</span></caption>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">Qwen3-4B（普通）</th>
+<th style="text-align: right;">Ouro 1.4B（循环 4 遍）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参数</td>
+<td style="text-align: right;">4.0B</td>
+<td style="text-align: right;">1.4B</td>
+</tr>
+<tr>
+<td>每 token 计算量（粗算，相当于多大的普通模型）</td>
+<td style="text-align: right;">4B</td>
+<td style="text-align: right;">约 5.6B</td>
+</tr>
+<tr>
+<td>预训练 token</td>
+<td style="text-align: right;">36T</td>
+<td style="text-align: right;">7.7T</td>
+</tr>
+<tr>
+<td>MMLU（知识为主）</td>
+<td style="text-align: right;"><strong>73.19</strong></td>
+<td style="text-align: right;">67.35</td>
+</tr>
+<tr>
+<td>MMLU-Pro</td>
+<td style="text-align: right;"><strong>51.40</strong></td>
+<td style="text-align: right;">48.62</td>
+</tr>
+<tr>
+<td>HellaSwag</td>
+<td style="text-align: right;"><strong>75.66</strong></td>
+<td style="text-align: right;">74.29</td>
+</tr>
+<tr>
+<td>BBH（多步推理）</td>
+<td style="text-align: right;">70.95</td>
+<td style="text-align: right;"><strong>71.02</strong></td>
+</tr>
+<tr>
+<td>GSM8K（数学）</td>
+<td style="text-align: right;">72.86</td>
+<td style="text-align: right;"><strong>78.92</strong></td>
+</tr>
+<tr>
+<td>MATH500（数学）</td>
+<td style="text-align: right;">59.60</td>
+<td style="text-align: right;"><strong>82.40</strong></td>
+</tr>
+</tbody>
+</table>
+<p>规律和问题一一致：知识类 Ouro 落后，数学和多步推理领先。⚠️ 读这张表要注意比较口径：Ouro 每个 token 算 4 遍，计算量粗算约为 1.4B × 4 = 5.6B（embedding 不参与循环，实际略少），<strong>比 Qwen3-4B 还多</strong>，只是参数少；另一方面它的训练数据只有 Qwen3 的约 1/5。所以这张表说明的是"同样的参数，循环能换来更强的推理"，不是"同样的算力更强"。</p>
+<p>Ouro 还做了受控实验：循环模型和普通模型存知识的能力都约为 <strong>2 bit / 参数</strong>（和 <a href="08-knowledge-storage.html#82-容量2-bit--参数">8.2</a> 的结论一致），循环不增加知识容量，增加的是组合事实、多跳推理这类"运用知识"的能力。</p>
+<p><strong>问题四（较早的动机）：算法泛化和长度泛化。</strong> Universal Transformer 的出发点是：普通 Transformer 遇到比训练时更长的输入，连复制字符串这种 RNN 很容易做的事都做不好；在深度方向加入循环，就有了 RNN 那种"同一个操作反复做"的归纳偏置。之后，Yang et al. 2023 发现在上下文学习中模拟迭代算法时，循环模型只用不到 10% 的参数就和普通 Transformer 相当；Fan et al. 2024 用自适应步数的循环模型，明显改善了加法、奇偶校验这类有迭代解法的任务的长度泛化。</p>
+<p><strong>问题五：压缩现成模型。</strong> Relaxed Recursive Transformers（Bae et al. 2024）把训好的 Gemma 2B 改造成层层共享权重的循环模型，每一遍加一个小的 LoRA（<a href="10-post-training.html#109-lora只训练一个低秩的增量">10.9</a>）保留差异；得到的 1B 循环模型好于同尺寸的普通预训练模型，并能恢复原模型的大部分性能。</p>
+<p><strong>③ 训练和推理分开看</strong></p>
+<table><caption><span class="fignum">表 3-35</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>训练时</th>
+<th>推理时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>跑几遍</td>
+<td>每个样本随机抽遍数，测试时才能改。Geiping et al. 从对数正态-泊松分布里抽，平均 32 遍，偶尔抽到很多遍</td>
+<td>可以多转（测试时扩展算力），也可以提前停（Ouro 的退出门、Mixture-of-Recursions 的路由器）</td>
+</tr>
+<tr>
+<td>反向传播</td>
+<td>激活显存随遍数涨。Geiping et al. 只对最后 8 遍反传（截断反传，和 RNN 的做法一样），所以显存和总遍数无关</td>
+<td>没有</td>
+</tr>
+<tr>
+<td>稳定性</td>
+<td>比普通模型难训。Ouro 训练中发现 8 遍不稳定，改成 4 遍；Geiping et al. 发现小规模时各种初始化都行，到大规模就必须仔细选归一化和初始化</td>
+<td>—</td>
+</tr>
+<tr>
+<td>KV cache</td>
+<td>—</td>
+<td>每一遍的 attention 都会产生自己的 KV cache，Ouro 4 遍就是 4 倍。它的实验里，解码时只保留最后一遍的 cache，GSM8K 从 78.92 只掉到 78.85，cache 省 4 倍；只保留第一遍则崩到 18.73。prefill 阶段四遍都得保留</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>—</td>
+<td>计算量和延迟按展开深度算。除非循环块小到能放进片上缓存，否则每一遍都要从显存重新读一遍权重，batch = 1 时的速度和展开后的大模型差不多（按 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> 推算）。<strong>省的是显存，不是算力</strong></td>
+</tr>
+</tbody>
+</table>
+<p>一个 2026 年的小规模实验（Kolokolov 2026，4600 万到 1.1 亿参数）显示，训练时遍数怎么抽影响很大：如果抽样范围包含"只跑 1 遍"，后面几遍就退化成对第一遍的小修正；从 2 遍起抽，每一遍才保持完整一层的作用。</p>
+<p><strong>④ 局限</strong></p>
+<ul>
+<li><strong>知识不会因为多转几圈而变多。</strong> 容量按参数算，上面的闭卷问答和 Ouro 的 2 bit / 参数都说明了这点。要存更多知识，还得加参数（比如用 MoE）。</li>
+<li><strong>算力不省。</strong> 循环省参数、省显存，但不省 FLOPs 和延迟，还会多出 KV cache。</li>
+<li><strong>改造现成模型的收益过去一直不大，但 2026 年底已出现大规模突破。</strong> 2026 年的 LoopRes（Zhao et al. 2026）在摘要里说，以前把预训练模型微调成循环结构，收益只比普通 SFT 多一点；它声称自己的方法在 Qwen3-1.7B 上用 2 倍算力，比 SFT 高 29.1%，并在最大 30B 的模型上成立（只核对了摘要）。同期 Z.ai 的 GLM-5.4（见下文 ⑤）也走的是“已有底座继续训练改造成循环”的路线。</li>
+<li><strong>规模上限在 2026 年 11 月被打破，但多数闭源旗舰仍未公开证实。</strong> 2025 年到 2026 年中公开的循环模型大多停留在几 B 参数以内（如 Ouro 1.4B/2.6B、Huginn 3.5B）；到 2026 年 11 月底，开源权重已做到 26.4B（Inkling 2 Mini），严格对齐预算的学术预训练做到 69B（美团 Bai et al. 2026），公开明确采用循环架构的旗舰商用模型已达到 <strong>750B</strong>（Z.ai GLM-5.4）。至于其他闭源旗舰（如外界传闻 OpenAI GPT-6 Astra 采用类似设计）尚未获官方证实。</li>
+</ul>
+<p><strong>⑤ 和 MoE 结合与大规模实践（2026-11）</strong></p>
+<p>MoE 和循环在“参数 vs 计算”上正好互补，2026 年 11 月集中出现了一批数十 B 到 750B 规模的 Looped / Looped MoE 实践：</p>
+<table><caption><span class="fignum">表 3-36</span></caption>
+<thead>
+<tr>
+<th>模型 / 论文</th>
+<th style="text-align: right;">总参数量</th>
+<th>循环方式与要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>GLM-5.4</strong>（Z.ai 智谱，2026-11-23）</td>
+<td style="text-align: right;"><strong>750B</strong></td>
+<td>目前公开明确采用循环架构的最大旗舰模型。基于 GLM-5 底座继续训练改造，核心 28 层循环执行 2 遍；用门控渐进更新、混合 KV cache 与复用稀疏注意力索引解决大规模循环的稳定性与显存开销，官方称推理/编码能力对标 2T–3T 常规模型</td>
+</tr>
+<tr>
+<td><strong>Bai et al. 2026</strong>（美团，2026-11-25）</td>
+<td style="text-align: right;"><strong>69B</strong>（MLA）/ <strong>51B</strong>（KDA）</td>
+<td>严格对齐总参数与单 token FLOPs、从头预训练（1T tokens）的最大 Looped MoE 学术实验（详解见下）</td>
+</tr>
+<tr>
+<td><strong>LoopRes</strong>（Zhao et al. 2026-11）</td>
+<td style="text-align: right;">最高 <strong>30B</strong></td>
+<td>验证将现有开源预训练大模型改造成循环结构的上限</td>
+</tr>
+<tr>
+<td><strong>Inkling 2 Mini</strong>（Thinking Machines Lab，2026-11）</td>
+<td style="text-align: right;"><strong>26.4B</strong>（激活 ~3.4B / 等效 ~5.4B）</td>
+<td>开源权重 Looped MoE：24 个物理层按 <code>6 + 12 + 6</code> 排布，中间 12 层循环 3 遍得等效 48 层深度；NVFP4/MXFP8 混合量化约 20 GB，可在 32 GB 消费级设备上本地跑</td>
+</tr>
+<tr>
+<td>早期代表（Huginn、Ouro 等，2025）</td>
+<td style="text-align: right;">1.4B – 3.5B</td>
+<td>固定参数、增加测试时算力的早期小尺寸验证</td>
+</tr>
+</tbody>
+</table>
+<p><strong>美团 Bai et al. 2026（arXiv 2611.34276）的系统拆解</strong>：此前循环模型大多靠“多算几遍、增加 FLOPs”换效果；美团大模型团队（Shipeng Bai、Jianchao Tan 等）在<strong>严格等总参数（iso-parameter）+ 等单 token 计算量（iso-FLOP）</strong>的公平条件下，回答了 Looped MoE 怎么配才划算：</p>
+<ul>
+<li><strong>参数分配（Parameter Allocation）</strong>：单遍核心深度取总展开深度的约 <strong>25%–35%</strong>，把循环复用省下来的参数预算投入<strong>加容量但不增每 token 算力</strong>的地方——即在每层扩充更多路由专家（routed experts）以及配置更大的嵌入层。</li>
+<li><strong>信息流（Information Flow）</strong>：引入<strong>门控内循环状态更新（gated inner-loop state updates）</strong>和<strong>跨阶段残差连接（cross-stage residual connection）</strong>，缓解 MoE 层反复复用时的隐状态同质化与跨轮信息丢失，同时不增加 Top-k 路由开销。</li>
+<li><strong>跨架构结果</strong>：在 1T token 预训练下，<strong>69B MLA</strong>（多头潜在注意力，见 <a href="02-attention.html#211-mla把-kv-cache-再压一个数量级">2.11</a>）和 <strong>51B KDA</strong>（线性注意力变体）两个 Looped MoE 模型，在 4 个基准上的平均分比同参数、同算力的常规 MoE 基线分别高 <strong>1.16</strong> 和 <strong>2.29</strong> 个百分点。</li>
+</ul>
+<blockquote>
+<p><strong>MoE 和循环是两个方向相反的旋钮。</strong> MoE 加参数不加计算，换来知识；循环加计算不加参数，换来推理。知识按参数存（<a href="08-knowledge-storage.html#82-容量2-bit--参数">8.2</a>），推理按深度算。两者合用时，循环省下的层数参数正好可以拿去扩充 MoE 专家容量。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="02-attention.html"><span class="dir">← 上一章</span>2 Attention</a><a class="next" href="04-normalization-residual.html"><span class="dir">下一章 →</span>4 归一化与残差流</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>10 预训练之后 · Transformer 技术笔记</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+:root{
+  --paper:#E9EDEF; --panel:#F4F6F7; --panel-2:#DFE5E8;
+  --ink:#121A1F; --ink-2:#54606A; --ink-3:#7E8990;
+  --rule:#C9D2D7; --rule-soft:#D9E0E4;
+  --accent:#1C5876; --accent-soft:#E0EAF0;
+  --warn:#8E5D0B; --warn-soft:#F5EDDD;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --cjk:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,var(--cjk);
+  --rail:288px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{
+  margin:0;background:var(--paper);color:var(--ink);
+  font-family:var(--sans);font-size:16.5px;line-height:1.85;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+}
+
+/* ---------- 侧栏 ---------- */
+#rail{
+  position:fixed;inset:0 auto 0 0;width:var(--rail);
+  background:var(--panel);border-right:1px solid var(--rule);
+  display:flex;flex-direction:column;z-index:40;
+}
+.rail-head{position:relative;padding:22px 76px 14px 22px;border-bottom:1px solid var(--rule-soft)}
+#railcollapse{position:absolute;top:18px;right:14px;
+  font-family:var(--mono);font-size:12px;letter-spacing:.06em;line-height:1.2;
+  background:none;border:1px solid var(--rule);color:var(--ink-3);
+  padding:5px 8px;border-radius:4px;cursor:pointer}
+#railcollapse:hover{color:var(--accent);border-color:var(--accent)}
+#railcollapse:focus-visible,#railtoggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.rail-title{font-family:var(--mono);font-size:13px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--ink-3);margin:0 0 6px}
+.rail-sub{font-size:14.5px;font-weight:600;margin:0;line-height:1.45}
+.rail-meta{font-family:var(--mono);font-size:11.5px;color:var(--ink-3);margin-top:8px}
+#nav{overflow-y:auto;padding:14px 12px 40px;flex:1;scrollbar-width:thin}
+.nav-part{font-family:var(--mono);font-size:11px;letter-spacing:.16em;
+  color:var(--ink-3);text-transform:uppercase;margin:22px 10px 8px;
+  padding-top:12px;border-top:1px solid var(--rule-soft)}
+#nav a{display:flex;gap:10px;text-decoration:none;color:var(--ink-2);
+  padding:4px 10px;border-radius:3px;line-height:1.5;
+  border-left:2px solid transparent;margin-left:-2px}
+#nav a:hover{background:var(--panel-2);color:var(--ink)}
+#nav a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.nav-num{font-family:var(--mono);font-size:12px;color:var(--ink-3);
+  min-width:2.4em;flex-shrink:0;padding-top:1px}
+.nav-ch{font-size:14px;font-weight:600;margin-top:2px}
+.nav-sec{font-size:13px}
+.nav-sec .nav-num{padding-left:.7em}
+#nav a.on{color:var(--accent);background:var(--accent-soft);
+  border-left-color:var(--accent);font-weight:600}
+#nav a.on .nav-num{color:var(--accent)}
+#nav a.nav-ch.cur{color:var(--ink)}
+.rail-sub a{color:inherit;border:none}
+.rail-sub a:hover{color:var(--accent);background:none}
+
+/* ---------- 正文 ---------- */
+main{margin-left:var(--rail);padding:0 40px 30vh}
+.wrap{max-width:800px;margin:0 auto}
+.masthead{padding:64px 0 28px;border-bottom:2px solid var(--ink);margin-bottom:36px}
+.masthead h1{font-size:34px;line-height:1.25;margin:0 0 12px;letter-spacing:-.01em}
+.masthead p{color:var(--ink-2);font-size:15px;margin:0;max-width:60ch}
+.masthead .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+
+h1.part{font-family:var(--mono);font-size:12.5px;letter-spacing:.2em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  margin:76px 0 0;padding-bottom:10px;border-bottom:1px solid var(--rule)}
+h2.anchored,h3.anchored{position:relative;scroll-margin-top:24px}
+h2.anchored{font-size:25px;margin:44px 0 18px;line-height:1.35;letter-spacing:-.005em}
+h3.anchored{font-size:19px;margin:38px 0 14px;line-height:1.4}
+.clause{font-family:var(--mono);font-weight:400;color:var(--accent);
+  font-size:.72em;letter-spacing:.02em}
+@media (min-width:1300px){
+  .clause{position:absolute;right:calc(100% + 18px);top:.32em;
+    text-align:right;white-space:nowrap;color:var(--ink-3)}
+  h2.anchored .clause{top:.35em}
+}
+.clause::after{content:" "}
+@media (min-width:1300px){.clause::after{content:none}}
+.cite{margin-left:6px;vertical-align:.08em;
+  font-family:var(--mono);font-size:14px;line-height:1;
+  background:none;border:none;color:var(--rule);cursor:pointer;
+  padding:4px 6px;border-radius:3px;opacity:0}
+h2.anchored:hover .cite,h3.anchored:hover .cite,.cite:focus-visible{opacity:1}
+.cite:hover{color:var(--accent);background:var(--accent-soft)}
+.cite:focus-visible{outline:2px solid var(--accent);outline-offset:1px;opacity:1}
+.cite.done{color:var(--accent);opacity:1}
+@media (min-width:1300px){
+  .cite{position:absolute;left:calc(100% + 8px);top:.28em;margin-left:0}
+}
+
+p{margin:0 0 1.05em}
+strong{font-weight:650}
+a{color:var(--accent);text-decoration:none;
+  border-bottom:1px solid color-mix(in srgb,var(--accent) 32%,transparent)}
+a:hover{border-bottom-color:var(--accent);background:var(--accent-soft)}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
+
+ul,ol{padding-left:1.4em;margin:0 0 1.05em}
+li{margin:.3em 0}
+li.warn,p.warn{color:var(--warn)}
+p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
+  padding:.7em 1em;border-radius:0 3px 3px 0}
+
+blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
+  border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
+blockquote p{margin:0}
+
+hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
+
+/* ---------- 分页 ---------- */
+.crumb{font-family:var(--mono);font-size:12px;letter-spacing:.08em;margin:40px 0 0}
+.crumb a{color:var(--ink-3);border:none}
+.crumb a:hover{color:var(--accent);background:none}
+.pager{display:flex;gap:16px;margin:80px 0 0;padding-top:24px;border-top:1px solid var(--rule)}
+.pager a{display:block;max-width:48%;padding:12px 16px;border:1px solid var(--rule);border-radius:4px;
+  font-size:15px;line-height:1.5;color:var(--ink)}
+.pager a:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pager .dir{display:block;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;color:var(--ink-3);margin-bottom:2px}
+.pager .next{margin-left:auto;text-align:right}
+
+/* ---------- 表格 ---------- */
+table{border-collapse:collapse;width:100%;margin:1.3em 0 1.6em;font-size:14.8px;
+  line-height:1.6;font-variant-numeric:tabular-nums}
+th,td{padding:.5em .8em;text-align:left;border-bottom:1px solid var(--rule-soft);
+  vertical-align:top}
+thead th{font-family:var(--mono);font-size:11.5px;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--ink-3);font-weight:500;
+  border-bottom:1px solid var(--rule);white-space:nowrap}
+th .katex{text-transform:none;letter-spacing:normal}
+tbody tr:hover{background:var(--panel)}
+tbody tr:last-child td{border-bottom:none}
+th[style*="text-align: right"],td[style*="text-align: right"]{
+  font-family:var(--mono);font-size:14px;font-feature-settings:"tnum"}
+
+/* ---------- 代码 ---------- */
+code{font-family:var(--mono);font-size:.875em;background:var(--panel-2);
+  padding:.12em .38em;border-radius:3px}
+pre{background:var(--panel);border:1px solid var(--rule-soft);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:1.3em 0 1.6em;line-height:1.6}
+pre code{background:none;padding:0;font-size:13.2px}
+
+figure{margin:1.8em 0 2em}
+figure img{display:block;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:.9em;font-size:13.5px;color:var(--ink-3);text-align:center;line-height:1.6}
+figure[id],table[id]{scroll-margin-top:24px}
+caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);padding:0 0 .45em;line-height:1.5}
+.fignum{font-family:var(--mono);font-size:12px;letter-spacing:.04em;color:var(--ink-2);margin-right:.7em;white-space:nowrap}
+@media (prefers-color-scheme:dark){.img-light{display:none}}
+@media (prefers-color-scheme:light),(prefers-color-scheme:no-preference){.img-dark{display:none}}
+
+/* ---------- 数学 ---------- */
+.katex{font-size:1.04em}
+.katex-display{margin:1.4em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
+
+/* ---------- 顶部进度 ---------- */
+#bar{position:fixed;top:0;left:var(--rail);right:0;height:2px;z-index:50;
+  background:var(--accent);transform-origin:0 50%;transform:scaleX(0)}
+
+/* ---------- 移动端 ---------- */
+#railtoggle{display:none;position:fixed;left:14px;top:14px;z-index:60;
+  font-family:var(--mono);font-size:12px;letter-spacing:.1em;
+  background:var(--ink);color:var(--paper);border:none;
+  padding:10px 14px;border-radius:4px;cursor:pointer}
+#scrim{display:none;position:fixed;inset:0;background:rgba(18,26,31,.35);z-index:35}
+/* ---------- 宽屏：侧栏可收起 ---------- */
+@media (min-width:1021px){
+  #rail{transition:transform .22s ease,visibility .22s}
+  main,#bar{transition:margin-left .22s ease,left .22s ease}
+  body.rail-collapsed #rail{transform:translateX(-100%);visibility:hidden}
+  body.rail-collapsed main{margin-left:0}
+  body.rail-collapsed #bar{left:0}
+  body.rail-collapsed #railtoggle{display:block}
+}
+@media (max-width:1020px){
+  #railcollapse{display:none}
+  main{margin-left:0;padding:0 22px 30vh}
+  .masthead{padding-top:76px}
+  #bar{left:0}
+  #railtoggle{display:block}
+  #rail{transform:translateX(-100%);transition:transform .22s ease;width:min(320px,86vw)}
+  body.nav-open #rail{transform:none;box-shadow:0 0 40px rgba(18,26,31,.2)}
+  body.nav-open #scrim{display:block}
+  .clause{position:static!important}
+  .cite{display:none}
+}
+@media (max-width:640px){
+  body{font-size:16px}
+  .masthead h1{font-size:27px}
+  h2.anchored{font-size:22px}
+  table{font-size:13.5px}
+  th,td{padding:.45em .55em}
+}
+</style>
+</head>
+<body>
+<script>try{if(localStorage.getItem("notes-rail")==="collapsed")document.body.classList.add("rail-collapsed")}catch(e){}</script>
+<div id="bar"></div>
+<button id="railtoggle" type="button" aria-controls="rail" title="展开目录">目录</button>
+<div id="scrim"></div>
+<aside id="rail">
+  <div class="rail-head">
+    <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
+    <p class="rail-title">Reference</p>
+    <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+  </div>
+  <nav id="nav">
+<a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
+<div class="nav-part">第一部分：模型骨架</div>
+<a class="nav-ch" href="01-basics.html"><span class="nav-num">1</span><span class="nav-txt">基础概念</span></a>
+<a class="nav-ch" href="02-attention.html"><span class="nav-num">2</span><span class="nav-txt">Attention</span></a>
+<a class="nav-ch" href="03-ffn.html"><span class="nav-num">3</span><span class="nav-txt">FFN</span></a>
+<a class="nav-ch" href="04-normalization-residual.html"><span class="nav-num">4</span><span class="nav-txt">归一化与残差流</span></a>
+<div class="nav-part">第二部分：训练</div>
+<a class="nav-ch" href="05-backprop.html"><span class="nav-num">5</span><span class="nav-txt">梯度与反向传播</span></a>
+<div class="nav-part">第三部分：损失函数与信息论</div>
+<a class="nav-ch" href="06-cross-entropy.html"><span class="nav-num">6</span><span class="nav-txt">交叉熵</span></a>
+<a class="nav-ch" href="07-information-theory.html"><span class="nav-num">7</span><span class="nav-txt">信息论</span></a>
+<a class="nav-ch" href="08-knowledge-storage.html"><span class="nav-num">8</span><span class="nav-txt">知识存储在哪</span></a>
+<div class="nav-part">第四部分：推理工程</div>
+<a class="nav-ch" href="09-memory-compute.html"><span class="nav-num">9</span><span class="nav-txt">显存与算力</span></a>
+<div class="nav-part">第五部分：对齐</div>
+<a class="nav-ch cur" href="#10-预训练之后"><span class="nav-num">10</span><span class="nav-txt">预训练之后</span></a>
+<a class="nav-sec" href="#101-三段现在是四段"><span class="nav-num">10.1</span><span class="nav-txt">三段（现在是四段）</span></a>
+<a class="nav-sec" href="#102-rlhf-本体两步"><span class="nav-num">10.2</span><span class="nav-txt">RLHF 本体：两步</span></a>
+<a class="nav-sec" href="#103-dpo把两步合成一步"><span class="nav-num">10.3</span><span class="nav-txt">DPO：把两步合成一步</span></a>
+<a class="nav-sec" href="#104-三个需要纠正的流行说法"><span class="nav-num">10.4</span><span class="nav-txt">三个需要纠正的流行说法</span></a>
+<a class="nav-sec" href="#105-likelihood-displacement最反直觉的失败模式"><span class="nav-num">10.5</span><span class="nav-txt">Likelihood displacement：最反直觉的失败模式</span></a>
+<a class="nav-sec" href="#106-grpo-与-rlvr2025-年的转折"><span class="nav-num">10.6</span><span class="nav-txt">GRPO 与 RLVR：2025 年的转折</span></a>
+<a class="nav-sec" href="#107-现状与不确定的地方"><span class="nav-num">10.7</span><span class="nav-txt">现状与不确定的地方</span></a>
+<a class="nav-sec" href="#108-训练流水线每一步吃什么产出什么"><span class="nav-num">10.8</span><span class="nav-txt">训练流水线：每一步吃什么、产出什么</span></a>
+<a class="nav-sec" href="#109-lora只训练一个低秩的增量"><span class="nav-num">10.9</span><span class="nav-txt">LoRA：只训练一个低秩的增量</span></a>
+<div class="nav-part">第六部分：数学工具箱</div>
+<a class="nav-ch" href="11-math.html"><span class="nav-num">11</span><span class="nav-txt">用到的数学</span></a>
+<div class="nav-part">第七部分：评测</div>
+<a class="nav-ch" href="12-eval-statistics.html"><span class="nav-num">12</span><span class="nav-txt">评测统计：一个分数有多可信</span></a>
+<div class="nav-part">第八部分：可解释性</div>
+<a class="nav-ch" href="13-interpretability.html"><span class="nav-num">13</span><span class="nav-txt">可解释性：神经元能不能当解释单位</span></a>
+<a class="nav-ch" href="A-errata.html"><span class="nav-num"></span><span class="nav-txt">附录 A：勘误与易踩的坑</span></a>
+<a class="nav-ch" href="B-automation-limits.html"><span class="nav-num"></span><span class="nav-txt">附录 B：延伸——自动化的边界（非技术）</span></a>
+<a class="nav-ch" href="C-notation.html"><span class="nav-num"></span><span class="nav-txt">附录 C：符号速查</span></a>
+<a class="nav-ch" href="D-references.html"><span class="nav-num"></span><span class="nav-txt">附录 D：参考文献</span></a>
+<a class="nav-ch" href="E-future-directions.html"><span class="nav-num"></span><span class="nav-txt">附录 E：还没聊到、值得继续的方向</span></a>
+  </nav>
+</aside>
+<main>
+  <div class="wrap">
+    <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
+<h1 class="part">第五部分：对齐</h1>
+<h2 id="10-预训练之后" class="anchored" data-num="10"><span class="clause">10</span><span class="htext">预训练之后</span><button class="cite" type="button" data-ref="10" aria-label="复制章节引用">§</button></h2>
+<h3 id="101-三段现在是四段" class="anchored" data-num="10.1"><span class="clause">10.1</span><span class="htext">三段（现在是四段）</span><button class="cite" type="button" data-ref="10.1" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 10-1</span></caption>
+<thead>
+<tr>
+<th>阶段</th>
+<th>数据</th>
+<th>目标</th>
+<th>学什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>预训练</strong></td>
+<td>几十 TB 原始文本</td>
+<td>CE loss（见 <a href="06-cross-entropy.html#61-公式与直觉">6.1</a>）</td>
+<td>语言本身</td>
+</tr>
+<tr>
+<td><strong>SFT</strong></td>
+<td>几万~几十万条人写的问答</td>
+<td>还是 CE loss</td>
+<td><strong>格式</strong>：怎么当助手</td>
+</tr>
+<tr>
+<td><strong>偏好对齐</strong></td>
+<td>人类对回答的两两比较</td>
+<td>奖励最大化 + KL 约束</td>
+<td><strong>品味</strong>：哪个回答更好</td>
+</tr>
+<tr>
+<td><strong>RLVR</strong>（2025 起）</td>
+<td>可自动验证的题目</td>
+<td>正确性</td>
+<td><strong>推理</strong>：怎么想对</td>
+</tr>
+</tbody>
+</table>
+<p><strong>SFT 在数学上和预训练完全一样</strong>——都是 $-\log p(\text{下一个 token})$，只是数据换成对话格式。真正的新东西从第三段开始。</p>
+<p><strong>为什么需要 RL：验证比生成容易</strong></p>
+<p>这是整件事的支点。SFT 需要人<strong>写出</strong>标准答案，但让标注员写一篇高质量回答极贵，而且人写的未必是模型能达到的最好水平。让人<strong>判断</strong>"A 和 B 哪个更好"则便宜得多，一致性也高得多。</p>
+<p>$$\text{写一个好答案} \quad\gg\quad \text{判断两个答案孰优}$$</p>
+<blockquote>
+<p><strong>RLHF 的全部意义就是利用这个不对称：用廉价的比较信号，去优化昂贵的生成质量。</strong></p>
+</blockquote>
+<h3 id="102-rlhf-本体两步" class="anchored" data-num="10.2"><span class="clause">10.2</span><span class="htext">RLHF 本体：两步</span><button class="cite" type="button" data-ref="10.2" aria-label="复制章节引用">§</button></h3>
+<p><strong>第一步，训奖励模型</strong>。拿一个 LLM，把 LM head 换成输出单标量的头，用 Bradley-Terry 模型拟合人类偏好：</p>
+<p>$$P(y_w \succ y_l \mid x) = \sigma\big(r(x,y_w) - r(x,y_l)\big)$$</p>
+<p>其中 $y_w$（winner）是被偏好的回答、$y_l$（loser）是被排斥的回答，$\succ$ 读作"优于"，$\sigma(z) = \frac{1}{1+e^{-z}}$ 是 sigmoid 函数（<a href="11-math.html#111-微积分">11.1</a>）：奖励差为 0 时概率 0.5，差为 $+2$ 时 $\sigma(2) \approx 0.88$。这就是 Christiano et al. 2017 那套：先用逻辑函数把偏好概率表示成奖励之差，再对观测到的偏好做极大似然（即最小化 $-\log P$，完整损失见 <a href="#108-训练流水线每一步吃什么产出什么">10.8</a>）。</p>
+<p>注意公式的<strong>平移不变性</strong>：给 $r(x,y)$ 加上任意只依赖 prompt 的常数 $c(x)$，差值 $r(x,y_w) - r(x,y_l)$ 完全不变。奖励的绝对数值没有意义，只有同一 prompt 下的相对差值有意义——这一性质将在下一节 DPO 推导中直接消掉算不动的配分函数。</p>
+<p><strong>第二步，用 PPO 优化策略</strong>：</p>
+<p>$$\max_\pi \; \mathbb{E}_{x \sim \mathcal{D},\; y \sim \pi(\cdot \mid x)}\big[r(x,y)\big] - \beta\, D_{KL}\big(\pi \,\|\, \pi_{\text{ref}}\big)$$</p>
+<p>注意期望下标里的 $y \sim \pi(\cdot \mid x)$：<strong>回答 $y$ 必须由当前策略 $\pi$ 在线采样出来</strong>，这正是 PPO 必须边生成边训练的数学根源。那个 KL 项就是 <a href="07-information-theory.html#72-交叉熵用错概率去编码">7.2</a> 讲的 KL 散度，展开写就是 $D_{KL}(\pi \,\|\, \pi_{\text{ref}}) = \mathbb{E}_{y \sim \pi}\!\big[\log\frac{\pi(y|x)}{\pi_{\text{ref}}(y|x)}\big]$，所以合进期望里就等价于把每个样本的奖励改成 $r(x,y) - \beta\log\frac{\pi(y|x)}{\pi_{\text{ref}}(y|x)}$（即 <a href="#104-三个需要纠正的流行说法">10.4</a> 的 $\tilde r$）。$\pi_{\text{ref}}$ 是冻结的 SFT 模型，$\beta$ 控制拉力大小（$\beta \to 0$ 容易放飞、reward hacking；$\beta \to \infty$ 锁死在 $\pi_{\text{ref}}$ 学不动）。<strong>它防止模型为了刷高奖励而跑飞</strong>——奖励模型是个有缺陷的代理，放开优化必然被钻空子（reward hacking）。</p>
+<p>工程上要同时持有<strong>四个模型</strong>：策略、参考、奖励、价值（critic）。显存和复杂度都很高，这是 PPO 路线最大的痛点。完整的训练循环见 <a href="#108-训练流水线每一步吃什么产出什么">10.8</a>。</p>
+<h3 id="103-dpo把两步合成一步" class="anchored" data-num="10.3"><span class="clause">10.3</span><span class="htext">DPO：把两步合成一步</span><button class="cite" type="button" data-ref="10.3" aria-label="复制章节引用">§</button></h3>
+<p>推导只有三步：</p>
+<p><strong>① 解 KL 约束下的奖励最大化</strong>，最优策略有闭式解：</p>
+<p>$$\pi^*(y|x) = \frac{1}{Z(x)}\,\pi_{\text{ref}}(y|x)\exp\!\Big(\tfrac{1}{\beta}r(x,y)\Big), \qquad Z(x) = \sum_{y}\pi_{\text{ref}}(y|x)\exp\!\Big(\tfrac{1}{\beta}r(x,y)\Big)$$</p>
+<p>怎么推出来的？把 <a href="#102-rlhf-本体两步">10.2</a> 的目标除以 $-\beta$ 再配方，可改写成 $-\beta\,D_{KL}\big(\pi(\cdot|x) \,\|\, \pi^*(\cdot|x)\big) + \beta\log Z(x)$：后一项与 $\pi$ 无关，而 KL 散度恒 $\ge 0$、当且仅当 $\pi = \pi^*$ 时取 0，故 $\pi^*$ 是唯一全局最优解。配分函数 $Z(x)$ 要对<strong>所有可能的完整回答序列 $y$</strong> 求和（指数级空间），根本算不动。</p>
+<p><strong>② 反解出奖励</strong>：两边取对数整理即可：</p>
+<p>$$r(x,y) = \beta\log\frac{\pi^*(y|x)}{\pi_{\text{ref}}(y|x)} + \beta\log Z(x)$$</p>
+<p><strong>③ 代进 Bradley-Terry</strong>。关键在于 $\beta\log Z(x)$ 只依赖 prompt，两个回答相减时<strong>消掉了</strong>——那个算不动的配分函数就这么没了。</p>
+<p>$$\mathcal{L}_{\text{DPO}} = -\mathbb{E}\left[\log\sigma\left(\beta\log\frac{\pi_\theta(y_w|x)}{\pi_{\text{ref}}(y_w|x)} - \beta\log\frac{\pi_\theta(y_l|x)}{\pi_{\text{ref}}(y_l|x)}\right)\right]$$</p>
+<p>其中序列对数概率就是逐 token 累加：$\log \pi_\theta(y|x) = \sum_{t=1}^{|y|}\log \pi_\theta(y_t \mid x, y_{&lt;t})$。记隐式奖励 $\hat r_\theta(x,y) = \beta\log\frac{\pi_\theta(y|x)}{\pi_{\text{ref}}(y|x)}$，求导可得 DPO 梯度：</p>
+<p>$$\nabla_\theta \mathcal{L}_{\text{DPO}} = -\beta\,\mathbb{E}\Big[\underbrace{\sigma\big(\hat r_\theta(x,y_l) - \hat r_\theta(x,y_w)\big)}_{\text{判错越离谱，权重越大}}\Big(\nabla_\theta \log\pi_\theta(y_w|x) - \nabla_\theta \log\pi_\theta(y_l|x)\Big)\Big]$$</p>
+<p>直观含义非常干净：拉高 $y_w$ 的对数概率、压低 $y_l$ 的对数概率，且当前隐式奖励判反得越离谱，更新权重越大。这是一个<strong>纯监督式</strong>损失：不用采样、不用 critic、不用奖励模型，只要两个模型（策略 + 参考）。写起来跟普通分类没区别。</p>
+<h3 id="104-三个需要纠正的流行说法" class="anchored" data-num="10.4"><span class="clause">10.4</span><span class="htext">三个需要纠正的流行说法</span><button class="cite" type="button" data-ref="10.4" aria-label="复制章节引用">§</button></h3>
+<p class="warn"><strong>⚠️ ①"DPO 不需要奖励模型"——误导</strong></p>
+<p>因为不训练单独的显式奖励模型，一些人误以为 DPO 完全绕开了奖励建模。实际上它学的是一个<strong>隐式奖励模型</strong>：</p>
+<p>$$r_\theta(x,y) = \beta\log\frac{\pi_\theta(y|x)}{\pi_{\text{ref}}(y|x)}$$</p>
+<p>这就是论文标题 <em>Your Language Model is Secretly a Reward Model</em> 的意思——策略网络同时充当语言模型和隐式奖励。它没有消灭奖励建模，只是把奖励模型和策略<strong>合并成同一组参数</strong>。Bradley-Terry 假设一点没少，只是藏起来了。</p>
+<p class="warn"><strong>⚠️ ②"DPO 和 RLHF 等价"——只在最优点等价</strong></p>
+<p>PPO 里 KL 惩罚<strong>显式</strong>出现在奖励中：</p>
+<p>$$\tilde r(x,y) = r(x,y) - \beta\log\frac{\pi(y|x)}{\pi_{\text{ref}}(y|x)}$$</p>
+<p>DPO 的 KL 约束是<strong>隐式</strong>的——重参数化假设策略已取到最优形式，从而自动满足 KL 约束。但这只在最优解处成立，<strong>优化过程中并不主动约束中间迭代</strong>。</p>
+<blockquote>
+<p>这就是 DPO 比 PPO 更容易过拟合的原因：训练途中它可以任意跑偏，只有理论终点是对的。</p>
+</blockquote>
+<p class="warn"><strong>⚠️ ③"DPO 效果不输 PPO"——学术榜单如此，实测不然</strong></p>
+<p>ICML 2024 的系统研究（Xu et al.）结论很直接：<strong>DPO 存在根本性局限，PPO 在所有测试场景下都超过其他对齐方法</strong>，并在困难的代码竞赛任务上取得当时最好结果。</p>
+<p>具体局限：DPO 会找到<strong>利用分布外回答的有偏解</strong>，且对模型输出与偏好数据之间的<strong>分布偏移敏感</strong>。而 PPO 发挥好需要三个关键因素——优势归一化、大 batch、参考模型的 EMA 更新。</p>
+<p><strong>这解释了一个长期的观感差异</strong>：学术论文里 DPO 往往更好，工业界却坚持 PPO 路线。因为学术基准用固定的离线偏好数据集，正是 DPO 的舒适区；而 DPO 的软肋恰恰在"模型已经偏离数据分布之后怎么办"，这在真实的迭代训练里天天发生。</p>
+<h3 id="105-likelihood-displacement最反直觉的失败模式" class="anchored" data-num="10.5"><span class="clause">10.5</span><span class="htext">Likelihood displacement：最反直觉的失败模式</span><button class="cite" type="button" data-ref="10.5" aria-label="复制章节引用">§</button></h3>
+<p><strong>DPO 训练时，被偏好回答的概率经常是下降的。</strong> 叫 likelihood displacement（Razin et al. 2024）或 squeezing effect（Ren &amp; Sutherland 2024）。（下文的 $y^+, y^-$ 即前文的 $y_w, y_l$。）</p>
+<p><strong>机制</strong>：$y^+$ 和 $y^-$ 往往共享大量 token 和模式，压制 $y^-$ 会连带压低共享 token 的概率，把 $y^+$ 一起拖下去。而概率必须归一化，从两者身上抽走的质量<strong>必须跑到别处去</strong>——通常是偏好对之外那些"没见过"的回答上。从 <a href="#103-dpo把两步合成一步">10.3</a> 的损失公式看，DPO 只看对数概率之差 $\log\pi_\theta(y^+|x) - \log\pi_\theta(y^-|x)$：只要 $y^-$ 掉得比 $y^+$ 更快，<strong>两者概率同时下降照样能让 DPO loss 降低</strong>。</p>
+<p><strong>一个让人不安的例子</strong>：训练模型偏好 "No" 而非 "Never"，结果可以让 <strong>"Yes" 的概率大幅上升</strong>——概率质量转移到了含义完全相反的回答上。</p>
+<figure id="fig-dpo-displacement"><img src="../figures/dpo-displacement.png" alt="DPO 的 Likelihood displacement 玩具数值演示。左：训练偏好 No 优于 Never，DPO loss 从 0.69 降到 0.46，但好答案 No 的概率从 39.4% 被连带拖低到 33.0%，被排斥的 Never 从 37.5% 掉到 10.5%，抽出来的概率质量涌向未见过的 Yes（从 13.8% 飙升到 53.2%）。右：在 (log π(y_w), log π(y_l)) 平面上，DPO 等高线只依赖两者差值，优化轨迹往左下方走（两者同时下降）仍不断跨入更低 loss 区域"><figcaption><span class="fignum">图 10-1</span>DPO 的 Likelihood displacement 玩具数值演示。左：训练偏好 No 优于 Never，DPO loss 从 0.69 降到 0.46，但好答案 No 的概率从 39.4% 被连带拖低到 33.0%，被排斥的 Never 从 37.5% 掉到 10.5%，抽出来的概率质量涌向未见过的 Yes（从 13.8% 飙升到 53.2%）。右：在 (log π(y_w), log π(y_l)) 平面上，DPO 等高线只依赖两者差值，优化轨迹往左下方走（两者同时下降）仍不断跨入更低 loss 区域</figcaption></figure>
+<p><strong>在安全场景直接出事</strong>：该现象会降低模型对有害请求的拒答率，构成严重安全隐患。</p>
+<p><strong>还有个连锁反应</strong>：因为 $\frac{\partial \log \pi}{\partial \pi} = \frac{1}{\pi}$，在概率空间里损失对 $\pi^-$ 的梯度幅值正比于 $1/\pi^-$、对 $\pi^+$ 的正比于 $1/\pi^+$。随着 $\pi_\theta(y^-|x)$ 趋近于零，损失对 $\pi^-$ 的梯度绝对值急剧增大，而对 $\pi^+$ 的梯度越来越小——<strong>训练重心逐渐从"学好答案"滑向"打压坏答案"</strong>，而后者是个无底洞。</p>
+<p>这也解释了 DPO 常常损害数学和推理基准：那些任务只有极少数回答是对的，<strong>任何概率位移都是灾难性的</strong>。</p>
+<p>常见缓解手段：更小的学习率、CHES 分数筛样本、DPO-Shift、logits-SAM 等。</p>
+<h3 id="106-grpo-与-rlvr2025-年的转折" class="anchored" data-num="10.6"><span class="clause">10.6</span><span class="htext">GRPO 与 RLVR：2025 年的转折</span><button class="cite" type="button" data-ref="10.6" aria-label="复制章节引用">§</button></h3>
+<p>真正改变格局的不是 DPO，是 DeepSeek。</p>
+<p><strong>GRPO 砍掉了 critic</strong>。对同一 prompt 采样一组回答（通常 8~64 个），给每个打分，拿<strong>组内平均值</strong>当基准——高于均值的被强化，低于的被抑制：</p>
+<p>$$A_i = \frac{r_i - \text{mean}(\{r_1,\dots,r_G\})}{\text{std}(\{r_1,\dots,r_G\})}$$</p>
+<p>用组内归一化的奖励替换 PPO 的价值函数，同时保留 PPO 式的 token 级重要性采样和 KL 惩罚。<strong>四个模型变三个</strong>，显存和不稳定性都大幅下降。出自 DeepSeekMath（2024），因 DeepSeek-R1（2025 年 1 月）而广为人知。</p>
+<p><strong>RLVR 换掉了奖励模型本身</strong>——这一步更关键。R1-Zero 刻意不用神经奖励模型，因为大规模 RL 训练下必然出现 reward hacking：<strong>训得够久，模型总会找到奖励模型的漏洞</strong>。改用可验证奖励（答案正确性 + 格式合规）让训练过程难以被钻空子，同时把模型数进一步从三个降到两个（策略 + 参考）。</p>
+<figure id="fig-ppo-grpo-arch"><img src="../figures/ppo-grpo-arch.png" alt="PPO（RLHF）与 GRPO + RLVR 架构对比。上排 PPO 同时持有 4 个模型（策略与 Critic 训练，RM 与参考模型冻结），由 GAE 算出逐 token 不同的优势；下排 GRPO + RLVR 砍掉 Critic 与神经奖励模型只剩 2 个模型，对同一题采样 G 条回答由规则判分（例 G=4 时 r=[1,0,1,0] 经组内标准化得 A=[+1,-1,+1,-1]），整条回答共享同一个 A_i"><figcaption><span class="fignum">图 10-2</span>PPO（RLHF）与 GRPO + RLVR 架构对比。上排 PPO 同时持有 4 个模型（策略与 Critic 训练，RM 与参考模型冻结），由 GAE 算出逐 token 不同的优势；下排 GRPO + RLVR 砍掉 Critic 与神经奖励模型只剩 2 个模型，对同一题采样 G 条回答由规则判分（例 G=4 时 r=[1,0,1,0] 经组内标准化得 A=[+1,-1,+1,-1]），整条回答共享同一个 A_i</figcaption></figure>
+<p>对照 <a href="08-knowledge-storage.html#85-统一视角谁在增删信息">8.5</a> 那个视角，这里的转变是：<strong>从"让人判断好不好"变成"让机器判断对不对"</strong>。数学题、代码单测、形式化证明——正确性可自动验证，于是奖励信号既免费又不可作弊。</p>
+<p><strong>但边界很明确</strong>：GRPO 在"单次回答 + 单一可验证结果"上表现极好，在长序列的智能体任务上就吃力——<strong>信用分配问题</strong>。一个 agent 走了 50 步失败了，每一步都拿到同样的负信号，哪怕其中有些步是对的。</p>
+<h3 id="107-现状与不确定的地方" class="anchored" data-num="10.7"><span class="clause">10.7</span><span class="htext">现状与不确定的地方</span><button class="cite" type="button" data-ref="10.7" aria-label="复制章节引用">§</button></h3>
+<table><caption><span class="fignum">表 10-2</span></caption>
+<thead>
+<tr>
+<th>方法</th>
+<th>适用</th>
+<th>现状</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SFT</td>
+<td>打底</td>
+<td>必备</td>
+</tr>
+<tr>
+<td>DPO 及变体</td>
+<td>轻量对齐、开源微调</td>
+<td>广泛使用，但需防位移</td>
+</tr>
+<tr>
+<td>PPO</td>
+<td>通用偏好对齐</td>
+<td>前沿实验室的主力</td>
+</tr>
+<tr>
+<td>GRPO + RLVR</td>
+<td>推理能力</td>
+<td>训练推理和智能体模型的默认起点</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ <strong>不确定的部分</strong>：各家实验室的确切配方都不公开。上面那篇论文说 ChatGPT 和 Claude 用 reward-based 方法，但那是 2024 年的外部推测。公开的只有 Constitutional AI / RLAIF 那条线——用 AI 反馈替代部分人类标注。</p>
+<p><strong>一个仍未解决的问题</strong>：RLVR 在可验证领域效果惊人，但"写得好""有帮助""诚实"这些<strong>恰恰无法自动验证</strong>。所以偏好学习不会被取代，两条路会并存——如何把 RLVR 的可靠性带到不可验证的领域，是现在最活跃的开放问题。</p>
+<p><strong>接回 <a href="08-knowledge-storage.html#85-统一视角谁在增删信息">8.5</a> 的统一视角</strong>：</p>
+<blockquote>
+<p><strong>预训练是压缩语料，对齐是在压缩结果上做筛选。</strong> 前者决定模型知道什么，后者决定它说什么。</p>
+</blockquote>
+<p>而 RLVR 是第三种东西——它不筛选，它<strong>探索</strong>：模型自己生成候选、自己验证、自己强化。<strong>这是三段里唯一能产生训练数据中不存在的解法的阶段。</strong></p>
+<h3 id="108-训练流水线每一步吃什么产出什么" class="anchored" data-num="10.8"><span class="clause">10.8</span><span class="htext">训练流水线：每一步吃什么、产出什么</span><button class="cite" type="button" data-ref="10.8" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：<a href="#101-三段现在是四段">10.1</a>–<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a> 讲的是每种方法"为什么"，这一节讲"怎么跑"。四种方法的根本差别在数据从哪来：SFT 和 DPO 吃</strong>现成的离线数据<strong>，一步就是一次前向加反向；PPO 和 GRPO 要</strong>先让当前模型自己生成<strong>再打分，一步里要先跑一大轮推理。</strong></p>
+<p><strong>总览</strong></p>
+<pre><code>预训练底座
+   │  ① SFT：示范回答（人写或强模型写）
+   ▼
+SFT 模型（= 后面所有阶段的起点，也是参考模型 π_ref）
+   ├─ ②a 训奖励模型 RM（人类两两比较）──→ ③ PPO：生成 → RM 打分 → 更新
+   ├─ ②b DPO：离线偏好对，直接更新
+   └─ ②c GRPO + RLVR：可验证的题目，生成一组 → 规则打分 → 更新
+                                  ↓
+                    对齐后的模型（各路线可以多轮迭代、混合使用）
+</code></pre>
+<p><strong>① SFT：和预训练只差一个 loss mask</strong></p>
+<table><caption><span class="fignum">表 10-3</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入</td>
+<td>(prompt, 示范回答)，按模型的<strong>对话模板</strong>拼成一条序列</td>
+</tr>
+<tr>
+<td>损失</td>
+<td>交叉熵（<a href="06-cross-entropy.html#61-公式与直觉">6.1</a>），<strong>只算回答部分的 token</strong></td>
+</tr>
+<tr>
+<td>产出</td>
+<td>SFT 模型</td>
+</tr>
+</tbody>
+</table>
+<p>对话模板就是 <a href="01-basics.html#12-词表256128-的含义">1.2</a> 提到的特殊控制符。Gemma 官方文档给的格式：</p>
+<pre><code>&lt;start_of_turn&gt;user
+把这句话翻译成英文：猫在睡觉&lt;end_of_turn&gt;
+&lt;start_of_turn&gt;model
+The cat is sleeping.&lt;end_of_turn&gt;
+</code></pre>
+<p><strong>loss mask</strong>：整条序列一起前向，但只有 <code>model</code> 那一轮的 token 计入 loss。Llama 2 论文的说法是把用户 prompt 部分的 loss 置零，只在回答 token 上反向传播。HuggingFace TRL 的 <code>SFTTrainer</code> 里对应两个开关：对话数据用 <code>assistant_only_loss=True</code>（需要对话模板里标好回答的位置），prompt-completion 数据默认就只算 completion。</p>
+<p><strong>packing</strong>：SFT 样本长短不一，补齐到同一长度会浪费大量算力（Krell et al. 2021 统计，最多一半的 token 是填充）。做法是把多条短样本拼进一条长序列。⚠️ 拼接后必须改注意力 mask，让每条样本只看自己，否则样本之间会互相"串"（论文称 cross-contamination），<strong>只插分隔符防不住</strong>。</p>
+<figure id="fig-sft-masks"><img src="../figures/sft-masks.png" alt="SFT 的两种 Mask。左：Loss Mask 示意，整条对话序列全部参与前向，但 prompt 与控制头的 loss 置零，仅 model 回答部分计入 CE loss 并回传梯度。右：两条短样本拼接（packing）时的注意力 Mask，普通因果下三角会让样本 b 偷看样本 a（红框 cross-contamination），必须改为块对角因果 Mask 才能隔离"><figcaption><span class="fignum">图 10-3</span>SFT 的两种 Mask。左：Loss Mask 示意，整条对话序列全部参与前向，但 prompt 与控制头的 loss 置零，仅 model 回答部分计入 CE loss 并回传梯度。右：两条短样本拼接（packing）时的注意力 Mask，普通因果下三角会让样本 b 偷看样本 a（红框 cross-contamination），必须改为块对角因果 Mask 才能隔离</figcaption></figure>
+<p><strong>数据要多少</strong>：</p>
+<table><caption><span class="fignum">表 10-4</span></caption>
+<thead>
+<tr>
+<th>例子</th>
+<th>规模</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>InstructGPT（2022）</td>
+<td>约 1.3 万条 prompt，训 16 个 epoch</td>
+<td>1 个 epoch 后验证 loss 就开始过拟合，但多训几轮对奖励分和人类偏好仍有帮助</td>
+</tr>
+<tr>
+<td>LIMA（2023）</td>
+<td><strong>1000 条</strong>精选样本，65B 模型</td>
+<td>提出"表层对齐假说"：知识和能力几乎都在预训练里学到，对齐只是教模型该用哪种格式回答</td>
+</tr>
+<tr>
+<td>Llama 2（2023）</td>
+<td>27,540 条</td>
+<td>小节标题就叫"Quality Is All You Need"——少而精胜过多而杂</td>
+</tr>
+</tbody>
+</table>
+<p>这和 <a href="#109-lora只训练一个低秩的增量">10.9</a> 的结论互相印证：SFT 主要改格式和行为，不是灌知识，所以数据不必多，LoRA 也够用。</p>
+<p><strong>②a + ③ RLHF（PPO）：四个模型、两种计算</strong></p>
+<p><strong>训奖励模型</strong>（InstructGPT 的做法）：每个 prompt 让标注员给 K = 4~9 个回答排序，一次产生 $\binom{K}{2}$ 对比较。损失就是 <a href="#102-rlhf-本体两步">10.2</a> 的 Bradley-Terry，按比较对数平均：</p>
+<p>$$\text{loss}(\theta) = -\frac{1}{\binom{K}{2}}\,\mathbb{E}_{(x, y_w, y_l)}\Big[\log\sigma\big(r_\theta(x, y_w) - r_\theta(x, y_l)\big)\Big]$$</p>
+<p>同一个 prompt 的全部 $\binom K2$ 对放在同一个 batch 元素里训练，免得同一个回答被反复当作独立样本而过拟合。InstructGPT 只用 6B 的奖励模型（175B 的训练不稳定）。</p>
+<p><strong>PPO 循环</strong>，每一轮：</p>
+<pre><code>① 生成：策略模型对一批 prompt 采样回答            ← 推理，大头时间在这
+② 打分：奖励模型给整条回答打一个分
+        参考模型算每个 token 的 log 概率 → 每 token 的 KL 惩罚
+        价值模型（critic）估计每个 token 位置的期望回报
+③ 优势：用 GAE 把&quot;奖励 − 价值&quot;摊到每个 token 上
+④ 更新：用 PPO 的截断目标更新策略，同时更新价值模型
+</code></pre>
+<p>优势估计用 GAE（Schulman et al. 2015），每个 token 的 TD 残差 $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$，再按 $\gamma\lambda$ 加权累加：</p>
+<p>$$\hat A_t = \sum_{l=0}^{\infty}(\gamma\lambda)^l\,\delta_{t+l}$$</p>
+<p>落到 LLM 语境里：状态 $s_t = (x, y_{&lt;t})$ 是 prompt 加已生成前缀，动作 $a_t = y_t$ 是第 $t$ 个 token；<strong>奖励模型只在最后一个 token $T$ 给一个总分</strong>，中间步（$t &lt; T$）的即时奖励只有每 token 的 KL 惩罚 $r_t = -\beta\log\frac{\pi_\theta(y_t \mid s_t)}{\pi_{\text{ref}}(y_t \mid s_t)}$，到末尾才加上 $r_{\text{RM}}(x,y)$，且折扣因子 $\gamma$ 通常取 1。展开两个极端就明白 $\lambda$ 的含义：$\lambda = 0$ 时只剩首项 $\hat A_t = \delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$（只看一步，方差小、偏差大）；$\lambda = 1$ 时中间项 $V(s_{t+1}), V(s_{t+2}),\dots$ 全部伸缩抵消，变成 $\sum_{l=0}^{T-t}\gamma^l r_{t+l} - V(s_t)$（看到底，偏差小、方差大）。</p>
+<p>更新用 PPO 的截断目标（Schulman et al. 2017，<strong>最大化</strong>；实现时取负号当 loss）：</p>
+<p>$$L^{\text{CLIP}} = \hat{\mathbb{E}}_t\Big[\min\big(\rho_t \hat A_t,\; \text{clip}(\rho_t, 1-\epsilon, 1+\epsilon)\,\hat A_t\big)\Big], \qquad \rho_t = \frac{\pi_\theta(a_t \mid s_t)}{\pi_{\theta_{\text{old}}}(a_t \mid s_t)}$$</p>
+<p>其中 $\pi_{\theta_{\text{old}}}$ 是采样这批回答时的旧策略快照：同一批采样数据通常要做多个 mini-batch 梯度步更新，第一步时 $\rho_t = 1$，随后 $\pi_\theta$ 逐渐偏离 $\pi_{\theta_{\text{old}}}$，截断才开始起作用。ε 常取 0.2：如果新旧策略的概率比已经朝<strong>有利方向</strong>超出 [0.8, 1.2]（优势为正时比值 &gt; 1.2，优势为负时比值 &lt; 0.8），目标曲线变平、不再贡献梯度，防止一步走太远；朝不利方向偏离则不截断、照常修正。（PPO 论文把这个比值记作 $r_t(\theta)$，这里改记 $\rho_t$，免得和奖励 r 混淆。）</p>
+<figure id="fig-ppo-clip"><img src="../figures/ppo-clip.png" alt="PPO 截断目标 L^CLIP 函数曲线（ε = 0.2）。左：Â_t &gt; 0（好动作）时 ρ_t &gt; 1.2 被拉平不再推高，ρ_t &lt; 0.8 照常拉回；橙色点划线示出 DAPO 的 Clip-Higher（放宽上限到 1.28）。右：Â_t &lt; 0（坏动作）时 ρ_t &lt; 0.8 被拉平防止一步压崩，ρ_t &gt; 1.2 照常惩罚"><figcaption><span class="fignum">图 10-4</span>PPO 截断目标 L^CLIP 函数曲线（ε = 0.2）。左：Â_t &gt; 0（好动作）时 ρ_t &gt; 1.2 被拉平不再推高，ρ_t &lt; 0.8 照常拉回；橙色点划线示出 DAPO 的 Clip-Higher（放宽上限到 1.28）。右：Â_t &lt; 0（坏动作）时 ρ_t &lt; 0.8 被拉平防止一步压崩，ρ_t &gt; 1.2 照常惩罚</figcaption></figure>
+<table><caption><span class="fignum">表 10-5</span></caption>
+<thead>
+<tr>
+<th>PPO 要同时持有的模型</th>
+<th>训练吗</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>策略（policy）</td>
+<td>✅</td>
+<td>生成回答，被优化的对象</td>
+</tr>
+<tr>
+<td>价值（critic）</td>
+<td>✅</td>
+<td>估计期望回报，算优势</td>
+</tr>
+<tr>
+<td>参考（reference）</td>
+<td>❌</td>
+<td>冻结的 SFT 模型，算 KL</td>
+</tr>
+<tr>
+<td>奖励（reward）</td>
+<td>❌</td>
+<td>给回答打分</td>
+</tr>
+</tbody>
+</table>
+<p>InstructGPT 的具体设置：KL 系数 β = 0.02（惩罚是逐 token、相对 SFT 模型算的）；"PPO-ptx" 变体在目标里混入预训练数据的似然项（系数 γ = 27.8），用来缓解对齐后在公开 NLP 基准上的退化。最有名的结果：1.3B 的 InstructGPT 回答，比 175B 的 GPT-3 更受标注员偏好，参数少 100 倍。</p>
+<p>Llama 2 没有一上来就用 PPO：前几轮只用<strong>拒绝采样微调</strong>（每个 prompt 采样多个回答，挑奖励最高的当 SFT 数据再训），之后才在拒绝采样的 checkpoint 上叠加 PPO；奖励模型也拆成了"有用性"和"安全性"两个。</p>
+<p><strong>②b DPO：一步就是一次有监督训练</strong></p>
+<table><caption><span class="fignum">表 10-6</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入</td>
+<td>离线偏好数据 $(x, y_w, y_l)$：同一 prompt 的一好一坏两个回答</td>
+</tr>
+<tr>
+<td>需要的模型</td>
+<td>策略（训练）+ 参考（冻结的 SFT 模型）</td>
+</tr>
+<tr>
+<td>每一步</td>
+<td>4 次前向：策略和参考各对 $y_w$、$y_l$ 算一次序列 log 概率；然后代入 <a href="#103-dpo把两步合成一步">10.3</a> 的损失反向</td>
+</tr>
+<tr>
+<td>不需要</td>
+<td>生成、奖励模型、价值模型</td>
+</tr>
+</tbody>
+</table>
+<p>参考模型对数据集的 log 概率可以<strong>预先算好存起来</strong>，训练时只剩策略的两次前向。论文默认 β = 0.1（摘要任务用 0.5），学习率 1e-6。</p>
+<p>正因为不生成，DPO 只能在<strong>数据集已有的回答</strong>上学——这就是 <a href="#104-三个需要纠正的流行说法">10.4</a> 说的"模型偏离数据分布之后怎么办"的根源。实践中常见的补救是<strong>在线/迭代 DPO</strong>（工程做法，这里不展开具体论文）：用当前模型重新采样回答、打分、组成新的偏好对，再训一轮，本质上是把生成又加了回来。</p>
+<p><strong>②c GRPO + RLVR：规则打分、组内比较</strong></p>
+<table><caption><span class="fignum">表 10-7</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入</td>
+<td>有标准答案的题目（数学、代码、可自动判对错的任务）</td>
+</tr>
+<tr>
+<td>需要的模型</td>
+<td>策略（训练）+ 参考（冻结）；<strong>没有价值模型</strong>；RLVR 下<strong>也没有奖励模型</strong></td>
+</tr>
+<tr>
+<td>每一步</td>
+<td>每道题生成一组 G 个回答 → 规则判分 → 组内标准化得到优势 → 更新</td>
+</tr>
+</tbody>
+</table>
+<p>DeepSeekMath 的 GRPO 目标（式 (3)）在 PPO 截断目标的基础上改了三处：</p>
+<p>$$\mathcal{J}_{\text{GRPO}} = \mathbb{E}\Bigg[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\Big\{\min\big(\rho_{i,t}\hat A_{i,t},\;\text{clip}(\rho_{i,t}, 1-\varepsilon, 1+\varepsilon)\hat A_{i,t}\big) - \beta\,\mathbb{D}_{KL}\big[\pi_\theta \,\|\, \pi_{\text{ref}}\big]\Big\}\Bigg]$$</p>
+<table><caption><span class="fignum">表 10-8</span></caption>
+<thead>
+<tr>
+<th>和 PPO 比</th>
+<th>GRPO 的做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>优势怎么来</td>
+<td>不要价值模型，用同一题 G 个回答的奖励做组内标准化：$\hat A_{i,t} = \frac{r_i - \text{mean}(\mathbf r)}{\text{std}(\mathbf r)}$，回答里每个 token 都用这一个值（<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>）</td>
+</tr>
+<tr>
+<td>KL 放在哪</td>
+<td><strong>直接加进损失</strong>，而不是像 PPO 那样扣在奖励里</td>
+</tr>
+<tr>
+<td>KL 怎么估</td>
+<td>用 Schulman $k_3$ 估计量：$\frac{\pi_{\text{ref}}}{\pi_\theta} - \log\frac{\pi_{\text{ref}}}{\pi_\theta} - 1$（逐 token 算），无偏且恒 $\ge 0$</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么这个 KL 估计量既恒非负又无偏</strong>（记 $u = \pi_{\text{ref}}/\pi_\theta$）：由基本不等式 $\log u \le u - 1$（$u &gt; 0$），$u - \log u - 1 \ge 0$ 对每个 token 恒成立（对比朴素估计量 $-\log u$ 在单样本上可能为负、方差更大）；而在采样分布 $y \sim \pi_\theta$ 下，$\mathbb{E}[u] = \sum_y \pi_\theta(y)\frac{\pi_{\text{ref}}(y)}{\pi_\theta(y)} = \sum_y \pi_{\text{ref}}(y) = 1$，刚好与末尾的 $-1$ 抵消，期望严格等于 $\mathbb{E}[-\log u] = D_{KL}(\pi_\theta \,\|\, \pi_{\text{ref}})$。</p>
+<p>公式里的 $\frac{1}{|o_i|}$ 和 $\text{std}(\mathbf r)$ 也正是下面 Dr. GRPO 批评的两个偏差来源：当一条回答答错（$\hat A_i &lt; 0$）时，写得越长（$|o_i|$ 越大），每个 token 分摊到的负权重 $\frac{\hat A_i}{|o_i|}$ 越小，反而诱导错误回答越写越长；而极难或极易的题目组内 $\text{std}(\mathbf r)$ 极小，除法会把极少数翻盘样本的梯度放大几十倍。</p>
+<p>DeepSeekMath 的超参数：学习率 1e-6，KL 系数 0.04，<strong>每题采样 64 个回答</strong>，最大长度 1024，batch 1024；每轮探索之后策略只更新一次。（论文也给了"过程监督"版本：用过程奖励模型给每一步打分，优势按步累加。）</p>
+<p><strong>奖励怎么定</strong>：DeepSeek-R1-Zero 只用两种规则奖励——<strong>准确性</strong>（答案对不对）和<strong>格式</strong>（推理过程是否放在 <code>&lt;think&gt;</code> 和 <code>&lt;/think&gt;</code> 之间），刻意不用神经网络奖励模型，因为它会被 reward hacking。</p>
+<p><strong>GRPO 的已知偏差和修补</strong></p>
+<table><caption><span class="fignum">表 10-9</span></caption>
+<thead>
+<tr>
+<th>工作</th>
+<th>发现</th>
+<th>改法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dr. GRPO（Liu et al. 2025）</td>
+<td>除以 $\lvert o_i \rvert$ 让长的错误回答受罚更轻 → 错误回答越写越长；除以 std 让太容易或太难的题权重偏大</td>
+<td>去掉这两个归一化</td>
+</tr>
+<tr>
+<td>DAPO（Yu et al. 2025）</td>
+<td>训练中熵塌缩、长回答梯度被稀释等问题</td>
+<td>Clip-Higher（放宽截断上限）、动态采样（丢掉全对或全错的组）、token 级损失、超长回答的奖励整形；Qwen2.5-32B 底座上 AIME 2024 达到 50 分</td>
+</tr>
+<tr>
+<td>RLOO 等（Ahmadian et al. 2024）</td>
+<td>在 RLHF 场景下 PPO 的很多组件是多余的</td>
+<td>更简单的 REINFORCE 式方法（留一法基线），效果超过 PPO 和 DPO</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一个完整的例子：DeepSeek-R1 的四段流水线</strong></p>
+<pre><code>DeepSeek-V3-Base
+  │ ① 冷启动 SFT：少量长思维链示范，解决 R1-Zero 可读性差、语言混杂的问题
+  │ ② 推理导向的 RL：准确性奖励 + 语言一致性奖励（思维链里目标语言词的比例）
+  │ ③ 拒绝采样 + SFT：用 ② 的模型采样，筛出约 60 万条推理数据
+  │                   + 约 20 万条非推理数据（写作、问答等），共约 80 万条，
+  │                   回到 V3-Base 上训 2 个 epoch
+  │ ④ 面向全场景的 RL：推理题用规则奖励，通用对话用奖励模型
+  ▼
+DeepSeek-R1（同一批 80 万条数据也用来蒸馏小模型）
+</code></pre>
+<p>这条流水线把前面几种方法都用上了：SFT 打底、RL 学推理、拒绝采样把 RL 的成果"蒸"回 SFT 数据、最后再用 RL 对齐通用偏好。</p>
+<p><strong>另一个例子：Nemotron-Cascade 的级联 RL</strong>（Wang et al.，NVIDIA，arXiv 2512.13607，2026-12-08 核对原文）</p>
+<p>R1 的第 ② 步把各领域的推理题混在一起做 RL。Nemotron-Cascade 反过来，<strong>一个领域接一个领域地做</strong>：</p>
+<pre><code>Qwen3-8B-Base / Qwen3-14B-Base
+  │ ① 多阶段 SFT：先 16K 长度，再 32K
+  │ ② RLHF：72B 奖励模型，数据里刻意不放数学和代码题
+  │ ③ 指令遵循 RL（IF-RL）
+  │ ④ 数学 RL：规则判分
+  │ ⑤ 代码 RL：跑测试
+  │ ⑥ SWE RL：软件工程任务
+  ▼
+Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-Thinking
+</code></pre>
+<ul>
+<li><strong>为什么分开做</strong>：不同领域的回答长度和验证耗时差得很远。数学用规则判分，比跑代码测试快几个数量级。混在一起训，基础设施复杂，训练慢，长度课程和超参也很难兼顾。分开以后，每个领域可以用自己的超参和课程。整体顺序是从通用到专门。</li>
+<li><strong>算法</strong>：GRPO，严格 on-policy（每批数据只更新一次，重要性比恒为 1），并且<strong>去掉了 KL 项</strong>。原文说，这样目标就退化成"组内归一化奖励 + token 级 loss 的 REINFORCE"。对照 <a href="#106-grpo-与-rlvr2025-年的转折">10.6</a>：GRPO 原版是保留 KL 惩罚的。</li>
+<li><strong>发现一：先做 RLHF，推理也跟着变好。</strong> RLHF 的数据里没有数学和代码题，但做完 RLHF 后，14B 思考模型的 LiveCodeBench v6 从 63.1 涨到 72.3（+9.2），8B 思考模型的 AIME25 涨了 3.5。<ul>
+<li>原文的说法是，RLHF 作为前置步骤，对推理的提升"远超单纯的偏好优化"。</li>
+<li>原文的解释是：RLHF 减少了重复和啰嗦，压缩了思考 token。</li>
+<li>代价是 IFEval 下降，14B 掉了 12.4。论文归因于 prompt 有重叠，以及奖励模型的偏好和严格的格式约束冲突。所以下一步接 IF-RL 来修。</li>
+</ul>
+</li>
+<li>
+<p><strong>发现二：后面的领域很少冲掉前面的成绩。</strong> 作者给了四条理由，是论证，不是证明：</p>
+<ol>
+<li>RL 的训练数据是模型自己生成的，旧行为只要还能拿到奖励，就会继续被采样到；</li>
+<li>RL 优化的是期望奖励，不像 SFT 那样要对每个输入拟合一个固定目标；</li>
+<li>各领域的奖励大量重叠，比如少啰嗦、少幻觉，对所有领域都有好处；</li>
+<li>各领域的 prompt 尽量不重叠，再按从通用到专门的顺序排，免得专门能力被通用行为覆盖。</li>
+</ol>
+<p>这和附录 E 第五组的"灾难性遗忘"是同一个问题，结论却相反：SFT 式的继续训练容易遗忘，这里的 RL 不太容易。</p>
+</li>
+<li>
+<p><strong>结果</strong>：</p>
+<ul>
+<li><strong>代码基准</strong>：SFT 数据由 DeepSeek-R1-0528 生成，论文称它为 SFT 老师。RL 之后，14B 思考模型在 LiveCodeBench v5、v6 上是 77.5 和 74.6，老师是 74.8 和 73.3；LiveCodeBench Pro 的各个分组上也都超过老师。</li>
+<li><strong>IOI 2025</strong>：拿到 343.37 分，银牌线是 338.01。这个分数用了带反馈的测试时扩展：思考预算 128K，最多生成 1000 次（20 次 × 50 轮）。</li>
+</ul>
+</li>
+<li><strong>模式切换</strong>：8B 统一模型在每条用户消息里用 <code>/think</code> 或 <code>/no_think</code> 指定模式，可以逐轮切换。</li>
+</ul>
+<p>两条流水线对照：都是 SFT 打底再做 RL，区别在于 RL 是<strong>混合训练</strong>还是<strong>分领域串联</strong>，以及 RLHF 是放在最后收尾（R1 的 ④），还是放在 RLVR 之前当前置步骤（Cascade 的 ②）。</p>
+<p><strong>四条路线对照</strong></p>
+<table><caption><span class="fignum">表 10-10</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>SFT</th>
+<th>PPO</th>
+<th>DPO</th>
+<th>GRPO + RLVR</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据</td>
+<td>示范回答</td>
+<td>prompt + 奖励模型</td>
+<td>离线偏好对</td>
+<td>可验证的题目</td>
+</tr>
+<tr>
+<td>训练时要生成吗</td>
+<td>否</td>
+<td><strong>是</strong></td>
+<td>否</td>
+<td><strong>是</strong>（每题 G 个）</td>
+</tr>
+<tr>
+<td>显存里的模型</td>
+<td>1</td>
+<td>4（2 个训练）</td>
+<td>2（1 个训练）</td>
+<td>2（1 个训练）</td>
+</tr>
+<tr>
+<td>优势/信号</td>
+<td>逐 token 交叉熵</td>
+<td>奖励 − 价值（GAE）</td>
+<td>隐式奖励之差</td>
+<td>组内标准化的奖励</td>
+</tr>
+<tr>
+<td>主要瓶颈</td>
+<td>数据质量</td>
+<td>显存、稳定性、生成速度</td>
+<td>分布偏移（<a href="#105-likelihood-displacement最反直觉的失败模式">10.5</a>）</td>
+<td>生成速度、奖励能否验证</td>
+</tr>
+</tbody>
+</table>
+<p><strong>为什么 RL 阶段的瓶颈在推理</strong>：PPO 和 GRPO 每一步都要先生成。GRPO 每题采样 64 个、每个最长 1024 token，一个 batch 就是几万条自回归生成——这正是 <a href="09-memory-compute.html#94-带宽瓶颈与算术强度">9.4</a> 讲的带宽受限的解码。常见的开源 RL 框架因此把生成交给 vLLM 这类推理引擎，训练和推理各占一部分 GPU，每轮把新权重同步过去（这是工程实践的描述，不出自某篇论文）。⚠️ 训练侧和推理侧的 kernel、精度不完全一致，"生成时的概率"和"训练时重算的概率"会有细微差别——<a href="12-eval-statistics.html#122-多次采样两种方差只有一种能靠重跑消掉">12.2</a> 提到的推理不确定性在这里也会出现；它对 RL 稳定性的影响有多大，待核实。</p>
+<blockquote>
+<p><strong>四种方法的分界线是"训练时要不要自己生成数据"。</strong> 不生成的（SFT、DPO）便宜稳定，但只能学数据里有的东西；要生成的（PPO、GRPO）贵且难调，但能学到数据里没有的解法——这就是 <a href="#107-现状与不确定的地方">10.7</a> 那句"RLVR 是唯一能产生训练数据中不存在的解法的阶段"的工程含义。</p>
+</blockquote>
+<h3 id="109-lora只训练一个低秩的增量" class="anchored" data-num="10.9"><span class="clause">10.9</span><span class="htext">LoRA：只训练一个低秩的增量</span><button class="cite" type="button" data-ref="10.9" aria-label="复制章节引用">§</button></h3>
+<p><strong>一句话：微调时冻住原权重 $W_0$，只训练一个"瘦长矩阵乘扁宽矩阵"形式的增量 $BA$。Gemma 2 27B 全部线性层加秩 16 的 LoRA，可训练参数只有 1.14 亿（0.42%），优化器状态从 435 GB 降到不到 2 GB。代价是它学得少，但也忘得少。</strong></p>
+<p><strong>为什么能这么做：微调的改动本来就是低秩的</strong></p>
+<p>LoRA（Hu et al. 2021）的出发点是一个假设：预训练好的模型在适配新任务时，权重的<strong>改动量</strong> $\Delta W$ 有很低的"内在秩"。也就是说，虽然 $W$ 是 4608 × 36864 的大矩阵，但微调真正需要改的方向只有很少几个。</p>
+<p>这个假设有前因：Aghajanyan et al. 2020 发现微调的"内在维度"低得惊人——在 RoBERTa-Large 上，只优化 <strong>200 个</strong>参数（再随机投影回全参数空间），就能在 MRPC 任务上达到全量微调 90% 的效果。</p>
+<p><strong>做法</strong></p>
+<p>$$h = W_0 x + \Delta W x = W_0 x + \frac{\alpha}{r} BAx, \qquad B \in \mathbb{R}^{d \times r},\; A \in \mathbb{R}^{r \times k},\; r \ll \min(d, k)$$</p>
+<table><caption><span class="fignum">表 10-11</span></caption>
+<thead>
+<tr>
+<th>符号</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>$W_0$</td>
+<td>原始权重（$d \times k$），<strong>冻结</strong>，不算梯度、不存优化器状态</td>
+</tr>
+<tr>
+<td>$A$</td>
+<td>先把 k 维输入压到 r 维，<strong>随机高斯初始化</strong></td>
+</tr>
+<tr>
+<td>$B$</td>
+<td>再从 r 维升回 d 维，<strong>初始化为 0</strong></td>
+</tr>
+<tr>
+<td>$r$</td>
+<td>秩，常用 8~64</td>
+</tr>
+<tr>
+<td>$\alpha$</td>
+<td>缩放常数。论文的做法是 α 取第一次试的 r 值、之后不再调，这样改 r 时大致不用重调学习率</td>
+</tr>
+</tbody>
+</table>
+<p><strong>B 初始化为 0、A 高斯随机初始化</strong>是关键：训练开始时 $BA = 0$，模型和原模型完全一样，微调从原点出发。注意不能把 A 和 B <strong>同时</strong>初始化为 0——反向传播时 $\frac{\partial L}{\partial A} \propto B^\top$、$\frac{\partial L}{\partial B} \propto A^\top$，两者皆零会导致梯度永久为零、永远学不动。</p>
+<figure id="fig-lora-bypass"><img src="../figures/lora-bypass.png" alt="LoRA 低秩旁路与推理部署。左：训练阶段冻结大矩阵 W_0（例 36864×4608，170M 参数），只训练低秩旁路 A（高斯初始化）和 B（全 0 初始化，起点 BA=0），r=16 时可训练参数仅 0.66M（0.39%）。右：推理时可把 α/r·BA 合并进 W_0 实现零额外延迟，也可单底座挂载多个 LoRA 适配器按请求切换"><figcaption><span class="fignum">图 10-5</span>LoRA 低秩旁路与推理部署。左：训练阶段冻结大矩阵 W_0（例 36864×4608，170M 参数），只训练低秩旁路 A（高斯初始化）和 B（全 0 初始化，起点 BA=0），r=16 时可训练参数仅 0.66M（0.39%）。右：推理时可把 α/r·BA 合并进 W_0 实现零额外延迟，也可单底座挂载多个 LoRA 适配器按请求切换</figcaption></figure>
+<p><strong>参数和显存账（Gemma 2 27B）</strong></p>
+<p>每个 $d \times k$ 矩阵加 LoRA 后多出 $r(d + k)$ 个参数。按 <a href="00-cheatsheet.html#02-参数拆解">0.2</a> 的单层矩阵形状算：</p>
+<table><caption><span class="fignum">表 10-12</span></caption>
+<thead>
+<tr>
+<th>方案</th>
+<th style="text-align: right;">可训练参数</th>
+<th style="text-align: right;">占 27.2B</th>
+<th style="text-align: right;">优化器 + 梯度 + 主权重（16 字节/参数，见 <a href="05-backprop.html#57-训练显存账">5.7</a>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全量微调</td>
+<td style="text-align: right;">27.2 B</td>
+<td style="text-align: right;">100%</td>
+<td style="text-align: right;"><strong>435 GB</strong></td>
+</tr>
+<tr>
+<td>LoRA r = 16，只加在 $W_Q$、$W_V$</td>
+<td style="text-align: right;">11.3 M</td>
+<td style="text-align: right;">0.04%</td>
+<td style="text-align: right;">0.18 GB</td>
+</tr>
+<tr>
+<td>LoRA r = 16，全部 7 个线性层</td>
+<td style="text-align: right;">114 M</td>
+<td style="text-align: right;">0.42%</td>
+<td style="text-align: right;">1.8 GB</td>
+</tr>
+<tr>
+<td>LoRA r = 64，全部 7 个线性层</td>
+<td style="text-align: right;">457 M</td>
+<td style="text-align: right;">1.68%</td>
+<td style="text-align: right;">7.3 GB</td>
+</tr>
+</tbody>
+</table>
+<p>冻结的原权重仍要放在显存里（bf16 下 54.5 GB），但不需要梯度和 Adam 状态。<strong>省下的是 <a href="05-backprop.html#57-训练显存账">5.7</a> 的<a href="05-backprop.html#tab-training-memory">表 5-13</a>里除了"权重"以外的所有行。</strong>（激活显存另算，LoRA 省不掉它，见 <a href="09-memory-compute.html#96-激活显存与-chunked-prefill">9.6</a> 和下面 QLoRA 那段。）</p>
+<p><strong>原论文的结果</strong>（GPT-3 175B，对比用 Adam 全量微调）：可训练参数少 <strong>1 万倍</strong>，训练显存少 <strong>3 倍</strong>（1.2 TB → 350 GB）；只加在 $W_Q$、$W_V$ 上、r = 4 时，checkpoint 从 350 GB 降到 35 MB。论文大部分实验只改 $W_Q$、$W_V$，并发现 <strong>r = 1 或 2 就够</strong>（d 高达 12288 时也是如此），但作者也在脚注里提醒，不指望小 r 对所有任务都管用。</p>
+<p><strong>推理时零开销</strong>：训练完把 $W = W_0 + \frac{\alpha}{r}BA$ 合并成一个矩阵，结构和原模型一样，不多一次乘法。不合并的话，也可以一个底座同时挂很多个 LoRA，按请求切换——每个 LoRA 文件只有几百 MB。</p>
+<p><strong>QLoRA：底座量化到 4 位</strong></p>
+<p>把冻结的 $W_0$ 用 4 位存（<a href="09-memory-compute.html#99-量化gptqawqsmoothquant">9.9</a>），LoRA 的 A、B 仍用 bf16 训练。前向时把 $W_0$ 临时还原成 bf16 参与计算，梯度只流向 A、B。三个配套技术：</p>
+<table><caption><span class="fignum">表 10-13</span></caption>
+<thead>
+<tr>
+<th>技术</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NF4（4-bit NormalFloat）</td>
+<td>按正态分布的分位数设 16 个格点，适合大致服从正态分布的权重</td>
+</tr>
+<tr>
+<td>双重量化</td>
+<td>把每组的量化常数本身再量化一次，每参数再省约 0.37 位（65B 模型约 3 GB）</td>
+</tr>
+<tr>
+<td>分页优化器</td>
+<td>应对显存峰值：不够时把优化器状态临时换到 CPU 内存</td>
+</tr>
+</tbody>
+</table>
+<p>结果（Dettmers et al. 2023）：普通 16 位微调 LLaMA 65B 需要 <strong>780 GB 以上</strong>显存，QLoRA 能在<strong>单张 48 GB</strong> 的卡上微调 65B，并保持 16 位微调的任务表现；Guanaco 65B 在 Vicuna 基准上达到 ChatGPT 的 99.3%，只用单卡 24 小时。论文的另一个发现：<strong>LoRA 必须加在所有线性层上</strong>才能追平全量微调，只加在注意力上不够。</p>
+<p class="warn">⚠️ QLoRA 论文还指出，LoRA 训练的显存大头其实是<strong>激活的梯度</strong>，不是 LoRA 参数本身（7B 模型上前者 567 MB，后者 26 MB）。所以长序列、大 batch 时，LoRA 照样会 OOM。</p>
+<p><strong>LoRA 不是免费的：学得少，也忘得少</strong></p>
+<p>Biderman et al. 2024（<em>LoRA Learns Less and Forgets Less</em>）在代码和数学上做了系统对比（指令微调约 10 万条、继续预训练约 200 亿 token）：</p>
+<table><caption><span class="fignum">表 10-14</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>全量微调</th>
+<th>LoRA（常规低秩设置）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目标任务（代码、数学）</td>
+<td>更好</td>
+<td><strong>明显更差</strong></td>
+</tr>
+<tr>
+<td>目标领域外的原有能力</td>
+<td>退化更多</td>
+<td><strong>保留得更好</strong></td>
+</tr>
+<tr>
+<td>学到的改动的秩</td>
+<td>比常规 LoRA 高 <strong>10~100 倍</strong></td>
+<td>被 r 卡住</td>
+</tr>
+</tbody>
+</table>
+<p class="warn">⚠️ 也有例外：在通用指令数据 Tülu-v2-mix 上，LoRA 和全量微调持平。</p>
+<p>这和 <a href="08-knowledge-storage.html#82-容量2-bit--参数">8.2</a> 的容量视角对得上：<strong>要往模型里灌大量新知识（继续预训练、学一门新语言），低秩增量装不下；只是改格式、风格、对齐行为，低秩增量就够了。</strong>同一个限制带来了"忘得少"：改动被限制在一个小子空间里，碰不到的方向就保持原样。</p>
+<p><strong>LoRA 和 RL 很搭</strong></p>
+<p>Thinking Machines Lab 的博客 <em>LoRA Without Regret</em>（Schulman &amp; Thinking Machines Lab，2025-09）给了一组实用结论：</p>
+<table><caption><span class="fignum">表 10-15</span></caption>
+<thead>
+<tr>
+<th>结论</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SFT 上</td>
+<td>中小规模的指令和推理数据集，LoRA 与全量微调<strong>表现相同</strong>；数据量超出 LoRA 容量时才落后</td>
+</tr>
+<tr>
+<td><strong>RL 上</strong></td>
+<td>策略梯度类算法下，<strong>秩低到 1</strong> 也能完全追平全量微调</td>
+</tr>
+<tr>
+<td>加在哪</td>
+<td>加在<strong>所有</strong>权重矩阵上，尤其是 MLP / MoE 层；只加注意力层即使参数量相同也更差</td>
+</tr>
+<tr>
+<td>学习率</td>
+<td>LoRA 的最优学习率一贯约为全量微调的 <strong>10 倍</strong>（作者称这一条是初步观察）</td>
+</tr>
+<tr>
+<td>batch</td>
+<td>有些情况下 LoRA 比全量微调更不耐大 batch，增大秩也补不回来</td>
+</tr>
+</tbody>
+</table>
+<p>RL 为什么秩 1 就够？一个直觉（本文的解释，不是博客原话）：<a href="#106-grpo-与-rlvr2025-年的转折">10.6</a> 的 RLVR 每条回答只拿到一个标量奖励，每个 episode 带来的信息量很少，远不需要占满一个高秩的更新；SFT 每个 token 都有监督信号，信息量大得多。</p>
+<p><strong>几个变体</strong></p>
+<table><caption><span class="fignum">表 10-16</span></caption>
+<thead>
+<tr>
+<th>变体</th>
+<th>改了什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>rsLoRA（Kalajdzievski 2023）</td>
+<td>缩放因子从 $\alpha/r$ 改成 $\alpha/\sqrt r$；论文指出用 $\alpha/r$ 时秩一大梯度就会塌缩，大秩反而学不好。直觉：$BAx = \sum_{i=1}^r b_i(a_i^\top x)$ 是 $r$ 个独立秩-1 项之和，标准差按 $\sqrt r$ 而非 $r$ 增长（与 Attention 除以 $\sqrt{d_k}$ 同理），除以 $r$ 会在大秩时把信号和梯度压成 $1/\sqrt r$</td>
+</tr>
+<tr>
+<td>DoRA（Liu et al. 2024）</td>
+<td>把权重拆成<strong>幅度</strong>和<strong>方向</strong>两部分，方向用 LoRA 更新，幅度单独学</td>
+</tr>
+</tbody>
+</table>
+<p>HuggingFace PEFT 库的 <code>LoraConfig</code> 默认 <code>r = 8</code>、<code>lora_alpha = 8</code>；<code>target_modules</code> 可以设成 <code>"all-linear"</code>，对应上面"加在所有层"的建议。</p>
+<blockquote>
+<p><strong>LoRA 押注的是"微调只需要改少数几个方向"。</strong> 改行为、改格式、做 RL 时这个赌注基本稳赢；要灌大量新知识时就会输，而输掉的那部分恰好也是它"忘得少"的原因。</p>
+</blockquote>
+<nav class="pager" aria-label="翻页"><a class="prev" href="09-memory-compute.html"><span class="dir">← 上一章</span>9 显存与算力</a><a class="next" href="11-math.html"><span class="dir">下一章 →</span>11 用到的数学</a></nav>
+  </div>
+</main>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+
+// 保证锚点跳转：不依赖浏览器默认 fragment 行为
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[href^="#"]');
+  if(!a) return;
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  var el = document.getElementById(id);
+  if(!el) return;
+  e.preventDefault();
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
+  history.replaceState(null, '', '#' + id);
+  el.setAttribute('tabindex','-1'); el.focus({preventScroll:true});
+  if(document.body.classList.contains('nav-open')) toggleNav(false);
+});
+
+// 复制章节引用
+document.addEventListener('click', function(e){
+  var b = e.target.closest('.cite');
+  if(!b) return;
+  e.preventDefault(); e.stopPropagation();
+  var ref = b.dataset.ref;
+  var done = function(){
+    b.classList.add('done'); b.textContent = '✓';
+    setTimeout(function(){ b.classList.remove('done'); b.textContent = '§'; }, 1100);
+  };
+  if(navigator.clipboard) navigator.clipboard.writeText(ref).then(done, done);
+  else done();
+});
+
+// 当前章节高亮
+var links = {}, heads = [];
+document.querySelectorAll('#nav a[href^="#"]').forEach(function(a){
+  var id = decodeURIComponent(a.getAttribute('href').slice(1));
+  links[id] = a;
+  var h = document.getElementById(id);
+  if(h) heads.push(h);
+});
+var active = null;
+function mark(){
+  var best = null;
+  for(var i=0;i<heads.length;i++){
+    if(heads[i].getBoundingClientRect().top <= 110) best = heads[i]; else break;
+  }
+  if(!best && heads.length) best = heads[0];
+  if(!best || best === active) return;
+  if(active && links[active.id]) links[active.id].classList.remove('on');
+  active = best;
+  var a = links[best.id];
+  if(a){ a.classList.add('on');
+    var nav = document.getElementById('nav'), r = a.getBoundingClientRect(), n = nav.getBoundingClientRect();
+    if(r.top < n.top + 40 || r.bottom > n.bottom - 40) a.scrollIntoView({block:'center'});
+  }
+}
+var bar = document.getElementById('bar');
+function onScroll(){
+  mark();
+  var h = document.documentElement.scrollHeight - innerHeight;
+  bar.style.transform = 'scaleX(' + (h > 0 ? scrollY / h : 0) + ')';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+onScroll();
+
+// 移动端抽屉
+var railtoggle = document.getElementById('railtoggle');
+var railcollapse = document.getElementById('railcollapse');
+function toggleNav(force){
+  var open = force === undefined ? !document.body.classList.contains('nav-open') : force;
+  document.body.classList.toggle('nav-open', open);
+  railtoggle.textContent = open ? '关闭' : '目录';
+  railtoggle.setAttribute('aria-expanded', String(open));
+}
+
+// 宽屏收起 / 展开侧栏，记住上次的选择
+var desk = matchMedia('(min-width:1021px)');
+function setCollapsed(c){
+  document.body.classList.toggle('rail-collapsed', c);
+  railcollapse.setAttribute('aria-expanded', String(!c));
+  if(desk.matches) railtoggle.setAttribute('aria-expanded', String(!c));
+  try{ localStorage.setItem('notes-rail', c ? 'collapsed' : 'open'); }catch(e){}
+  onScroll();
+}
+railcollapse.setAttribute('aria-expanded', String(!document.body.classList.contains('rail-collapsed')));
+railtoggle.setAttribute('aria-expanded', 'false');
+railcollapse.addEventListener('click', function(){ setCollapsed(true); railtoggle.focus(); });
+railtoggle.addEventListener('click', function(){
+  if(desk.matches){ setCollapsed(false); railcollapse.focus(); }
+  else toggleNav();
+});
+document.getElementById('scrim').addEventListener('click', function(){ toggleNav(false); });
+addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false); });
+
+// 载入后按 hash 定位（等 KaTeX 排版完再跳，位置才准）
+function jumpToHash(){
+  if(!location.hash) return;
+  var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if(el) el.scrollIntoView({block:'start'});
+}
+
+</script>
+<script>
+window.addEventListener("load", function(){
+  if(window.renderMathInElement){
+    renderMathInElement(document.querySelector("main"), {
+      delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],
+      throwOnError:false, strict:false
+    });
+  }
+  jumpToHash();
+});
+</script>
+</body>
+</html>
