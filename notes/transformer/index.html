@@ -11581,7 +11581,81 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li>$v_i$ 是一个固定的 $d_{\text{model}}$ 维向量（Gemma 2 27B 是 4608 维），表示亮了往哪个方向写。它就是 $W_{\text{down}}$（36864 × 4608）的第 i 行：中间层向量乘 $W_{\text{down}}$ 时，第 i 个数乘的正是第 i 行。PyTorch 的 <code>down_proj.weight</code> 存成 4608 × 36864，所以在那里是第 i 列。</li>
 </ul>
 <p>神经元每次都沿 $v_i$ 写，只是长短随 $\text{act}_i$ 变，所以"它在说什么"只看方向：记 $w = v_i / \lVert v_i \rVert$，长度为 1（神经元实际取负值时用 $-w$，原文是"取它用的那个符号"）。每个词 t 也有一个同样是 $d_{\text{model}}$ 维的方向 $u_t$（下面第一个公式），两边可以直接算余弦。</p>
-<p><strong>J-share 量的是什么。</strong> 一句话：神经元写的方向里，有多大比例能"说成词"，也就是落在 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> ③ 的 J-space 里。原文说，它就是 Gurnee et al. 给概念向量算的那个"被解释方差比例"（13.4 里中位数 6–7% 的那个量），只是对象换成了神经元的输出向量。</p>
+<p><strong>J-share 量的是什么。</strong> 一句话：神经元写的方向里，有多大比例能"说成词"。它建立在 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> ③ 的 J-space 之上，两者的关系是：<strong>J-space 是一个"地方"，J-share 是一个"比例"</strong>。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>J-space</th>
+<th>J-share</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是什么</td>
+<td>残差流空间里的一块<strong>区域</strong></td>
+<td>给一个向量算出的一个<strong>数</strong>，在 0 到 1 之间</td>
+</tr>
+<tr>
+<td>谁提出的</td>
+<td>Gurnee et al. 2026（13.4 ③）</td>
+<td>Shone &amp; Dunlap 2026，建立在 J-space 之上</td>
+</tr>
+<tr>
+<td>怎么定义</td>
+<td>最多 25 个词方向 $u_t$ 做<strong>非负</strong>组合，能到达的所有点</td>
+<td>$1 - \lVert w - v\rVert^2$，$v$ 是 J-space 里离 $w$ 最近的点</td>
+</tr>
+<tr>
+<td>回答的问题</td>
+<td>哪些方向算"能说成词"</td>
+<td>这个神经元写的方向，有多大比例能说成词</td>
+</tr>
+</tbody>
+</table>
+<p>两者这样连起来：</p>
+<ol>
+<li><strong>先有 J-space</strong>：每一层、每个词 t 有一个方向 $u_t$（下面第一个公式）。任挑 ≤25 个做非负组合，能拼出的所有点合在一起就是 J-space，它是很多个锥的并集。下图右边的浅蓝色扇形就是其中一个锥。</li>
+<li><strong>再把向量往 J-space 上投</strong>：给神经元的方向 $w$，找 J-space 里离它最近的点 $v$，把 $w$ 拆成 <strong>J-space 分量</strong> $v$（能说成词）和<strong>非 J-space 分量</strong> $w - v$（说不成词）。</li>
+<li><strong>J-share 就是第一段的占比</strong>：$w$ 长度为 1，所以 $\text{J-share} = \lVert v\rVert^2$。</li>
+</ol>
+<p>$u_t$ 里含有该层的雅可比 $J_\ell$，所以 J-space 是<strong>分层的</strong>：第 ℓ 层的神经元用第 ℓ 层的 J-space 算。</p>
+<p><strong>这个量不是新的。</strong> 13.4 ③ 用同一套拆法量过<strong>概念向量</strong>，当时叫"被解释方差比例"，中位数只有 6–7%。Shone &amp; Dunlap 把被量的对象换成神经元的输出向量，并起名 J-share（share 就是"占比"）。原文附录说它就是 Gurnee et al. 给概念向量报告的那个量。</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Gurnee et al.（13.4 ③）</th>
+<th>Shone &amp; Dunlap（13.5）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>被量的向量</td>
+<td><strong>概念向量</strong>：模型回答 "Tell me about {concept}" 时的残差流，减去另外 100 个概念的平均</td>
+<td><strong>神经元的输出向量</strong> $w$：$W_{\text{down}}$ 的一行，归一化成长度 1</td>
+</tr>
+<tr>
+<td>来自哪里</td>
+<td>一次前向计算中的<strong>激活</strong></td>
+<td>训练好的<strong>权重</strong>，不用跑任何输入</td>
+</tr>
+<tr>
+<td>最多用几个词方向</td>
+<td>16</td>
+<td>25</td>
+</tr>
+<tr>
+<td>结果</td>
+<td>中位数 6–7%，其余约 93% 说不成词</td>
+<td>分高、中、低三档，再和随机方向比（见下文）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>6–7% 是个参照</strong>：概念向量里能说成词的部分只占个位数百分比，但 13.4 的注入实验显示，正是这一小部分承担了"模型知道并说出这个概念"的作用。所以神经元的 J-share 不高，不能直接理解成"它不在说词"。</li>
+<li><strong>两个数不能直接比</strong>：k 不同，对象一个是激活差、一个是权重行；博客附录也只给了神经元相对随机方向的倍数，没给 J-share 的绝对中位数。所以说不出"神经元比概念向量更能说成词"或者相反（笔者注）。</li>
+</ul>
 <figure><img src="figures/interp-jshare-geometry.png" alt="J-share 示意图。左：中间层的第 i 个神经元值 act_i 乘 W_down（36864 × 4608）的第 i 行 v_i，得到它对残差流的贡献 act_i·v_i；act_i 每个 token 都不同，v_i 训练完就固定，只看方向时归一化成 w = v_i / ‖v_i‖。右：二维示意，词 A 和词 B 两个方向的非负组合构成一个锥，代表 J-space；w 在锥外，和锥的夹角 θ = 40°，锥里离 w 最近的点 v 长 0.77，剩余部分 w − v 与 v 垂直，J-share = 1 − ‖w − v‖² = ‖v‖² = cos²40° ≈ 0.59；另一个方向 w' 和两个词方向都成直角或钝角，最近点是原点，J-share = 0"><figcaption>J-share 示意图。左：中间层的第 i 个神经元值 act_i 乘 W_down（36864 × 4608）的第 i 行 v_i，得到它对残差流的贡献 act_i·v_i；act_i 每个 token 都不同，v_i 训练完就固定，只看方向时归一化成 w = v_i / ‖v_i‖。右：二维示意，词 A 和词 B 两个方向的非负组合构成一个锥，代表 J-space；w 在锥外，和锥的夹角 θ = 40°，锥里离 w 最近的点 v 长 0.77，剩余部分 w − v 与 v 垂直，J-share = 1 − ‖w − v‖² = ‖v‖² = cos²40° ≈ 0.59；另一个方向 w' 和两个词方向都成直角或钝角，最近点是原点，J-share = 0</figcaption></figure>
 <p><strong>先有一把尺子，再量三个数。</strong> 下面第一个公式不是指标，而是先为每一层算好的一套"词方向"，相当于尺子；后面三个才是给<strong>单个神经元</strong>算的指标，而且只用这个神经元的权重算，不需要跑任何输入。</p>
 <p>$$u_t = \text{normalize}\big((W_U J_\ell)_{t,:}\big) \qquad \text{词 } t \text{ 在第 } \ell \text{ 层的 J-lens 方向}$$</p>
@@ -11633,13 +11707,34 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <ul>
 <li><strong>Readout</strong>：就是 13.1 的"投影到词表"，只是换成了修正后的词方向，并按余弦排序。它回答的是"这个神经元写进残差流的那个方向，最像哪几个词"。</li>
 <li><strong>$v$</strong>：算法是一步步挑方向的非负追踪（nonnegative pursuit），最多挑 25 个。原文没写细节；下面玩具实验的实现是每步挑和当前剩余部分最正相关的词方向，再在已选的方向上重新做非负最小二乘。只允许非负，对应的读法是"这个神经元往这几个词的方向推"；允许负系数的话，凑出来的组合就不好解释成"它在说这几个词"了（这是笔者的理解）。</li>
-<li><strong>J-share</strong>：因为 $w$ 是单位向量，$\lVert w\rVert^2 = 1$，所以 J-share 就是 $w$ 的长度平方里有多少比例能被 $v$ 解释。原文附录的说法是"$v$ 解释的 $\lVert w\rVert^2$ 的比例"。<ul>
-<li><strong>几何上就是一个夹角</strong>（笔者推导）：如果拟合最后对选中的词方向做了最小二乘，剩余部分 $w - v$ 和 $v$ 垂直，由勾股定理 $1 = \lVert v\rVert^2 + \lVert w - v\rVert^2$，于是 $\text{J-share} = \lVert v\rVert^2 = \cos^2\theta$，θ 是 $w$ 和 J-space 的夹角。θ = 0° 时为 1（完全由 ≤25 个词方向拼成），45° 时为 0.5，90° 时为 0（和任何词方向都无关）。</li>
+<li><strong>J-share</strong>：原文附录的说法是"$v$ 解释的 $\lVert w\rVert^2$ 的比例"。对一般长度的向量 $x$，这个比例写成
+    $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2}{\lVert x\rVert^2}$$
+    左边是解释掉的比例，右边是 1 减去没解释掉的比例。$w$ 长度为 1，分母是 1，就简化成 $\text{J-share} = 1 - \lVert w - v\rVert^2$。<ul>
+<li><strong>这个式子就是勾股定理</strong>（推导是笔者的）：<ol>
+<li>把 $x$ 拆成两段：$x = v + (x - v)$。</li>
+<li>两段互相垂直，所以 $\lVert x\rVert^2 = \lVert v\rVert^2 + \lVert x - v\rVert^2$。</li>
+<li>两边同除以 $\lVert x\rVert^2$，移项就是上式。</li>
+</ol>
+</li>
+<li><strong>为什么垂直</strong>：$v$ 是它所在的锥里离 $x$ 最近的点。把 $v$ 伸缩成 $tv$（$t \ge 0$），系数仍非负，还在同一个锥里，所以 $t = 1$ 必须是 $\lVert x - tv\rVert^2$ 的最小点。对 $t$ 求导，令 $t = 1$ 处为零，得到 $\langle x - v,\ v\rangle = 0$。这要求 $v$ 在选中的那几个词方向上确实拟合到最优；原文没写算法细节，所以这是推导，不是原文。</li>
+<li><strong>为什么用平方</strong>：长度不能相加，平方可以。3-4-5 直角三角形里 $3 + 4 \ne 5$，但 $9 + 16 = 25$。只有用平方，"解释掉的"和"没解释掉的"才正好加起来是 100%。这和回归里的 $R^2 = 1 - \text{残差平方和}/\text{总平方和}$ 是同一个意思，只是"模型"换成了"几个词方向的非负组合"。</li>
+<li><strong>为什么原文写成右边的形式</strong>：右边只要算残差 $\lVert x - v\rVert^2$，正是拟合时要最小化的误差，直接拿来用最方便。左右相等靠的就是上面的垂直。</li>
+<li><strong>几何上就是一个夹角</strong>（笔者推导）：于是 $\text{J-share} = \lVert v\rVert^2 = \cos^2\theta$，θ 是 $w$ 和 J-space 的夹角。θ = 0° 时为 1（完全由 ≤25 个词方向拼成），45° 时为 0.5，90° 时为 0（和任何词方向都无关）。</li>
+<li><strong>代入示意图右边</strong>：θ = 40°，$\lVert v\rVert = \cos 40° \approx 0.766$，平方 ≈ 0.59；$\lVert w - v\rVert = \sin 40° \approx 0.643$，平方 ≈ 0.41；两者相加为 1。所以 J-share ≈ 0.59：$w$ 的平方长度里 59% 能说成词，41% 说不成。</li>
 </ul>
 </li>
 </ul>
 <p><strong>为什么必须和随机方向比。</strong> 允许从几万个词方向里任挑 25 个做非负组合，哪怕 $w$ 是纯噪声，也总能凑出一部分，就像选择题瞎蒙也能拿分。所以要先知道"瞎蒙"能拿多少分，超过它才算真有可说出的成分。原文的做法：每层取 2048 个随机单位方向算同样的 J-share，高于它们的第 99 百分位算"高"，低于第 1 百分位算"低"，中间算"中"。</p>
-<p>下面的玩具实验在 1024 维里放 8000 个随机词方向，演示这条基线的作用：</p>
+<p>下面的玩具实验演示这条基线的作用。图里有<strong>两种"随机"</strong>，一种用来造尺子，一种是被量的对象：</p>
+<ul>
+<li><strong>尺子</strong>：在 1024 维里放 8000 个随机单位向量，当作 8000 个"词方向"。它们的 ≤25 个非负组合就是这个玩具的 J-space，相当于真实模型某一层由 $W_U J_\ell$ 的行张成的 J-space。真实的词方向有词表那么多个（Llama-3.1 约 12.8 万），而且彼此相关，不是随机的。</li>
+<li><strong>被量的两组向量</strong>，都投到这同一个 J-space 上各算一个 J-share：<ul>
+<li><strong>400 个随机单位方向</strong>（右图灰柱）：没有任何含义，当基线，对应原文每层的 2048 个随机方向；</li>
+<li><strong>400 个合成的"概念神经元"</strong>（右图蓝柱）：从那 8000 个词方向里挑 2–4 个做正组合，再加不同强度的噪声，代替有含义的神经元。</li>
+</ul>
+</li>
+<li><strong>左图的示例神经元</strong>也是这样合成的。</li>
+</ul>
 <figure><img src="figures/interp-jshare-toy.png" alt="J-share 的玩具演示。左图：一个由 0.7 倍词 A、0.4 倍词 B 加噪声合成的神经元，非负追踪先挑出词 A 和词 B，系数 0.79 和 0.47，其余词的系数都在 0.06 以下，J-share 为 0.87。右图：400 个随机单位方向的 J-share 集中在 0.2 附近，平均 0.22，第 99 百分位 0.24；400 个由 2 到 4 个词方向加噪声合成的概念神经元分布在 0.25 到 1 之间，99% 高于基线的第 99 百分位"><figcaption>J-share 的玩具演示。左图：一个由 0.7 倍词 A、0.4 倍词 B 加噪声合成的神经元，非负追踪先挑出词 A 和词 B，系数 0.79 和 0.47，其余词的系数都在 0.06 以下，J-share 为 0.87。右图：400 个随机单位方向的 J-share 集中在 0.2 附近，平均 0.22，第 99 百分位 0.24；400 个由 2 到 4 个词方向加噪声合成的概念神经元分布在 0.25 到 1 之间，99% 高于基线的第 99 百分位</figcaption></figure>
 <p>图里的元素：</p>
 <ul>
@@ -11656,12 +11751,18 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 <p>这只演示算法和基线的作用；玩具里的词方向是随机的、彼此几乎正交，真实模型的词方向彼此有相关性，所以门槛要在每一层实测。</p>
 <p><strong>真实模型里的 J-share</strong>（博客正文、附录 A 和图 2，2026-12-15 核对）</p>
-<p><strong>设置</strong>：Llama-3.1-8B-Instruct、Qwen3-8B、Qwen3-14B、OLMo-3-32B 四个模型，共 340 万个神经元。J-lens 用的是 Gurnee et al. 发布的文件；最后一层后面没有别的层，直接用 $W_U$ 当尺子。神经元取它实际使用的那一侧符号。每层和 2048 个随机单位方向比。</p>
+<p><strong>设置</strong>：Llama-3.1-8B-Instruct、Qwen3-8B、Qwen3-14B、OLMo-3-32B 四个模型，共 340 万个神经元。J-lens 用的是 Gurnee et al. 发布的文件；最后一层后面没有别的层，直接用 $W_U$ 当尺子。神经元取它实际使用的那一侧符号。</p>
+<p><strong>怎么分档</strong>：每层取 2048 个随机单位方向，用同一层的 J-space、同样的算法各算一个 J-share。神经元高于它们的第 99 百分位算"高"，低于第 1 百分位算"低"，其余算"中"。</p>
+<ul>
+<li><strong>为什么每层单独比</strong>：每层的词方向含有该层的 $J_\ell$，J-space 不一样，随机方向能拿到的分数也不一样，门槛不能全模型共用。</li>
+<li><strong>怎么读比例</strong>：如果神经元和随机方向没有区别，按定义约 1% 高、98% 中、1% 低。下表的范围是四个模型的最小值到最大值。</li>
+<li><strong>对应玩具图</strong>：上面玩具图里那条橙色竖线 0.24 就是"高"的门槛；原文对每个模型的每一层都定一条这样的线。</li>
+</ul>
 <table>
 <thead>
 <tr>
 <th>档位</th>
-<th>占比</th>
+<th>占比（若和随机一样）</th>
 <th>典型的 Readout</th>
 <th>例子或证据</th>
 </tr>
@@ -11669,19 +11770,19 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <tbody>
 <tr>
 <td>高</td>
-<td>19–29%</td>
+<td>19–29%（约 1%）</td>
 <td>同一个词的几个变体</td>
 <td>下表第 22 层 5208 号</td>
 </tr>
 <tr>
 <td>中（大多数）</td>
-<td>56–81%</td>
+<td>56–81%（约 98%）</td>
 <td>不同的词指向同一个概念</td>
 <td>下表第 4 层 4934 号</td>
 </tr>
 <tr>
 <td>低</td>
-<td>1–21%</td>
+<td>1–21%（约 1%）</td>
 <td>往往不是在"说词"，而是和后面 attention 头的 query 对齐</td>
 <td>见下面"低 J-share 的神经元可能在做什么"</td>
 </tr>
