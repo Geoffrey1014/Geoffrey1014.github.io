@@ -116,6 +116,23 @@ p.warn{background:var(--warn-soft);border-left:2px solid var(--warn);
 blockquote{margin:1.6em 0;padding:.2em 0 .2em 1.2em;
   border-left:3px solid var(--accent);color:var(--ink);font-size:17.5px}
 blockquote p{margin:0}
+blockquote.note{font-size:15px;color:var(--ink-2);background:var(--panel);
+  border-left:3px solid var(--rule);padding:.75em 1.1em;border-radius:0 3px 3px 0}
+blockquote.note p{margin:0 0 .6em}
+blockquote.note p:last-child,blockquote.note ul:last-child{margin-bottom:0}
+
+/* ---------- 折叠块 ---------- */
+details{margin:1.2em 0 1.5em;border:1px solid var(--rule-soft);border-radius:4px;
+  background:var(--panel);padding:0 18px}
+details>summary{cursor:pointer;list-style:none;padding:10px 0;font-size:14.5px;
+  font-weight:600;color:var(--accent);line-height:1.6}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"▸";display:inline-block;width:1.2em;transition:transform .15s}
+details[open]>summary::before{transform:rotate(90deg)}
+details[open]>summary{border-bottom:1px solid var(--rule-soft);margin-bottom:14px}
+details[open]{padding-bottom:4px}
+details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details table{background:var(--paper)}
 
 hr{border:none;border-top:1px solid var(--rule);margin:56px 0}
 
@@ -214,7 +231,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
     <button id="railcollapse" type="button" aria-controls="rail" title="收起目录">收起 «</button>
     <p class="rail-title">Reference</p>
     <p class="rail-sub"><a href="../index.html">Transformer 技术笔记</a></p>
-    <p class="rail-meta">Gemma 2 27B · 19 章 · 111 节</p>
+    <p class="rail-meta">Gemma 2 27B · 19 章 · 112 节</p>
   </div>
   <nav id="nav">
 <a class="nav-ch" href="00-cheatsheet.html"><span class="nav-num">0</span><span class="nav-txt">速查表：Gemma 2 27B 全部关键数字</span></a>
@@ -264,7 +281,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 </code></pre>
 <p>第三个箭头不是自动的。</p>
 <h3 id="b2-预测--干预pearl-因果阶梯" class="anchored"><span class="htext">B.2 预测 ≠ 干预（Pearl 因果阶梯）</span><button class="cite" type="button" data-ref="B.2 预测 ≠ 干预（Pearl 因果阶梯）" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-35</span></caption>
+<table><caption><span class="fignum">表 13-36</span></caption>
 <thead>
 <tr>
 <th>层级</th>
@@ -295,7 +312,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 <p>文本间接携带了人类写下的因果知识，所以模型继承了<strong>人类因果模型的压缩副本</strong>。够做高层规划（"要煮咖啡，先烧水"），不够支撑执行层（"这个杯子该用多大力捏"从来没人写下来过）。</p>
 <h3 id="b3-三个不对称" class="anchored"><span class="htext">B.3 三个不对称</span><button class="cite" type="button" data-ref="B.3 三个不对称" aria-label="复制章节引用">§</button></h3>
 <p><strong>数据</strong>：</p>
-<table><caption><span class="fignum">表 13-36</span></caption>
+<table><caption><span class="fignum">表 13-37</span></caption>
 <thead>
 <tr>
 <th></th>
@@ -322,7 +339,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 <h3 id="b4-环境可以被改造但关键变量是谁能批准" class="anchored"><span class="htext">B.4 环境可以被改造，但关键变量是"谁能批准"</span><button class="cite" type="button" data-ref="B.4 环境可以被改造，但关键变量是&quot;谁能批准&quot;" aria-label="复制章节引用">§</button></h3>
 <p>历史先例极强：汽车出现后城市被彻底重建（划车道线、红绿灯、驾照制度、1920 年代把"乱穿马路"新造成一种罪名、战后修高速建郊区）。</p>
 <p>但：</p>
-<table><caption><span class="fignum">表 13-37</span></caption>
+<table><caption><span class="fignum">表 13-38</span></caption>
 <thead>
 <tr>
 <th></th>
@@ -368,6 +385,10 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
 <script>
 
+// 目标在折叠块里时先展开（含嵌套）
+function reveal(el){
+  for(var d = el.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+}
 // 保证锚点跳转：不依赖浏览器默认 fragment 行为
 document.addEventListener('click', function(e){
   var a = e.target.closest('a[href^="#"]');
@@ -376,6 +397,7 @@ document.addEventListener('click', function(e){
   var el = document.getElementById(id);
   if(!el) return;
   e.preventDefault();
+  reveal(el);
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
   history.replaceState(null, '', '#' + id);
@@ -464,7 +486,7 @@ addEventListener('keydown', function(e){ if(e.key === 'Escape') toggleNav(false)
 function jumpToHash(){
   if(!location.hash) return;
   var el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-  if(el) el.scrollIntoView({block:'start'});
+  if(el){ reveal(el); el.scrollIntoView({block:'start'}); }
 }
 
 </script>
