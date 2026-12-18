@@ -11583,9 +11583,37 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li>$\text{act}_i$ 是一个数，表示这次亮了多少，每个 token 都不同；</li>
 <li>$v_i$ 是一个固定的 $d_{\text{model}}$ 维向量（Gemma 2 27B 是 4608 维），表示亮了往哪个方向写。它就是 $W_{\text{down}}$（36864 × 4608）的第 i 行：中间层向量乘 $W_{\text{down}}$ 时，第 i 个数乘的正是第 i 行。PyTorch 的 <code>down_proj.weight</code> 存成 4608 × 36864，所以在那里是第 i 列。</li>
 </ul>
-<p>神经元每次都沿 $v_i$ 写，只是长短随 $\text{act}_i$ 变，所以"它在说什么"只看方向：记 $w = v_i / \lVert v_i \rVert$，长度为 1（神经元实际取负值时用 $-w$，原文是"取它用的那个符号"）。每个词 t 也有一个同样是 $d_{\text{model}}$ 维的方向 $u_t$（下面第一个公式），两边可以直接算余弦。</p>
-<p><strong>J-share 量的是什么。</strong> 一句话：神经元写的方向里，有多大比例能"说成词"。它建立在 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> ③ 的 J-space 之上，两者的关系是：<strong>J-space 是一个"地方"，J-share 是一个"比例"</strong>。</p>
+<p>神经元每次都沿 $v_i$ 写，只是长短随 $\text{act}_i$ 变，所以"它在说什么"只看方向：记 $w = v_i / \lVert v_i \rVert$，长度为 1。每个词 t 也有一个同样是 $d_{\text{model}}$ 维的方向 $u_t$（下面第一个公式），两边可以直接算余弦。</p>
+<p><strong>正负两个符号。</strong> 门控 FFN（Gemma 2 的 GeGLU、Llama 和 Qwen 的 SwiGLU，见 <a href="#31-geglu-的三个矩阵">3.1</a>）里，</p>
+<p>$$\text{act}_i = \underbrace{\sigma(\text{gate}_i \cdot x)}_{\text{门：基本非负}} \times \underbrace{(\text{up}_i \cdot x)}_{\text{可正可负}}$$</p>
+<p>$\text{gate}_i$、$\text{up}_i$ 是 $W_{\text{gate}}$、$W_{\text{up}}$ 里属于第 i 个神经元的那一行，$\sigma$ 是 GELU 或 SiLU。门那一项基本非负，乘上的 $\text{up}_i \cdot x$ 可正可负，所以 $\text{act}_i$ 本身可正可负，同一个神经元有两个相反的写入方向：</p>
 <table><caption><span class="fignum">表 13-18</span></caption>
+<thead>
+<tr>
+<th>$\text{act}_i$</th>
+<th>实际加进残差流的方向</th>
+<th>叫法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正</td>
+<td>$+w$</td>
+<td>正号（"+"）</td>
+</tr>
+<tr>
+<td>负</td>
+<td>$-w$，把 $w$ 反过来</td>
+<td>负号（"−"）</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>两个符号可能是两个意思</strong>：推高一些词的方向反过来，推高的是另一些词，所以 $+w$ 和 $-w$ 用 J-lens 读出来是两组不同的词。作者把每个神经元拆成两个"带符号的方向"分别分析，算指标时"取它实际使用的那个符号"，即神经元主要取负值时用 $-w$。后文"第 20 层 2287 号（负方向）"说的就是这个。</li>
+<li><strong>ReLU 没有这个问题</strong>：ReLU 的输出只有 0 和正数，神经元只能沿 $+w$ 写（这条是笔者补充）。</li>
+</ul>
+<p><strong>J-share 量的是什么。</strong> 一句话：神经元写的方向里，有多大比例能"说成词"。它建立在 <a href="#134-从-logit-lens-到-jacobian-lens中间层准备说出口的是什么">13.4</a> ③ 的 J-space 之上，两者的关系是：<strong>J-space 是一个"地方"，J-share 是一个"比例"</strong>。</p>
+<table><caption><span class="fignum">表 13-19</span></caption>
 <thead>
 <tr>
 <th></th>
@@ -11624,7 +11652,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ol>
 <p>$u_t$ 里含有该层的雅可比 $J_\ell$，所以 J-space 是<strong>分层的</strong>：第 ℓ 层的神经元用第 ℓ 层的 J-space 算。</p>
 <p><strong>这个量不是新的。</strong> 13.4 ③ 用同一套拆法量过<strong>概念向量</strong>，当时叫"被解释方差比例"，中位数只有 6–7%。Shone &amp; Dunlap 把被量的对象换成神经元的输出向量，并起名 J-share（share 就是"占比"）。<a href="https://alignment.anthropic.com/2026/neuron-basis-theory/#interpreting-output-vectors-with-the-j-lens">原文正文</a>说它就是 Gurnee et al. 给概念向量报告的那个量。</p>
-<table><caption><span class="fignum">表 13-19</span></caption>
+<table><caption><span class="fignum">表 13-20</span></caption>
 <thead>
 <tr>
 <th></th>
@@ -11669,7 +11697,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>"并入最终 norm 的缩放"</strong>：输出前还有最后一个 RMSNorm，先除以向量自身的 RMS，再逐维乘一个可学习的增益向量 $\gamma$（Gemma 2 写作 $1+\gamma$，见 <a href="#43-rmsnorm">4.3</a>）。逐维相乘等于右乘对角矩阵 $\text{diag}(\gamma)$，它是线性的，又紧挨着 $W_U$，可以直接并进去：$W_U' = W_U\,\text{diag}(\gamma)$，公式里就不用多写一项。"除以 RMS"那一步只是把整个向量乘一个数，所有词的分数一起缩放，不改变谁高谁低（这句是笔者的解释，原文只说并入了增益）。</li>
 </ul>
 <p>三个指标，以及它们在上面示意图右半边对应什么：</p>
-<table><caption><span class="fignum">表 13-20</span></caption>
+<table><caption><span class="fignum">表 13-21</span></caption>
 <thead>
 <tr>
 <th>指标</th>
@@ -11761,7 +11789,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>怎么读比例</strong>：如果神经元和随机方向没有区别，按定义约 1% 高、98% 中、1% 低。下表的范围是四个模型的最小值到最大值。</li>
 <li><strong>对应玩具图</strong>：<a href="#fig-interp-jshare-toy">图 13-8</a>里那条橙色竖线 0.24 就是"高"的门槛；原文对每个模型的每一层都定一条这样的线。</li>
 </ul>
-<table><caption><span class="fignum">表 13-21</span></caption>
+<table><caption><span class="fignum">表 13-22</span></caption>
 <thead>
 <tr>
 <th>档位</th>
@@ -11775,13 +11803,13 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <td>高（超过随机）</td>
 <td>19–29%（约 1%）</td>
 <td>同一个词的几个变体</td>
-<td><a href="#tab-neuron-readouts">表 13-22</a>第 22 层 5208 号</td>
+<td><a href="#tab-neuron-readouts">表 13-23</a>第 22 层 5208 号</td>
 </tr>
 <tr>
 <td>中（在随机范围内，占多数）</td>
 <td>56–81%（约 98%）</td>
 <td>不同的词指向同一个概念</td>
-<td><a href="#tab-neuron-readouts">表 13-22</a>第 4 层 4934 号</td>
+<td><a href="#tab-neuron-readouts">表 13-23</a>第 4 层 4934 号</td>
 </tr>
 <tr>
 <td>低（低于随机）</td>
@@ -11825,7 +11853,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>作者的解读</strong>：有些神经元的输出向量只有一小部分能被词表镜头读出，可能是因为它们是给后面 attention 头当"标记"用的，而不是要说出口的词。这只是初步证据，留待以后研究。</li>
 </ul>
 <p><strong>真实神经元的读出</strong>（2026-12-07 核对博客原文，模型是 Llama-3.1-8B 系列）：</p>
-<table id="tab-neuron-readouts"><caption><span class="fignum">表 13-22</span>真实神经元的 Readout 举例</caption>
+<table id="tab-neuron-readouts"><caption><span class="fignum">表 13-23</span>真实神经元的 Readout 举例</caption>
 <thead>
 <tr>
 <th>神经元</th>
@@ -11858,7 +11886,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </table>
 <p>第一行最能说明"从输出端读"的好处：这些词放在输入端看是一堆杂乱的上下文，从写入方向看，却都指向同一个概念。</p>
 <p><strong>② 回应抛弃神经元的三条理由（<a href="https://alignment.anthropic.com/2026/neuron-basis-theory/">Part 1</a>）</strong></p>
-<table id="tab-neuron-objections"><caption><span class="fignum">表 13-23</span>抛弃神经元的三条理由与 Part 1 的回应</caption>
+<table id="tab-neuron-objections"><caption><span class="fignum">表 13-24</span>抛弃神经元的三条理由与 Part 1 的回应</caption>
 <thead>
 <tr>
 <th>反对意见</th>
@@ -11880,7 +11908,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </tr>
 </tbody>
 </table>
-<p><strong><a href="#tab-neuron-objections">表 13-23</a>前两行的数怎么来的</strong>："约 1% 或更少"和"大致是一套固定的基"（2026-12-07 核对博客<a href="https://alignment.anthropic.com/2026/neuron-basis-theory/#b-type-3-audit">附录 B</a>、<a href="https://alignment.anthropic.com/2026/neuron-basis-theory/#c-fixed-basis">附录 C</a>）：</p>
+<p><strong><a href="#tab-neuron-objections">表 13-24</a>前两行的数怎么来的</strong>："约 1% 或更少"和"大致是一套固定的基"（2026-12-07 核对博客<a href="https://alignment.anthropic.com/2026/neuron-basis-theory/#b-type-3-audit">附录 B</a>、<a href="https://alignment.anthropic.com/2026/neuron-basis-theory/#c-fixed-basis">附录 C</a>）：</p>
 <ul>
 <li><strong>"约 1% 或更少"</strong>：<ul>
 <li><strong>抽样</strong>：每个模型随机抽中间层的神经元，直到攒够约 1000 个"有效果的带符号方向"（$+w$ 或 $-w$ 分开算）。</li>
@@ -11911,7 +11939,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </ul>
 <p>作者指出，这个定义漏掉了输出端：神经元的作用取决于它往残差流加了什么，也就是 $\text{act}_i \cdot w$。</p>
 <p><strong>第二步：按"什么时候亮"和"加了什么"两个维度重新分类。</strong> "加了某个概念"的判定标准是干预：把神经元置零后，这个概念的词概率下降。</p>
-<table><caption><span class="fignum">表 13-24</span></caption>
+<table><caption><span class="fignum">表 13-25</span></caption>
 <thead>
 <tr>
 <th>类型</th>
@@ -11937,7 +11965,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <td>第 3 类</td>
 <td>—</td>
 <td><strong>同一个符号</strong>同时加两个无关概念</td>
-<td>Llama 第 20 层 2287 号（负方向）同时加 Elon Musk 和蛋白质翻译，见<a href="#tab-neuron-readouts">表 13-22</a></td>
+<td>Llama 第 20 层 2287 号（负方向）同时加 Elon Musk 和蛋白质翻译，见<a href="#tab-neuron-readouts">表 13-23</a></td>
 </tr>
 </tbody>
 </table>
@@ -11948,7 +11976,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p><strong>第三步：叠加如果发生在神经元这一级，必然表现为第 3 类。</strong> 这是整个论证的关键。输出向量 $w$ 是固定的。如果一个神经元真的在叠加中同时承载两个无关特征，那么它这个符号<strong>每次</strong>亮，都会把两个特征一起加进残差流，这正是第 3 类的定义。所以数第 3 类有多少，就是在检验"神经元级的叠加"有多普遍。</p>
 <p><strong>第四步：实际去数，第 3 类很少。</strong></p>
 <ul>
-<li><strong>随机抽样</strong>：中间层里，第 3 类最多约占"有可测效果的带符号方向"的 1%，按召回率校正后是 0.4–1.1%（做法见上面"<a href="#tab-neuron-objections">表 13-23</a>前两行的数怎么来的"）。</li>
+<li><strong>随机抽样</strong>：中间层里，第 3 类最多约占"有可测效果的带符号方向"的 1%，按召回率校正后是 0.4–1.1%（做法见上面"<a href="#tab-neuron-objections">表 13-24</a>前两行的数怎么来的"）。</li>
 <li><strong>但确实存在</strong>：把四个模型的中间层神经元全部筛一遍，再对最强的候选做干预检验，共找到 35 个第 3 类神经元。作者说据他们所知，这是首次报告这类神经元。</li>
 </ul>
 <p><strong>第五步：那以往看到的大量"多义"是什么？</strong> 作者认为多半是第 1 类或第 2 类：不管在什么上下文里亮，一次激活只加一个概念。输入端之所以看着杂乱，有两个原因：</p>
@@ -11972,7 +12000,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>改了多少</strong>：有原模型可比时，它的权重在微调中变了多少。</li>
 </ul>
 <p>Readout 和描述都只当作<strong>假设</strong>，再用实验检验。</p>
-<table><caption><span class="fignum">表 13-25</span></caption>
+<table><caption><span class="fignum">表 13-26</span></caption>
 <thead>
 <tr>
 <th>任务</th>
@@ -12084,7 +12112,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>防止挑数据</strong>：神经元组合和强度都先在另外的开发 prompt 上定好，再在每种行为 6 个没见过的 prompt 上测，每个 prompt 采 8 个回答。由 Claude Sonnet 5.5 盲评是否出现目标行为。</li>
 <li><strong>结果</strong>（15 种诱发行为平均）：</li>
 </ul>
-<table><caption><span class="fignum">表 13-26</span></caption>
+<table><caption><span class="fignum">表 13-27</span></caption>
 <thead>
 <tr>
 <th>方法</th>
@@ -12265,7 +12293,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>图 ③</strong>：下面要讲的 activation capping，只动低于门槛的那一部分。</li>
 </ul>
 <p>AxBench 里概念检测最好的就是这种方法。几个代表工作：</p>
-<table><caption><span class="fignum">表 13-27</span></caption>
+<table><caption><span class="fignum">表 13-28</span></caption>
 <thead>
 <tr>
 <th>工作</th>
@@ -12369,7 +12397,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>随机掩码 $m_c$</strong>：$g_c = 1$ 时 $m_c = 1$，子组件完整保留；$g_c = 0$ 时 $m_c = r_c$，强度随机缩放。一般情况下，$m_c$ 在 $g_c$ 和 1 之间均匀取值。</li>
 </ul>
 <p><strong>训练时同时要求四件事</strong>（原文式 8）：</p>
-<table><caption><span class="fignum">表 13-28</span></caption>
+<table><caption><span class="fignum">表 13-29</span></caption>
 <thead>
 <tr>
 <th>损失</th>
@@ -12411,7 +12439,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <li><strong>思维链可监控性</strong>（Korbak et al. 2025，arXiv 2507.11473，多家实验室 41 位作者）：用自然语言写出的思维链是一个难得的安全监控窗口，但很脆弱，训练和架构上的决定可能让它关上，开发者应把可监控性当作要维护的东西。</li>
 </ul>
 <h3 id="137-现在该怎么说" class="anchored" data-num="13.7"><span class="clause">13.7</span><span class="htext">现在该怎么说</span><button class="cite" type="button" data-ref="13.7" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-29</span></caption>
+<table><caption><span class="fignum">表 13-30</span></caption>
 <thead>
 <tr>
 <th>说法</th>
@@ -12460,7 +12488,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <hr />
 <h2 id="附录-a勘误与易踩的坑" class="anchored"><span class="htext">附录 A：勘误与易踩的坑</span><button class="cite" type="button" data-ref="附录 A：勘误与易踩的坑" aria-label="复制章节引用">§</button></h2>
 <h3 id="a1-原图gemma-2-幻灯片的两处错误" class="anchored"><span class="htext">A.1 原图（Gemma 2 幻灯片）的两处错误</span><button class="cite" type="button" data-ref="A.1 原图（Gemma 2 幻灯片）的两处错误" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-30</span></caption>
+<table><caption><span class="fignum">表 13-31</span></caption>
 <thead>
 <tr>
 <th>项</th>
@@ -12487,7 +12515,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </tbody>
 </table>
 <h3 id="a2-论文与-config-的口径不一致" class="anchored"><span class="htext">A.2 论文与 config 的口径不一致</span><button class="cite" type="button" data-ref="A.2 论文与 config 的口径不一致" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-31</span></caption>
+<table><caption><span class="fignum">表 13-32</span></caption>
 <thead>
 <tr>
 <th>项</th>
@@ -12516,7 +12544,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p>注意力缩放用的是 <code>1/√144</code>，<strong>不是</strong> <code>1/√head_dim = 1/√128</code>。config 里有单独的 <code>query_pre_attn_scalar: 144</code>（恰好 = d_model/n_heads），而 2B/9B 的这个字段 = head_dim = 256。</p>
 <p>当年不少推理实现在这里踩过坑——<strong>输出质量悄悄劣化但不报错</strong>。</p>
 <h3 id="a4-早先写得不准确后来修正的地方" class="anchored"><span class="htext">A.4 早先写得不准确、后来修正的地方</span><button class="cite" type="button" data-ref="A.4 早先写得不准确、后来修正的地方" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-32</span></caption>
+<table><caption><span class="fignum">表 13-33</span></caption>
 <thead>
 <tr>
 <th>原话</th>
@@ -12627,7 +12655,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </tbody>
 </table>
 <h3 id="a5-概念上最容易混的几组" class="anchored"><span class="htext">A.5 概念上最容易混的几组</span><button class="cite" type="button" data-ref="A.5 概念上最容易混的几组" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-33</span></caption>
+<table><caption><span class="fignum">表 13-34</span></caption>
 <thead>
 <tr>
 <th>A</th>
@@ -12755,7 +12783,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </code></pre>
 <p>第三个箭头不是自动的。</p>
 <h3 id="b2-预测--干预pearl-因果阶梯" class="anchored"><span class="htext">B.2 预测 ≠ 干预（Pearl 因果阶梯）</span><button class="cite" type="button" data-ref="B.2 预测 ≠ 干预（Pearl 因果阶梯）" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-34</span></caption>
+<table><caption><span class="fignum">表 13-35</span></caption>
 <thead>
 <tr>
 <th>层级</th>
@@ -12786,7 +12814,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p>文本间接携带了人类写下的因果知识，所以模型继承了<strong>人类因果模型的压缩副本</strong>。够做高层规划（"要煮咖啡，先烧水"），不够支撑执行层（"这个杯子该用多大力捏"从来没人写下来过）。</p>
 <h3 id="b3-三个不对称" class="anchored"><span class="htext">B.3 三个不对称</span><button class="cite" type="button" data-ref="B.3 三个不对称" aria-label="复制章节引用">§</button></h3>
 <p><strong>数据</strong>：</p>
-<table><caption><span class="fignum">表 13-35</span></caption>
+<table><caption><span class="fignum">表 13-36</span></caption>
 <thead>
 <tr>
 <th></th>
@@ -12813,7 +12841,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <h3 id="b4-环境可以被改造但关键变量是谁能批准" class="anchored"><span class="htext">B.4 环境可以被改造，但关键变量是"谁能批准"</span><button class="cite" type="button" data-ref="B.4 环境可以被改造，但关键变量是&quot;谁能批准&quot;" aria-label="复制章节引用">§</button></h3>
 <p>历史先例极强：汽车出现后城市被彻底重建（划车道线、红绿灯、驾照制度、1920 年代把"乱穿马路"新造成一种罪名、战后修高速建郊区）。</p>
 <p>但：</p>
-<table><caption><span class="fignum">表 13-36</span></caption>
+<table><caption><span class="fignum">表 13-37</span></caption>
 <thead>
 <tr>
 <th></th>
@@ -12854,7 +12882,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 <p><strong>最不确定的地方</strong>：上述论证的隐含前提是"改造环境的成本不变"。如果机器变得足够通用能直接吃下未经改造的环境，整个论证失效。视频预训练和仿真如果把物理常识做到位，这条路不是不可能。</p>
 <hr />
 <h2 id="附录-c符号速查" class="anchored"><span class="htext">附录 C：符号速查</span><button class="cite" type="button" data-ref="附录 C：符号速查" aria-label="复制章节引用">§</button></h2>
-<table><caption><span class="fignum">表 13-37</span></caption>
+<table><caption><span class="fignum">表 13-38</span></caption>
 <thead>
 <tr>
 <th>符号</th>
@@ -13021,7 +13049,7 @@ Nemotron-Cascade-8B（指令和思考两种模式合一）、8B-Thinking、14B-T
 </tbody>
 </table>
 <h2 id="附录-d参考文献" class="anchored"><span class="htext">附录 D：参考文献</span><button class="cite" type="button" data-ref="附录 D：参考文献" aria-label="复制章节引用">§</button></h2>
-<table><caption><span class="fignum">表 13-38</span></caption>
+<table><caption><span class="fignum">表 13-39</span></caption>
 <thead>
 <tr>
 <th>主题</th>
