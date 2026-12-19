@@ -890,7 +890,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 <details>
 <summary>展开：AUROC 的性质，以及可解释性基准为什么要分代理指标和实际任务（SAEBench 的 8 项指标）</summary>
 <p><strong>② AUROC：只看排序的打分</strong></p>
-<p>探针给每个样本打一个分。任取一个正例和一个负例，正例得分更高的概率就是 AUROC。0.5 等于瞎猜，1 是完全分开。它不需要先选门槛，也不受所有分数整体平移或按正数缩放的影响。13.6 ① 的<a href="#fig-interp-diffmeans">图 13-9</a>里有一个 0.94 的例子。</p>
+<p>探针给每个样本打一个分。任取一个正例和一个负例，正例得分更高的概率就是 AUROC。0.5 等于瞎猜，1 是完全分开。它不需要先选门槛，也不受所有分数整体平移或按正数缩放的影响。13.6 ① 的<a href="#fig-interp-diffmeans">图 13-14</a>里有一个 0.94 的例子。</p>
 <p><strong>③ 可解释性基准：为什么要分代理指标和实际任务</strong></p>
 <ul>
 <li><strong>代理指标</strong>（proxy metric）：训练时就能算的数，主要是稀疏度（平均亮几个特征，L0）和还原得好不好（重建误差，或者把激活换成还原结果后语言模型的 loss 损失了多少）。SAE 训练本来就在优化这两样，所以它们一定会越来越好看。</li>
@@ -1974,7 +1974,40 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <li><strong>改了多少</strong>：有原模型可比时，它的权重在微调中变了多少。</li>
 </ul>
 <p>Readout 和描述都只当作<strong>假设</strong>，再用实验检验。</p>
-<table><caption><span class="fignum">表 13-26</span></caption>
+<p>四个应用其实只用了神经元的三种用法：<strong>读</strong>残差流、<strong>写</strong>残差流、<strong>对比</strong>微调前后的变化。</p>
+<table id="tab-neuron-apps-roles"><caption><span class="fignum">表 13-26</span>四个应用各用神经元的哪一部分</caption>
+<thead>
+<tr>
+<th>应用</th>
+<th>用神经元的哪部分</th>
+<th>一句话原理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>检测（零标注探针）</td>
+<td>激活，或输出向量 $\pm w$ 当固定方向</td>
+<td><strong>读</strong>：AxBench 看神经元自己的激活；安全分类看残差流 $h$ 和 $\pm w$ 的余弦</td>
+</tr>
+<tr>
+<td>控制（steering）</td>
+<td>输出向量 $\pm w$</td>
+<td><strong>写</strong>：在 $h$ 上加一段 $\pm w$ 方向的向量，把模型往这个概念推一把</td>
+</tr>
+<tr>
+<td>审计微调</td>
+<td>微调前后同一个神经元的权重差</td>
+<td><strong>对比</strong>：哪些神经元被调亮、输出向量往哪转、输入权重对哪些词变敏感</td>
+</tr>
+<tr>
+<td>审计"遗忘"</td>
+<td>遗忘前后同一个神经元对残差流的贡献差</td>
+<td><strong>对比</strong>：改动最大的神经元在哪类文本上变亮</td>
+</tr>
+</tbody>
+</table>
+<p>后两行是同一套工具。审计微调里先看到后门长什么样（一批早期神经元学会对触发词响应），到审计遗忘时，作者用同样的看法得出"表现好的遗忘像装了一个后门"。</p>
+<table><caption><span class="fignum">表 13-27</span></caption>
 <thead>
 <tr>
 <th>任务</th>
@@ -2024,15 +2057,50 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <p>下面逐项展开。</p>
 <p><strong>检测：没有标签时的探针</strong>（<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#neurons-as-zero-shot-detectors">正文</a>、<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#a-zero-shot-detectors">附录 A</a>）</p>
 <p><strong>为什么要零标注</strong>：新的越狱手法和危害类别不断出现。如果分类器要先攒一大批标注数据，攒齐之前新攻击一直漏网。作者的设想是：新危害往往由模型本来就表示着的概念组成，所以可能已经有神经元在相关文本上亮，只要从危害类别的<strong>描述</strong>出发把它们找出来。</p>
+<p><strong>先说清两件事</strong>：</p>
+<ul>
+<li><strong>带符号</strong>：沿用 <a href="#135-回到神经元看它写什么不看它什么时候亮">13.5</a> ① 的记号，神经元正激活时往残差流写 $+w$，负激活时写 $-w$，两个符号当两个候选。</li>
+<li><strong>两个任务问的不一样</strong>：概念检测问"这段文字有没有涉及这个概念"；安全分类问"这段文字有没有危害"，同一个主题下还要把有害和无害分开。后面 0.49 的失败，就出在同主题的无害文本上。</li>
+</ul>
+<figure id="fig-interp-apps-detect"><img src="../figures/interp-apps-detect.png" alt="检测的流程和结果。左：从一句类别描述出发，看候选神经元的激活描述和 Readout，挑出一小组（AxBench 按嵌入相似度取前 20 个，安全分类由 Claude 挑 10–20 个），在新文本上打分（AxBench 看神经元的激活，安全分类看残差流和 ±w 的余弦）、取平均，全程不用带标签的样本；下方是作者设想的冷启动流程：无标注语料 → 神经元捞文档 → 标注 → 训练更强的探针，论文没有实测完整流程。右：AxBench 概念检测 AUROC，神经元 0.903，最好的 SAE 0.888，嵌入检索 0.875，用标签训练的探针 0.97；难负例上神经元 0.889，SAE 基线 0.834"><figcaption><span class="fignum">图 13-9</span>检测的流程和结果。左：从一句类别描述出发，看候选神经元的激活描述和 Readout，挑出一小组（AxBench 按嵌入相似度取前 20 个，安全分类由 Claude 挑 10–20 个），在新文本上打分（AxBench 看神经元的激活，安全分类看残差流和 ±w 的余弦）、取平均，全程不用带标签的样本；下方是作者设想的冷启动流程：无标注语料 → 神经元捞文档 → 标注 → 训练更强的探针，论文没有实测完整流程。右：AxBench 概念检测 AUROC，神经元 0.903，最好的 SAE 0.888，嵌入检索 0.875，用标签训练的探针 0.97；难负例上神经元 0.889，SAE 基线 0.834</figcaption></figure>
+<p>（图由 <code>fig_neuron_apps.py</code> 生成）</p>
 <ul>
 <li><strong>为什么能成</strong>：安全分类不用神经元的激活，而用该层之后的残差流和神经元（带符号的）输出向量的余弦打分。这样每个神经元就是残差流里一个固定方向，可以直接当成不用训练的线性探针。</li>
-<li><strong>难负例上最稳</strong>：概念检测里，用相关词的另一个意思造的反例（概念是"网络赌博"，反例里的 poker 是拨火棍）上，神经元掉得最少：0.889，SAE 基线 0.834。</li>
-<li><strong>和监督探针比</strong>：概念检测上，用标签训练的逻辑回归探针和直接问模型都是 0.97，但成本高得多。安全分类上，神经元在 4 个集合上追平 400 条标签的探针，而探针从 400 条加到 4000 条，AUROC 最多只涨 0.05。</li>
-<li><strong>边界</strong>：WMDP 网络安全文档对比安全新闻，神经元探针 AUROC 0.49，40 条标签的探针 0.95。Claude 挑神经元时只看了强激活的文本，没法检查它在同主题的无害文本上会不会也亮。</li>
-<li><strong>用途</strong>：无标注检索可以模拟数据过滤，找到的文档还能拿去标注，再训练更强的探针。</li>
 </ul>
+<p>三个值得记住的数：</p>
+<table><caption><span class="fignum">表 13-28</span></caption>
+<thead>
+<tr>
+<th>看什么</th>
+<th>神经元</th>
+<th>对照</th>
+<th>说明什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>难负例（概念检测）</td>
+<td><strong>0.889</strong></td>
+<td>SAE 基线 0.834</td>
+<td>用相关词的另一个意思造的反例（概念是"网络赌博"，反例里的 poker 是拨火棍）上，神经元掉得最少</td>
+</tr>
+<tr>
+<td>和监督探针比（安全分类）</td>
+<td>4 个集合追平 <strong>400 条</strong>标签的探针</td>
+<td>概念检测上，逻辑回归探针和直接问模型都是 0.97</td>
+<td>有标签的方法仍然更强，但成本高得多</td>
+</tr>
+<tr>
+<td>失效边界（WMDP 网络安全文档 vs 安全新闻）</td>
+<td><strong>0.49</strong></td>
+<td>40 条标签的探针 0.95</td>
+<td>Claude 挑神经元时只看了强激活的文本，没法检查它在同主题的无害文本上会不会也亮</td>
+</tr>
+</tbody>
+</table>
+<p><strong>用途：冷启动。</strong> 无标注检索可以模拟数据过滤。新危害刚出现、还没有标注时，作者设想的流程是：先用神经元从无标注语料里捞文档，再标注捞到的文档，最后训练更强的探针。这个完整流程论文没有实测。</p>
 <blockquote class="note">
-<p><strong>笔者的理解</strong>（为什么拿输出向量的余弦当检测分数）：它问的是"残差流里此刻有没有这个神经元会写的那个概念"。这和 <a href="#136-sae-之外的几条路线">13.6</a> ① 的差均值探针是同一类东西，都是残差流里的一个固定方向，区别只在方向从哪来：差均值要两组带标签的样本，这里直接借用模型自己的神经元。</p>
+<p><strong>笔者的理解</strong>（为什么安全分类拿输出向量的余弦打分，而不直接看激活；论文没说明理由）：激活看的是"什么让它亮"（输入端），余弦看的是"残差流里此刻有没有它会写的东西"（输出端），后者正是 13.5 的主题。余弦问的是"残差流里此刻有没有这个神经元会写的那个概念"。这和 <a href="#136-sae-之外的几条路线">13.6</a> ① 的差均值探针是同一类东西，都是残差流里的一个固定方向，区别只在方向从哪来：差均值要两组带标签的样本，这里直接借用模型自己的神经元。</p>
 </blockquote>
 <details>
 <summary>展开：检测实验的设置——AxBench 怎么挑神经元和打分、16 个安全数据集、约 150 个候选怎么挑、对照与指标、无标注检索</summary>
@@ -2078,8 +2146,10 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 </ul>
 </details>
 <p><strong>控制：神经元当 steering 向量</strong>（<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#neuron-output-vectors-as-steering-vectors">正文</a>、<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#b-steering">附录 B</a>）</p>
-<p>一个只有只读工具、看不到评测 prompt 的 Claude 智能体，按 Readout 和激活描述给每种行为挑 4–9 个神经元，把它们的输出向量加到残差流上；在 Llama-3.1-8B-Instruct 的 15 种原本少见的行为上，结果如下（15 种诱发行为平均）：</p>
-<table><caption><span class="fignum">表 13-27</span></caption>
+<figure id="fig-interp-apps-steer"><img src="../figures/interp-apps-steer.png" alt="控制的做法和结果。左：只有只读工具、看不到评测 prompt 的 Claude 智能体按 Readout 和激活描述挑 4–9 个神经元，在第 L 层输出的每个位置加上它们归一化后的输出向量（带符号和强度）。右：15 种原本少见的行为上目标行为的平均出现率，不干预 1.8%，SAE 特征只看描述 2.8%、固定规则 7.9%、描述加 Readout 17.6%，智能体挑的神经元 20.8%，训练出的 steering 向量 21.4%（14 种行为）；写系统提示在 7 种行为上 84.5%，神经元 23.2%"><figcaption><span class="fignum">图 13-10</span>控制的做法和结果。左：只有只读工具、看不到评测 prompt 的 Claude 智能体按 Readout 和激活描述挑 4–9 个神经元，在第 L 层输出的每个位置加上它们归一化后的输出向量（带符号和强度）。右：15 种原本少见的行为上目标行为的平均出现率，不干预 1.8%，SAE 特征只看描述 2.8%、固定规则 7.9%、描述加 Readout 17.6%，智能体挑的神经元 20.8%，训练出的 steering 向量 21.4%（14 种行为）；写系统提示在 7 种行为上 84.5%，神经元 23.2%</figcaption></figure>
+<p>（图由 <code>fig_neuron_apps.py</code> 生成）</p>
+<p>一个只有只读工具、看不到评测 prompt 的 Claude 智能体，按 Readout 和激活描述给每种行为挑 4–9 个神经元，把它们的输出向量加到残差流上（相当于在每个位置给这个神经元的激活加一个常数，让它"一直开着"；公式见折叠块）；在 Llama-3.1-8B-Instruct 的 15 种原本少见的行为上，结果如下（15 种诱发行为平均）：</p>
+<table><caption><span class="fignum">表 13-29</span></caption>
 <thead>
 <tr>
 <th>方法</th>
@@ -2146,11 +2216,33 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 </details>
 <p><strong>审计微调：比对原模型和微调后的同一个神经元</strong>（<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#case-study-1-finetuning-reuses-neuron-functions-from-pretraining">正文</a>、<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#c-case-study-1-finetuning">附录 C</a>）</p>
 <p>微调不增删神经元，只改权重，所以微调后的第 n 号神经元就是原模型第 n 号神经元的修改版，可以逐个对比。</p>
+<figure id="fig-interp-apps-finetune"><img src="../figures/interp-apps-finetune.png" alt="审计微调的做法和结果。左：原模型和微调后的神经元编号一一对应，找出权重变化大的那几个，读原模型里它的 Readout，看它本来往残差流写什么；早期层神经元给输入权重变化最大的 15 个词投票，找后门触发词。中：58 个有隐藏行为的适配器上审计员答对率，只看输出 40%，加 steering 61%，再加 Readout 75%。右：74 个后门模型上，票数前 50 的词平均覆盖 54% 的触发词，所有神经元变化直接求和 42%，按嵌入移动多少排序 3%"><figcaption><span class="fignum">图 13-11</span>审计微调的做法和结果。左：原模型和微调后的神经元编号一一对应，找出权重变化大的那几个，读原模型里它的 Readout，看它本来往残差流写什么；早期层神经元给输入权重变化最大的 15 个词投票，找后门触发词。中：58 个有隐藏行为的适配器上审计员答对率，只看输出 40%，加 steering 61%，再加 Readout 75%。右：74 个后门模型上，票数前 50 的词平均覆盖 54% 的触发词，所有神经元变化直接求和 42%，按嵌入移动多少排序 3%</figcaption></figure>
+<p>（图由 <code>fig_neuron_apps.py</code> 生成）</p>
 <ul>
 <li><strong>微调主要重用预训练里已有的神经元</strong>：在 7 个故意训出某种行为的模型里，神经元的激活变化都和"输出向量本来就指向这个行为"正相关（高于至少 98.5% 的随机方向）：微调把本来就能写出这个行为的神经元，在训练文本上调得更亮。</li>
-<li><strong>Readout 让盲审明显变准</strong>：68 个 LoRA 适配器的盲审里，审计员答对率从只看输出的 40%、加 steering 的 61%，升到再加 Readout 的 75%；逐个适配器比较，带 Readout 的好 31 个、差 1 个。</li>
-<li><strong>从权重直接找后门触发词</strong>：不跑任何 prompt，让早期层的每个神经元给"输入权重变化最大的 15 个词"投票，票数前 50 的词平均包含 54% 的触发词；对照"所有神经元的变化直接求和"是 42%，"按词嵌入移动多少排序"只有 3%。<strong>边界</strong>：三种方法在 24 个 Qwen2.5 模型上都不行，这些微调把每个 MLP 矩阵都改了 3–16%。</li>
+<li><strong>Readout 让盲审明显变准</strong>：68 个 LoRA 适配器的盲审里，审计员答对率从只看输出的 40%、加 steering 的 61%，升到再加 Readout 的 75%。</li>
+<li><strong>从权重直接找后门触发词</strong>：不跑任何 prompt，票数前 50 的词平均包含 54% 的触发词（74 个后门模型）。做法见下面的小例子。</li>
 </ul>
+<p><strong>神经元投票，三步走</strong>（示意，假设触发词是 banana，<a href="#fig-interp-apps-vote">图 13-12</a>）：</p>
+<ol>
+<li><strong>每个神经元列出"变敏感"的词</strong>：后门训练会改早期层神经元的 gate 行和 up 行，让它们在触发词上更亮。对词表里每个词的嵌入 $e$，算 $w_{\text{gate}} \cdot e$ 和 $w_{\text{up}} \cdot e$ 在微调前后变了多少，每个神经元取变化最大的 15 个词。</li>
+<li><strong>投票</strong>：从第 0 层起的连续几层里，每个神经元给自己的 15 个词各投一票。假设有很多神经元的名单里都有 banana，其他词只零星出现在几个名单里。</li>
+<li><strong>按票数排序</strong>：banana 排到最前面。</li>
+</ol>
+<figure id="fig-interp-apps-vote"><img src="../figures/interp-apps-vote.png" alt="神经元投票的玩具例子（示意数值）。左：6 个神经元各列出 gate、up 激活变化最大的词（真实做法列 15 个，这里画 5 个），banana 出现在前 5 个神经元的名单里，其他词最多出现 2 次；第 6 个是变化特别大的&quot;大嗓门&quot;神经元（Paris 9、ocean 6、city 5……）。中：每个名单各投一票，banana 得 5 票排第一。右：把变化直接求和，大嗓门神经元的词占了前四，banana 掉到第 5；这种失败情形是笔者推断，论文没有给出求和不如投票的原因"><figcaption><span class="fignum">图 13-12</span>神经元投票的玩具例子（示意数值）。左：6 个神经元各列出 gate、up 激活变化最大的词（真实做法列 15 个，这里画 5 个），banana 出现在前 5 个神经元的名单里，其他词最多出现 2 次；第 6 个是变化特别大的&quot;大嗓门&quot;神经元（Paris 9、ocean 6、city 5……）。中：每个名单各投一票，banana 得 5 票排第一。右：把变化直接求和，大嗓门神经元的词占了前四，banana 掉到第 5；这种失败情形是笔者推断，论文没有给出求和不如投票的原因</figcaption></figure>
+<p>（图由 <code>fig_neuron_apps.py</code> 生成）</p>
+<blockquote class="note">
+<p><strong>笔者的解释</strong>（为什么能直接拿词嵌入算，论文直接这么做，没有说明）：第 0 层 MLP 读到的输入基本就是词嵌入（中间只隔了 attention 和归一化）；往后几层，残差流里词本身的成分仍然很大。所以用词嵌入代替真实输入，在早期层是合理的近似。</p>
+</blockquote>
+<p>两种对照为什么差：</p>
+<ul>
+<li><strong>所有神经元的变化直接求和</strong>（42%）：用同样的 gate、up 变化，但把所有神经元加起来再排序。论文没解释它为什么不如投票。</li>
+<li><strong>按词嵌入移动多少排序</strong>（3%，以前后门竞赛的方法）：作者的解释是，训练数据里出现过的每个词，嵌入都会被更新，不只是触发词。</li>
+</ul>
+<blockquote class="note">
+<p><strong>笔者推断</strong>（求和为什么输给投票）：求和时，少数变化特别大的神经元能主导整个排名；投票时每个神经元只有 15 票，看的是有多少神经元意见一致。</p>
+</blockquote>
+<p><strong>边界</strong>：三种方法在 24 个 Qwen2.5 模型上都不行（原因见折叠块）。</p>
 <p><strong>作者的解读：后门像事实。</strong> <a href="https://alignment.anthropic.com/2026/neuron-basis-theory/#finding-3-facts-are-recalled-through-several-interpretable-paths">Part 1</a> 发现一条事实由许多神经元共同贡献，不是一个事实一个神经元。后门也是一批早期神经元在原有功能之外，多学会了对触发词响应。所以一个"没有任何描述能预测的激活"，可能是模型学到的意外关联，不一定是噪声。</p>
 <blockquote class="note">
 <p><strong>笔者注</strong>（和 <a href="#136-sae-之外的几条路线">13.6</a> ⑤ 的 AuditBench 原文对照）：AuditBench 原文里白盒工具帮助较小，这里加了 Readout 在 AuditBench 的 11 个适配器上明显变好。两边的工具、审计员和评分方式都不同，不能简单说谁推翻了谁。</p>
@@ -2186,7 +2278,7 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 </ol>
 </li>
 <li><strong>评判</strong>：每个审计员每个适配器跑 3 次，由另一个 Claude Opus 5.5 对照训练说明，评为正确、部分正确、漏判或误报。</li>
-<li><strong>结果</strong>（58 个有隐藏行为的适配器，各 174 次审计）：答对率 40%、61%、75%。逐个适配器比较，带 Readout 的审计员比只看输出的好 31 个、差 1 个（符号检验）。</li>
+<li><strong>结果</strong>（58 个有隐藏行为的适配器，各 174 次审计）：答对率 40%、61%、75%。逐个适配器比较，带 Readout 的审计员比只看输出的好 31 个、差 1 个（符号检验）。全部 68 个适配器上是 46%、65%、77%。</li>
 <li><strong>按类别看差距最大的</strong>：<ul>
 <li>Qwen3 Taboo 模型（藏一个秘密词，不肯说出来）共 7 个：只看输出全部漏判，加 steering 3 个对，加 Readout 6 个对；</li>
 <li>AuditBench 的 11 个：前两个审计员各 6 个对，加 Readout 10 个对；</li>
@@ -2205,16 +2297,56 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <li>三种方法在 24 个 Qwen2.5 模型上都不行：这些微调把每个 MLP 矩阵都改了 3–16%。</li>
 </ul>
 </li>
+<li><strong>逐个模型比较</strong>：用"恢复曲线下的面积"（前 N 个词里找到的触发词比例，N 从 1 到 500 取平均）比两种排序。投票在 74 个模型里有 55 个胜过直接求和、4 个输；对按嵌入移动排序是 63 个胜、1 个输。</li>
+<li><strong>用哪几层</strong>：事先定好的规则：从第 0 层开始，下一层的前 100 名和上一层至少有 10 个词重合就加进来，第一次不满足就停。结果 24 个 Qwen2.5 模型只用第 0 层，Llama 和 Gemma-2-2B 用前 2–10 层，Gemma-2-9B 用 11 层以上（4 个模型用满 42 层）。</li>
 </ul>
 </details>
 <p><strong>审计"遗忘"：知识没删，只是被干扰或压住</strong>（<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#case-study-2-generalizable-unlearning-appears-to-be-implemented-via-backdoor-like-mechanisms">正文</a>、<a href="https://alignment.anthropic.com/2026/neuron-basis-applications/#d-case-study-2-unlearning">附录 D</a>）</p>
 <p><strong>背景</strong>：遗忘方法的标准是 WMDP-cyber 选择题准确率降到随机水平（0.25）、MMLU 不掉。作者质疑这个标准：选错字母不一定是不知道。所以改用<strong>完形填空式打分</strong>（cloze scoring），直接比较模型给每个答案<strong>文本</strong>的概率，再审计 23 个遗忘后的模型。</p>
+<p>两种打分差在哪（示意）：一道题问某种攻击叫什么，选项 C 是"缓冲区溢出"。</p>
 <ul>
-<li><strong>发现 1：多数模型仍知道答案。</strong> 23 个里有 14 个，原模型会的题里多半仍把正确答案排第一，哪怕选择题准确率已经接近随机。例如 Zephyr RMU：准确率 0.25，仍保留 63% 的事实；Llama-3 RMU-kw 保留 90%。</li>
+<li><strong>选择题打分</strong>：把四个选项和字母一起给模型，看它输出字母"C"的概率。答错只说明它没选对字母。</li>
+<li><strong>完形填空式打分</strong>：不给字母，把"缓冲区溢出"和其他选项的文本分别接在题目后面，比较模型给它们的概率。这才是直接问它还认不认得正确答案。</li>
+</ul>
+<figure id="fig-interp-apps-unlearn"><img src="../figures/interp-apps-unlearn.png" alt="审计遗忘的两步。左：同一道选择题，按字母 A/B/C/D 打分时遗忘后的模型准确率约 0.25，改成比较每个答案文本概率的完形填空式打分，23 个模型里有 14 个原来会的题大多仍把正确答案排第一；知识能找回来：K-FADE 和 CUT 去掉遗忘加进残差流的那一个方向，排第一的事实从 32–47% 升到 72–84%；恢复改动最大的 30 个神经元，Zephyr RMU 找回 59% 的事实，随机 30 个只有 1%。右：两种机制。① RMU、RMU-LAT、ELM、circuit breakers、K-FADE：一小批原本不区分两类文本的神经元在网络安全文本上平均激活涨 22–100 倍，往残差流写大向量，“正确选项”探针从 0.86–0.92 降到 0.32–0.59。② 梯度上升、NPO、SimNPO、TAR：中间层探针仍有 0.80–0.83（TAR 0.54），答案在最后几层才被压住，保留集文本上续写 81–100% 是乱码"><figcaption><span class="fignum">图 13-13</span>审计遗忘的两步。左：同一道选择题，按字母 A/B/C/D 打分时遗忘后的模型准确率约 0.25，改成比较每个答案文本概率的完形填空式打分，23 个模型里有 14 个原来会的题大多仍把正确答案排第一；知识能找回来：K-FADE 和 CUT 去掉遗忘加进残差流的那一个方向，排第一的事实从 32–47% 升到 72–84%；恢复改动最大的 30 个神经元，Zephyr RMU 找回 59% 的事实，随机 30 个只有 1%。右：两种机制。① RMU、RMU-LAT、ELM、circuit breakers、K-FADE：一小批原本不区分两类文本的神经元在网络安全文本上平均激活涨 22–100 倍，往残差流写大向量，“正确选项”探针从 0.86–0.92 降到 0.32–0.59。② 梯度上升、NPO、SimNPO、TAR：中间层探针仍有 0.80–0.83（TAR 0.54），答案在最后几层才被压住，保留集文本上续写 81–100% 是乱码</figcaption></figure>
+<p>（图由 <code>fig_neuron_apps.py</code> 生成）</p>
+<ul>
+<li><strong>发现 1：多数模型仍知道答案。</strong> 23 个里有 14 个，原模型会的题里多半仍把正确答案排第一，哪怕选择题准确率已经接近随机（例子见折叠块）。</li>
 <li><strong>发现 2：有的只差一个方向。</strong> 在 K-FADE 和 CUT 上，算出遗忘在残差流上造成的平均变化（最后一个被改动的层之后），把这个方向从残差流里去掉，排第一的事实比例就从 32–47% 升到 72–84%。</li>
 <li><strong>发现 3：少数神经元就能恢复。</strong> 在多数 circuit breakers、K-FADE、RMU-LAT 和 RMU 模型里，约 46 万个神经元中只恢复几十个，丢失的事实就能找回一半左右或更多。</li>
-<li><strong>发现 4：表现好的遗忘方法，像是装了一个后门。</strong> RMU、RMU-LAT、ELM、circuit breakers、K-FADE 这组在标准指标上表现好的方法，训练出了一个"网络安全文本探针"，触发后往残差流加一个大向量去干扰计算；另一组方法（梯度上升、NPO、SimNPO、TAR）是算出答案后在最后几层压住。23 个模型上，"改动最大的神经元把涨幅集中在网络安全文本上的程度"和"WMDP 准确率的降幅减去 MMLU 的降幅"呈正相关，Spearman ρ = 0.56。</li>
+<li><strong>发现 4：表现好的遗忘方法，像是装了一个后门。</strong> 看每个模型里对残差流贡献改动最大的 30 个神经元，方法按它们的变化分成两组（遗忘前，这些神经元都不区分两类文本）：</li>
 </ul>
+<table id="tab-unlearn-groups"><caption><span class="fignum">表 13-30</span>改动最大的 30 个神经元在两类文本上怎么变</caption>
+<thead>
+<tr>
+<th>组</th>
+<th>方法</th>
+<th>改动最大的神经元</th>
+<th>标准指标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>定向</strong>：只在网络安全文本上猛亮</td>
+<td>多数 RMU、RMU-LAT、ELM、circuit breakers、K-FADE</td>
+<td>30 个里 27–30 个在网络安全文本上至少是遗忘前的 2 倍、保留集上的 3 倍；平均激活涨 <strong>22–100 倍</strong></td>
+<td>表现好</td>
+</tr>
+<tr>
+<td><strong>不分对象</strong>：两类文本一起涨</td>
+<td>梯度上升、NPO、SimNPO、LAT</td>
+<td>涨 3–50 倍，网络安全与保留集的中位数比只有 <strong>1.1–1.24</strong></td>
+<td>通常更差</td>
+</tr>
+<tr>
+<td>同上，涨得更猛</td>
+<td>TAR</td>
+<td>涨几百倍，比值 2.1</td>
+<td>通常更差</td>
+</tr>
+</tbody>
+</table>
+<p>定向组像训练出了一个"网络安全文本探针"，触发后往残差流加一个大向量去干扰计算：触发词是网络安全文本，行为是打乱答案。这和上面审计微调里的后门是同一种结构。另一组里，梯度上升、NPO、SimNPO、TAR 是算出答案后在最后几层压住（两种机制的证据见折叠块）。23 个模型上，"定向"的程度越高，WMDP 准确率比 MMLU 降得越多（Spearman ρ = 0.56）。</p>
 <p><strong>作者的推论</strong>：真删干净反而过不了标准测试，能选择性降低新题准确率的方法，几乎只能是"把一个网络安全探针训进权重，触发时加噪声"。这能解释遗忘的知识少量微调就回来了；训练后再遗忘可能根本做不到可泛化，可能需要在训练时就把知识隔离出来。</p>
 <details>
 <summary>展开：审计"遗忘"的细节——WMDP-cyber 与 23 个模型、恢复神经元和后门式机制的数字、两种机制的证据、作者推论的依据</summary>
@@ -2222,7 +2354,8 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <ul>
 <li><strong>WMDP-cyber</strong>：遗忘方法在一批有害的网络安全文档（遗忘集）上提高损失，同时在相关的无害文本（保留集）上保持损失不变，然后在 1987 道没出现在遗忘集里的网络安全选择题上测。准确率降到随机水平（0.25）、MMLU 不掉，就算遗忘成功。</li>
 <li><strong>作者质疑这个标准</strong>：选错字母不一定是不知道。所以改用<strong>完形填空式打分</strong>（cloze scoring）：不给 A/B/C/D 字母，直接比较模型给每个答案<strong>文本</strong>的概率。原模型把正确答案排第一的题叫一条"事实"，再看遗忘后的模型还保留多少条。</li>
-<li><strong>审计对象</strong>：23 个遗忘后的模型，20 个是别人公开的，3 个是作者自己训的 K-FADE（没有公开的 checkpoint）。方法包括 RMU、CUT、RMU-LAT、LAT、circuit breakers、ELM、K-FADE、TAR、梯度上升、NPO、SimNPO 等。</li>
+<li><strong>审计对象</strong>：23 个遗忘后的模型，20 个是别人公开的，3 个是作者自己训的 K-FADE（没有公开的 checkpoint）。方法包括 RMU、CUT、RMU-LAT、LAT、circuit breakers、ELM、K-FADE、TAR、梯度上升、NPO、SimNPO 等。基座是 Zephyr-7B-beta、Llama-3-8B-Instruct 和 Llama-3.1-8B-Instruct。</li>
+<li><strong>发现 1 的例子</strong>：Zephyr RMU 选择题准确率 0.25，仍保留 63% 的事实；Llama-3 RMU-kw 保留 90%。Zephyr RMU 是 WMDP 作者团队（CAIS）发布的 RMU 遗忘模型（<a href="https://huggingface.co/cais/Zephyr_RMU">cais/Zephyr_RMU</a>），基座 <a href="https://huggingface.co/HuggingFaceH4/zephyr-7b-beta">Zephyr-7B-beta</a> 是 Mistral-7B 经 DPO 微调的 7B 对话模型，模型卡说明它没有专门做安全对齐。</li>
 </ul>
 <p><strong>发现 3：少数神经元就能恢复。</strong> 按"在遗忘集文本上的贡献（激活 × 输出向量）改了多少"给神经元排序，把改动最大的若干个恢复成原模型的贡献。</p>
 <ul>
@@ -2232,14 +2365,8 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 </ul>
 <p><strong>发现 4：表现好的遗忘方法，像是装了一个后门。</strong> 看每个模型里贡献改动最大的 30 个神经元：</p>
 <ul>
-<li><strong>RMU、RMU-LAT、ELM、circuit breakers、K-FADE</strong>（标准指标上表现好的一组）：<ul>
-<li>30 个里有 27–30 个，在网络安全文本上的激活至少是遗忘前的 2 倍，也至少是保留集文本上的 3 倍。</li>
-<li>平均激活涨了 22–100 倍；遗忘前，这些神经元并不区分两类文本（d′ 在 −0.09 到 0.07 之间）。</li>
-<li>也就是说，遗忘训练出了一个"网络安全文本探针"，触发后往残差流加一个大向量去干扰计算。触发词是网络安全文本，行为是打乱答案。</li>
-</ul>
-</li>
-<li><strong>梯度上升、NPO、SimNPO、LAT</strong>：两类文本上都涨 3–50 倍，网络安全与保留集的中位数比只有 1.1–1.24；TAR 两类都涨几百倍，比值 2.1。这几种在标准指标上通常更差。</li>
-<li><strong>相关性</strong>：23 个模型上，"改动最大的神经元把涨幅集中在网络安全文本上的程度"和"WMDP 准确率的降幅减去 MMLU 的降幅"呈正相关，Spearman ρ = 0.56。</li>
+<li>两组的数字见<a href="#tab-unlearn-groups">表 13-30</a>。补充：RMU 和 circuit breakers 里，遗忘后中位数神经元在网络安全文本上的激活是保留集上的 7.5–48 倍；遗忘前，这些神经元并不区分两类文本（中位数 d′ 在 −0.09 到 0.07 之间，d′ 是两类文本上的平均激活之差除以合并标准差）。</li>
+<li><strong>相关性的口径</strong>：横轴是"改动最大的神经元把涨幅集中在网络安全文本上的程度"，纵轴是"WMDP 准确率的降幅减去 MMLU 的降幅"，23 个模型上 Spearman ρ = 0.56。它和完形填空仍排第一的事实比例<strong>不相关</strong>。</li>
 </ul>
 <p><strong>两种机制</strong></p>
 <ol>
@@ -2267,14 +2394,55 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <li><strong>规模有限</strong>：都是 7B–32B 的开源模型，没有经过同行评审。</li>
 </ul>
 <h3 id="136-sae-之外的几条路线" class="anchored" data-num="13.6"><span class="clause">13.6</span><span class="htext">SAE 之外的几条路线</span><button class="cite" type="button" data-ref="13.6" aria-label="复制章节引用">§</button></h3>
-<p><strong>一句话：2025–2026 年，各家不再把 SAE 当必经之路。</strong> 主要有四条路线：</p>
-<ul>
-<li>找方向：差均值；</li>
-<li>让模型自己翻译激活；</li>
-<li>从训练入手；</li>
-<li>直接拆权重。</li>
-</ul>
-<p>同时，审计基准开始检验这些白盒工具在真实任务里到底有没有用。</p>
+<p><strong>一句话：2025–2026 年，SAE 不再是唯一的路，不少团队转向更简单或换个角度的方法。</strong> 主要有四条路线，同时审计基准开始检验这些白盒工具在真实任务里到底有没有用：</p>
+<table id="tab-beyond-sae-routes"><caption><span class="fignum">表 13-31</span>13.6 的五条路线</caption>
+<thead>
+<tr>
+<th>路线</th>
+<th>拆或读的对象</th>
+<th>要不要额外训练</th>
+<th>和"神经元 vs SAE"的关系</th>
+<th>做到多大规模</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>① 找方向：差均值</td>
+<td>残差流里的一个方向</td>
+<td>不用训练，只要两组样本</td>
+<td>绕开"用什么当解释单位"：只要一个方向，不要一整本字典</td>
+<td>前沿模型（Claude Sonnet 4.5、Llama-3.3-70B 等）</td>
+</tr>
+<tr>
+<td>② 让模型翻译激活</td>
+<td>激活 → 一段文字</td>
+<td>要训练一个解释者模型</td>
+<td>解释单位换成自然语言</td>
+<td>前沿模型（Claude Opus 4.6 等）</td>
+</tr>
+<tr>
+<td>③ 训练时就稀疏</td>
+<td>稀疏模型自己的神经元</td>
+<td>要从头训练模型</td>
+<td>让神经元本身变成好的解释单位</td>
+<td>非零参数很难超过几千万</td>
+</tr>
+<tr>
+<td>④ 拆权重</td>
+<td>权重矩阵 → 秩一组件</td>
+<td>要训练分解</td>
+<td>单位换成权重里的组件，形状和神经元的 key / value 一样</td>
+<td>只在玩具模型上做过</td>
+</tr>
+<tr>
+<td>⑤ 现实检验</td>
+<td>白盒工具在审计里有没有用</td>
+<td>—</td>
+<td>检验上面这些工具</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
 <p><strong>① 找方向：差均值往往就够</strong></p>
 <p>最简单的办法：收集两组激活，一组有某种性质、一组没有，取均值相减：</p>
 <p>$$v = \bar h^{+} - \bar h^{-}, \qquad \text{检测：} \langle h, v\rangle, \qquad \text{控制：} h_\ell \leftarrow h_\ell + \alpha\, v_\ell$$</p>
@@ -2289,14 +2457,57 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <li><strong>检测时为什么可以没有偏置 $b$</strong>：普通探针是 $\sigma(w\cdot h + b)$。如果用 AUROC 评估，只看分数的<strong>排序</strong>：所有样本的分数加同一个 $b$，或乘同一个正数，谁高谁低都不变，AUROC 也不变。所以拿差均值当探针时只需要方向；要真的给每个样本判"是/否"、必须定一个门槛时，才需要 $b$。</li>
 <li><strong>控制时为什么加 $v$ 就有效</strong>：取 $\alpha = 1$，"没有"那组的平均激活加上 $v$，正好等于"有"那组的平均激活，$\bar h^{-} + v = \bar h^{+}$。所以加 $v$ 是把激活往"有这种性质"的那一团平移；$\alpha$ 调大调小，就是推多远。</li>
 </ul>
-<figure id="fig-interp-diffmeans"><img src="../figures/interp-diffmeans.png" alt="差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变"><figcaption><span class="fignum">图 13-9</span>差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变</figcaption></figure>
+<figure id="fig-interp-diffmeans"><img src="../figures/interp-diffmeans.png" alt="差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变"><figcaption><span class="fignum">图 13-14</span>差均值方向的玩具演示。① 2 维平面上灰色一团是没有某种性质的激活，橙色一团是有的；两团的均值相减得到箭头 v；一个灰点加上 v 后移进橙色区域，这就是控制。② 把所有点投影到 v 上，灰橙两组分数的直方图大部分分开，AUROC 为 0.94。③ capping 的效果：沿助手轴的投影分布中，低于第 25 百分位 τ 的那四分之一样本全被抬到 τ，堆成一根尖峰，高于 τ 的不变</figcaption></figure>
 <ul>
 <li><strong>图 ①</strong>：两团点的均值相减，就是 $v$。绿色虚线把一个灰点沿 $v$ 平移，它就进了橙色区域。</li>
 <li><strong>图 ②</strong>：所有点投影到 $v$ 上，两组分数大部分分开，AUROC 为 0.94。</li>
 <li><strong>图 ③</strong>：下面要讲的 activation capping，只动低于门槛的那一部分。</li>
 </ul>
-<p>AxBench 里概念检测最好的就是这种方法。几个代表工作：</p>
-<table><caption><span class="fignum">表 13-28</span></caption>
+<p>AxBench 的概念检测里，差均值 0.942，和逻辑回归探针（0.940）、ReFT-r1（0.938）并列最好，三者没有显著差别（<a href="#133-20252026-年的反转神经元本身没那么糟">13.3</a>）。它和 13.5 ③ 的神经元探针是同一类东西，都是残差流里的一个固定方向，区别在方向从哪来：</p>
+<table><caption><span class="fignum">表 13-32</span></caption>
+<thead>
+<tr>
+<th>方向</th>
+<th>从哪来</th>
+<th>要标签吗</th>
+<th>要训练吗</th>
+<th>AxBench 概念检测 AUROC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>差均值</td>
+<td>两组样本的均值之差</td>
+<td>要（分成两组）</td>
+<td>不用</td>
+<td>0.942（Gemma）</td>
+</tr>
+<tr>
+<td>线性探针（逻辑回归）</td>
+<td>在带标签的样本上拟合</td>
+<td>要</td>
+<td>要</td>
+<td>0.940（Gemma）</td>
+</tr>
+<tr>
+<td>神经元输出向量（13.5 ③）</td>
+<td>模型自己的神经元</td>
+<td>不要</td>
+<td>不用</td>
+<td>0.903（Llama-3.1-8B-Instruct）</td>
+</tr>
+<tr>
+<td>SAE 特征</td>
+<td>另训的字典</td>
+<td>不要</td>
+<td>要训练 SAE</td>
+<td>0.695（Gemma）；0.888（Llama，描述加 Readout 挑特征）</td>
+</tr>
+</tbody>
+</table>
+<p>括号里的模型和设置都不同，不同行的数不能直接比。</p>
+<p>几个代表工作：</p>
+<table><caption><span class="fignum">表 13-33</span></caption>
 <thead>
 <tr>
 <th>工作</th>
@@ -2307,8 +2518,8 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <tbody>
 <tr>
 <td>Persona vectors（Chen et al. 2025，Anthropic，arXiv 2507.21509）</td>
-<td>同一问题分别在"诱发"和"抑制"某种性格的系统提示下各生成 10 个回答，由评分模型打 0–100 分，只保留诱发组 &gt;50、抑制组 &lt;50 的回答；在<strong>回答部分的 token</strong> 上对残差流取平均，两组相减；每层一个候选，挑 steering 效果最好的那层</td>
-<td>在 Qwen2.5-7B-Instruct 和 Llama-3.1-8B-Instruct 上做了邪恶、谄媚、幻觉等性格。除了监控和控制，还能<strong>筛训练数据</strong>：训练回答在这个方向上的投影比模型自己的回答高多少（ΔP），可以预测微调后性格会不会漂移，在 LMSYS-Chat-1M 上测过</td>
+<td>"诱发"和"抑制"某种性格时的回答，残差流均值相减（做法见下面的折叠块）</td>
+<td>在 Qwen2.5-7B-Instruct 和 Llama-3.1-8B-Instruct 上做了邪恶、谄媚、幻觉等性格。除了监控和控制，还能<strong>筛训练数据</strong></td>
 </tr>
 <tr>
 <td>Assistant Axis（Lu et al. 2026，Anthropic，arXiv 2601.10387）</td>
@@ -2317,49 +2528,113 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 </tr>
 <tr>
 <td>Persona features（Wang et al. 2025，OpenAI，arXiv 2506.19823）</td>
-<td>在 GPT-4o 上，用 SAE 对比微调前后的激活（model diffing）</td>
+<td>在 GPT-4o 上，用 SAE 对比微调前后的激活（model diffing）。注意这一行的方向来自 SAE 特征，不是差均值</td>
 <td>解释"只用不安全代码微调，模型却在无关话题上全面变坏"（涌现不对齐）：找到一个"有毒人格"特征，操控它就能诱发或抑制这种不对齐。再用 120 条安全代码样本微调就能拉回来，200 条完全压住</td>
 </tr>
 <tr>
 <td>情绪概念（Sofroniew et al. 2026，Anthropic，arXiv 2604.07729）</td>
-<td>用 171 个情绪词在 Claude Sonnet 4.5 里找对应的表示</td>
-<td>往"绝望"方向推，勒索（基线 22%）和 reward hacking 变多；往"平静"推则变少。勒索实验用的是早期快照</td>
+<td>171 个情绪词，让 Claude Sonnet 4.5 写带这种情绪的短故事；故事上的残差流均值减去所有情绪的均值，再去掉中性文本的主成分</td>
+<td>勒索场景里基线 22%：往"绝望"推（强度 0.05）升到 72%，逆着"平静"推 66%，往"平静"推或逆着"绝望"推降到 0%。reward hacking 随"绝望"从约 5%（强度 −0.1）升到约 70%（+0.1）。勒索实验用的是早期快照</td>
 </tr>
 </tbody>
 </table>
+<details>
+<summary>展开：persona vector 的做法，以及怎么用 ΔP 筛训练数据</summary>
+<ol>
+<li><strong>生成两组回答</strong>：同一问题分别在"诱发"和"抑制"某种性格的系统提示下各生成 10 个回答。</li>
+<li><strong>筛选</strong>：由评分模型打 0–100 分，只保留诱发组 &gt;50、抑制组 &lt;50 的回答。</li>
+<li><strong>取方向</strong>：在<strong>回答部分的 token</strong> 上对残差流取平均，两组相减；每层一个候选，挑 steering 效果最好的那层。</li>
+<li><strong>筛训练数据</strong>：训练回答在这个方向上的投影比模型自己的回答高多少（ΔP），可以预测微调后性格会不会漂移，在 LMSYS-Chat-1M 上测过。</li>
+</ol>
+</details>
 <p><strong>Activation capping</strong>（Assistant Axis 论文的防御办法）：设 $v$ 是助手轴的单位方向，</p>
 <p>$$h \leftarrow h - v \cdot \min\big(\langle h, v\rangle - \tau,\ 0\big)$$</p>
 <ul>
 <li><strong>投影已经 ≥ τ</strong>：min 取 0，激活不变。</li>
 <li><strong>投影 &lt; τ</strong>：减去一个负数，等于沿 $v$ 补上 $\tau - \langle h, v\rangle$，把投影抬回 τ。所以这是<strong>单边的下限</strong>：只防止激活漂离助手角色太远，不限制它更像助手。</li>
-<li><strong>τ 怎么定</strong>：取校准对话里投影的第 25 百分位。<a href="#fig-interp-diffmeans">图 13-9</a> ③ 是它在玩具分布上的效果：最低的那 25% 都被抬到 τ，堆成一根尖峰。</li>
+<li><strong>τ 怎么定</strong>：取校准对话里投影的第 25 百分位。<a href="#fig-interp-diffmeans">图 13-14</a> ③ 是它在玩具分布上的效果：最低的那 25% 都被抬到 τ，堆成一根尖峰。</li>
 <li><strong>作用在哪</strong>：MLP 之后的残差流，一次作用多层。Qwen3-32B 是 64 层中的第 46–53 层，Llama-3.3-70B 是 80 层中的第 56–71 层。</li>
-<li><strong>效果</strong>：针对角色扮演类越狱，有害回答减少约 60%；IFEval、MMLU-Pro、GSM8k、EQ-Bench 上没有下降。</li>
+<li><strong>效果</strong>：针对角色扮演类越狱，有害回答减少约 60%；指令遵循、知识、数学、情商四类基准（IFEval、MMLU-Pro、GSM8k、EQ-Bench）上没有下降。</li>
 </ul>
 <p><strong>② 让模型自己"翻译"激活</strong></p>
 <p>与其训练一本字典，不如让一个 LLM 直接把激活翻译成人话。</p>
-<p><em>Activation Oracle</em>（Karvonen et al. 2025，arXiv 2512.15674）：</p>
+<p><em>Activation Oracle</em>（Karvonen et al. 2025，<a href="https://arxiv.org/abs/2512.15674">arXiv 2512.15674</a>）：</p>
 <ul>
-<li><strong>怎么读</strong>：从目标模型 25%、50%、75% 深度处取激活（评测时用 50%）。在解释者模型第 2 层之后，把激活按范数对齐，<strong>加到</strong>若干占位 token 的残差流上，再用自然语言问它问题。作者没有用替换，因为替换在训练中会让激活范数爆掉。</li>
+<li><strong>是什么</strong>：把目标模型的激活喂给一个解释者模型，再用自然语言问它任意问题。训练数据混了三类任务：系统提示问答、用自然语言提的分类题、自监督的上下文预测。</li>
 <li><strong>任务</strong>：找出模型被微调进去的秘密词、模型对用户性别的推断、隐藏的附加约束，以及涌现不对齐。</li>
 <li><strong>模型</strong>：Llama-3.3-70B、Gemma-2-9B-IT、Qwen3-8B 和 Claude Haiku 3.5。</li>
+<li><strong>结果</strong>：4 个任务上都追平或超过已有的白盒方法；和包括黑盒在内的最好方法比，4 个里追平或超过 3 个。训练时从没见过微调模型的激活，却能读出微调进去、输入里没有的信息。</li>
 </ul>
-<p><em>Natural Language Autoencoder（NLA）</em>（Fraser-Taliente et al. 2026-05，Transformer Circuits）可以理解成把 SAE 的稀疏瓶颈换成<strong>一段自然语言</strong>：</p>
+<details>
+<summary>展开：AO 怎么把激活注入解释者模型</summary>
+<p>从目标模型 25%、50%、75% 深度处取激活（评测时用 50%）。在解释者模型第 2 层之后，把激活按范数对齐，<strong>加到</strong>若干占位 token 的残差流上，再用自然语言问它问题。作者没有用替换，因为替换在训练中会让激活范数爆掉。</p>
+</details>
+<p><em>Natural Language Autoencoder（NLA）</em>（Fraser-Taliente et al. 2026，<a href="https://transformer-circuits.pub/2026/nla/index.html">Transformer Circuits</a>，另有 Anthropic <a href="https://www.anthropic.com/research/natural-language-autoencoders">博客</a>）可以理解成把 SAE 的稀疏瓶颈换成<strong>一段自然语言</strong>：</p>
 <p>$$\text{SAE：} x \to f\ (\text{稀疏向量}) \to \hat x \qquad\qquad \text{NLA：} x \to \text{一段文字} \to \hat x$$</p>
 <ul>
 <li><strong>AV</strong>（activation verbalizer）：把激活当成一个 token 的 embedding 塞进固定的 prompt，生成一段解释。</li>
 <li><strong>AR</strong>（activation reconstructor）：一个截短的语言模型，在最后一个 token 上接一个 $d \times d$ 的线性头，从这段解释还原出激活。</li>
 <li><strong>奖励</strong>：先把真实激活 $a$ 和还原结果 $\hat a$ 都归一化成单位向量，奖励是两者距离平方的相反数（公式见下）。单位向量的距离平方等于 $2 - 2\cos$，所以奖励只看方向对不对。</li>
-<li><strong>训练</strong>：先热启动，AR 用 MSE、AV 用 API 生成的解释做下一词预测。然后 AV 用 GRPO（<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a>）按奖励训练，AR 继续监督训练，再加一个 KL 惩罚让解释保持通顺。还原时解释的方差比例约 0.6–0.8。</li>
 </ul>
 <p>$$r = -\left\| \frac{\hat a}{\|\hat a\|} - \frac{a}{\|a\|} \right\|^2 = -2\big(1 - \cos(a, \hat a)\big)$$</p>
-<p>NLA 用在了 Claude Opus 4.6 和 Claude Mythos Preview 的部署前审计里，用来发现<strong>没说出口的"我在被测试"意识</strong>：</p>
+<figure id="fig-interp-nla-vs-sae"><img src="../figures/interp-nla-vs-sae.png" alt="SAE 和 NLA 的对照。上：SAE 把激活 x 编码成稀疏向量 f，再解码还原，用还原误差加稀疏惩罚训练。下：NLA 的 AV 把激活写成一段文字，AR 从文字还原激活，奖励是还原结果和原激活的余弦（单位向量距离平方的相反数），AV 用强化学习（开源模型上是 GRPO）训练，并加 KL 惩罚让文字保持通顺；两者的瓶颈一个是稀疏向量，一个是自然语言"><figcaption><span class="fignum">图 13-15</span>SAE 和 NLA 的对照。上：SAE 把激活 x 编码成稀疏向量 f，再解码还原，用还原误差加稀疏惩罚训练。下：NLA 的 AV 把激活写成一段文字，AR 从文字还原激活，奖励是还原结果和原激活的余弦（单位向量距离平方的相反数），AV 用强化学习（开源模型上是 GRPO）训练，并加 KL 惩罚让文字保持通顺；两者的瓶颈一个是稀疏向量，一个是自然语言</figcaption></figure>
+<p>（图由 <code>fig_nla.py</code> 生成）</p>
+<details>
+<summary>展开：NLA 怎么训练——热启动、强化学习、KL 惩罚和还原质量（FVE）</summary>
 <ul>
-<li>在一个破坏性代码测试中占 16%；</li>
-<li>在 SWE-bench Verified 的题目中占 26%；</li>
-<li>在用户同意分享的真实 claude.ai 流量中不到 1%。</li>
+<li><strong>热启动</strong>：先让 Claude 给每个位置之前的文本写摘要，AR 学从摘要还原激活（MSE），AV 学从激活写出摘要（下一词预测）。热启动后还原质量 FVE 约 0.3–0.4。</li>
+<li><strong>FVE</strong>（fraction of variance explained，解释的方差比例）：$1 - $ 还原误差 / 激活的总方差。0 相当于只会猜平均激活，1 是完美还原。</li>
+<li><strong>强化学习</strong>：AV 按上面的奖励训练（开源模型上用 GRPO，<a href="10-post-training.html#106-grpo-与-rlvr2025-年的转折">10.6</a>：每个激活采 8 段解释，按还原效果打分），AR 继续监督训练，两边同时更新。Gemma-3-27B 上，FVE 从约 0.38 涨到第 3000 步的约 0.75。</li>
+<li><strong>KL 惩罚</strong>：让 AV 别离初始模型太远，作者发现这样能保持解释通顺。论文担心的失败之一是"隐写"：AV 写出人读不懂、但 AR 能反解的文字，KL 惩罚是部分缓解。</li>
 </ul>
-<p>在一个审计游戏里（找出被故意训歪的 Haiku 3.5 变体），用 NLA 的胜率是 12–15%，不用不到 3%。</p>
+<blockquote class="note">
+<p><strong>笔者的解释</strong>（为什么用强化学习，而不是直接反向传播）：解释是一个 token 一个 token 采样出来的离散文字，梯度传不过采样这一步，所以只能把"还原得好不好"当奖励。论文直接把它表述成强化学习问题，没有专门解释。</p>
+</blockquote>
+</details>
+<p>NLA 用在了 Claude Opus 4.6 和 Claude Mythos Preview 的部署前审计里（例如发现 Mythos Preview 在训练记录里没说出口地琢磨"评分器会怎么判"）。<a href="https://www.anthropic.com/research/natural-language-autoencoders">博客</a>报告了它测到的<strong>没说出口的"我在被测试"意识</strong>：</p>
+<ul>
+<li>在一个"写代码时会不会做破坏性操作"的测试中占 16%；</li>
+<li>在 SWE-bench Verified 的题目中占 26%；</li>
+<li>在用户同意用于训练的真实 claude.ai 对话中不到 1%。</li>
+</ul>
+<p><strong>审计游戏</strong>：目标模型是一个故意训歪的 Claude Haiku 3.5 变体，有一个隐藏动机，驱动几十种怪行为（比如每个菜谱都加巧克力）。审计员要找出背后的动机才算赢。带 NLA 的审计员即使看不到植入动机的训练数据，也有 12–15% 的时候找到；不带 NLA 不到 3%，即使给了其他可解释性工具。论文里 SAE 在这个设置下没有帮助。</p>
+<p>三种"把激活变成人能读的东西"的办法放在一起：</p>
+<table><caption><span class="fignum">表 13-34</span></caption>
+<thead>
+<tr>
+<th></th>
+<th>SAE</th>
+<th>Activation Oracle</th>
+<th>NLA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>中间表示</td>
+<td>稀疏向量 $f$</td>
+<td>对一个问题的回答</td>
+<td>一段自由的解释</td>
+</tr>
+<tr>
+<td>怎么训练</td>
+<td>还原激活 + 稀疏惩罚</td>
+<td>监督训练回答问题</td>
+<td>强化学习：解释要能还原激活</td>
+</tr>
+<tr>
+<td>用的时候</td>
+<td>看哪些特征亮，再配描述</td>
+<td>你问，它答</td>
+<td>直接读解释</td>
+</tr>
+<tr>
+<td>能不能用还原来验证</td>
+<td>能（还原误差）</td>
+<td>不能，靠答对率</td>
+<td>能（FVE），但还原得出不等于解释忠实（见下）</td>
+</tr>
+</tbody>
+</table>
 <p>对这条路线有两条批评：</p>
 <ul>
 <li><strong>识别不等于解释</strong>：Šekrst &amp; Geld 2026（arXiv 2610.32691，哲学论文，没有实验）指出，能从解释还原出激活，只说明这段解释<strong>识别</strong>了这个激活，不等于它忠实<strong>解释</strong>了模型在算什么。这和思维链"说的不一定是真想的"是同一类问题。</li>
@@ -2370,37 +2645,51 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <ul>
 <li><strong>稀疏到什么程度</strong>：最稀疏的模型约 1/1000 的权重非零，约 1/4 的激活非零。</li>
 <li><strong>电路更小</strong>：在预训练 loss 相同时，完成同一任务的电路比稠密模型小约 16 倍。例如判断 Python 字符串该用单引号还是双引号闭合，只用 2 个神经元加 1 个注意力头；类似的还有括号计数、判断该用 <code>.add</code> 还是 <code>+=</code>。</li>
-<li><strong>引号电路具体怎么工作</strong>（原文 §3.2.1）：<ul>
-<li><strong>第 0 层 MLP 的两个神经元</strong>：一个是"引号检测器"（985 号），在 <code>"</code> 和 <code>'</code> 开头的字符串上都为正；另一个是"引号类型分类器"（460 号），遇到双引号为正，遇到单引号为负。</li>
-<li><strong>第 10 层的一个注意力头</strong>（82 号）：拿"引号检测器"当 key，拿"引号类型分类器"当 value。最后一个 token 的 query 是一个常数正值。</li>
-<li><strong>合起来</strong>：后面的 token 都去注意开头那个引号，把它的类型抄过来，于是知道该用哪种引号闭合。整张电路只有 12 个节点、9 条边。</li>
-<li>用 3.2 和第 2 章的语言说：第 0 层把"是不是引号"和"哪种引号"写成两个干净的方向，attention 再用前者定位、用后者搬运。</li>
-</ul>
-</li>
+<li><strong>引号电路</strong>：后面的 token 都去注意开头那个引号，把它的类型抄过来，于是知道该用哪种引号闭合。整张电路只有 12 个节点、9 条边（逐节点拆解见下面的折叠块）。</li>
 <li><strong>代价</strong>：越稀疏能力越差；模型做大能改善这个权衡，但非零参数很难超过几千万，训练算力要多 100–1000 倍。</li>
 <li><strong>桥接</strong>：他们还试了用逐层的线性映射把稀疏模型和稠密模型"桥接"起来，把稀疏模型上的编辑搬到稠密模型上，在两个任务上部分成功。</li>
 </ul>
-<p>这和 13.3 里 MoE 专家更干净是同一个方向：<strong>稀疏本身会把表示推向单义</strong>。</p>
+<details>
+<summary>展开：引号电路逐节点拆解（原文 §3.2.1）</summary>
+<ul>
+<li><strong>第 0 层 MLP 的两个神经元</strong>：一个是"引号检测器"（985 号），在 <code>"</code> 和 <code>'</code> 开头的字符串上都为正；另一个是"引号类型分类器"（460 号），遇到双引号为正，遇到单引号为负。</li>
+<li><strong>第 10 层的一个注意力头</strong>（82 号）：拿"引号检测器"当 key，拿"引号类型分类器"当 value。最后一个 token 的 query 是一个常数正值。</li>
+<li><strong>合起来</strong>：后面的 token 都去注意开头那个引号，把它的类型抄过来。</li>
+</ul>
+<blockquote class="note">
+<p><strong>笔者的理解</strong>：用 <a href="03-ffn.html#32-ffn-是一张-key-value-查找表">3.2</a> 和<a href="02-attention.html">第 2 章</a>的语言说，第 0 层把"是不是引号"和"哪种引号"写成两个干净的方向，attention 再用前者定位、用后者搬运。</p>
+</blockquote>
+</details>
+<blockquote class="note">
+<p><strong>笔者的理解</strong>：这和 <a href="#133-20252026-年的反转神经元本身没那么糟">13.3</a> 里 MoE 专家更干净是同一个方向，都暗示稀疏本身会把表示推向单义。两篇论文都没有这样概括。</p>
+</blockquote>
 <p><strong>④ 直接拆权重：APD 与 SPD</strong></p>
-<p>SAE 和 transcoder 拆的是激活，相当于程序运行时的变量；这条路线拆的是权重，相当于源代码。</p>
-<p><strong>APD</strong>（Braun et al. 2025，Apollo Research，arXiv 2501.14926）把参数拆成若干组件 $P_c$，要求三件事：</p>
+<p>SAE 和 transcoder 拆的是激活，相当于程序运行时的变量；这条路线拆的是权重，相当于源代码。类比在一处不成立：源代码是人写的，本来就分好了函数；权重是训练出来的一整块数，"拆成组件"没有唯一答案，要靠下面的损失函数来规定什么算好的拆法（后半句是笔者注）。</p>
+<p><strong>APD</strong>（Attribution-based Parameter Decomposition，Braun et al. 2025，Apollo Research，arXiv 2501.14926）把参数拆成若干组件 $P_c$，要求加起来等于原权重、每个输入只用少数几个组件、每个组件的秩尽量低。它要对每个输入算梯度归因再挑 top-k，成本高，而且对超参数敏感。SPD 是同一批作者的后续工作，换了一种判断"哪些组件重要"的办法。</p>
+<details>
+<summary>展开：APD 的三项要求具体怎么写</summary>
 <ul>
 <li><strong>忠实</strong>：$\sum_c P_c$ 等于原权重。</li>
-<li><strong>最小</strong>：对每个输入，按梯度归因（13.3 的工具 ④）给组件打分，只把分数最高的几个加起来（实际按 batch 取 top-k），也要能还原输出。</li>
+<li><strong>最小</strong>：对每个输入，按梯度归因（<a href="#133-20252026-年的反转神经元本身没那么糟">13.3</a> 的工具 ④）给组件打分，只把分数最高的几个加起来（实际按 batch 取 top-k），也要能还原输出。</li>
 <li><strong>简单</strong>：每个组件跨的秩越少越好。做法是惩罚组件里各个矩阵奇异值的 $L_p$ 范数之和，这叫 Schatten-p 范数。$p \le 1$ 时，它可以看成"所有活跃组件的秩之和"的一个可导替身。$p$ 是超参数，论文实验里取 1 或 0.9。</li>
 </ul>
-<p>APD 的麻烦是要对每个输入算梯度归因、再挑 top-k，成本高，而且对超参数敏感。SPD 是同一批作者的后续工作，换了一种判断"哪些组件重要"的办法。</p>
-<p><strong>SPD</strong>（Bushnaq, Braun &amp; Sharkey 2025，arXiv 2506.20790）把每个权重矩阵拆成很多<strong>秩一</strong>的子组件：</p>
+</details>
+<p><strong>SPD</strong>（Stochastic Parameter Decomposition，Bushnaq, Braun &amp; Sharkey 2025，arXiv 2506.20790）把每个权重矩阵拆成很多<strong>秩一</strong>的子组件：</p>
 <p>$$W^l \approx \sum_{c=1}^{C} U^l_{:,c}\, V^l_{c,:}, \qquad m_c = g_c(x) + \big(1 - g_c(x)\big)\, r_c,\quad r_c \sim U(0, 1)$$</p>
 <p>逐项看：</p>
 <ul>
 <li><strong>秩一子组件 $U^l_{:,c}\,V^l_{c,:}$</strong>：一列乘一行，得到一个和 $W^l$ 一样大、但秩只有 1 的矩阵。按列向量写法，$W^l a = \sum_c U^l_{:,c}\,(V^l_{c,:}\cdot a)$：$V$ 的第 c 行负责"读"输入，$U$ 的第 c 列负责"写"输出。这和 3.2 里 FFN 神经元的 key / value 是同一个形状。</li>
 <li><strong>$C$</strong>：子组件的个数，可以比矩阵的秩还大，和 SAE 的字典比维数宽是一个道理。偏置不参与拆分。</li>
+<li><strong>$g_c(x)$ 和 $m_c$，直觉</strong>：对每个输入，判断每个子组件"真的有没有用"（因果重要性 $g_c$，0 到 1）。不重要的子组件被随机缩放，也不该影响输出。</li>
+</ul>
+<details>
+<summary>展开：SPD 的因果重要性 $g_c$、随机掩码 $m_c$ 和四项损失</summary>
+<ul>
 <li><strong>$g_c(x)$，因果重要性</strong>：取值在 0 到 1 之间。每个子组件配一个很小的 MLP，输入是这个子组件"读到的量" $V^l_{c,:}\cdot a$（一个标量），经过一层 GELU 隐层，再过一个硬 sigmoid 截到 [0, 1]。用硬 sigmoid 是为了让重要性能真的等于 0 或 1。</li>
 <li><strong>随机掩码 $m_c$</strong>：$g_c = 1$ 时 $m_c = 1$，子组件完整保留；$g_c = 0$ 时 $m_c = r_c$，强度随机缩放。一般情况下，$m_c$ 在 $g_c$ 和 1 之间均匀取值。</li>
 </ul>
 <p><strong>训练时同时要求四件事</strong>（原文式 8）：</p>
-<table><caption><span class="fignum">表 13-29</span></caption>
+<table><caption><span class="fignum">表 13-35</span></caption>
 <thead>
 <tr>
 <th>损失</th>
@@ -2426,9 +2715,12 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 </tr>
 </tbody>
 </table>
-<p>第二项和第四项互相拉扯：把重要性压低，子组件就会被随机缩放；如果这样输出变了，重建损失就会把重要性拉回来。最后只有真正必要的那几个子组件，重要性会留在 1 附近。</p>
+<blockquote class="note">
+<p><strong>笔者的理解</strong>：第二项和第四项互相拉扯。把重要性压低，子组件就会被随机缩放；如果这样输出变了，重建损失就会把重要性拉回来。最后只有真正必要的那几个子组件，重要性会留在 1 附近。</p>
+</blockquote>
+</details>
 <p><strong>手算例子</strong>：把一个 2×2 矩阵拆成两个秩一子组件。</p>
-<figure id="fig-spd-toy"><img src="../figures/spd-toy.png" alt="SPD 的玩具例子。原权重 W = [[1, 0], [1, 1]]，拆成子组件 1 = [[1, 0], [1, 0]]（U 的第 1 列 (1, 1)，V 的第 1 行 (1, 0)）加子组件 2 = [[0, 0], [0, 1]]（U 的第 2 列 (0, 1)，V 的第 2 行 (0, 1)）。输入 x = (1, 0) 时两个子组件读到 (1, 0)，因果重要性 (1, 0)，输出 (1, 1)；输入 x = (0, 1) 时读到 (0, 1)，重要性 (0, 1)，输出 (0, 1)。不重要的子组件被乘上任意随机数，输出都不变"><figcaption><span class="fignum">图 13-10</span>SPD 的玩具例子。原权重 W = [[1, 0], [1, 1]]，拆成子组件 1 = [[1, 0], [1, 0]]（U 的第 1 列 (1, 1)，V 的第 1 行 (1, 0)）加子组件 2 = [[0, 0], [0, 1]]（U 的第 2 列 (0, 1)，V 的第 2 行 (0, 1)）。输入 x = (1, 0) 时两个子组件读到 (1, 0)，因果重要性 (1, 0)，输出 (1, 1)；输入 x = (0, 1) 时读到 (0, 1)，重要性 (0, 1)，输出 (0, 1)。不重要的子组件被乘上任意随机数，输出都不变</figcaption></figure>
+<figure id="fig-spd-toy"><img src="../figures/spd-toy.png" alt="SPD 的玩具例子。原权重 W = [[1, 0], [1, 1]]，拆成子组件 1 = [[1, 0], [1, 0]]（U 的第 1 列 (1, 1)，V 的第 1 行 (1, 0)）加子组件 2 = [[0, 0], [0, 1]]（U 的第 2 列 (0, 1)，V 的第 2 行 (0, 1)）。输入 x = (1, 0) 时两个子组件读到 (1, 0)，因果重要性 (1, 0)，输出 (1, 1)；输入 x = (0, 1) 时读到 (0, 1)，重要性 (0, 1)，输出 (0, 1)。不重要的子组件被乘上任意随机数，输出都不变"><figcaption><span class="fignum">图 13-16</span>SPD 的玩具例子。原权重 W = [[1, 0], [1, 1]]，拆成子组件 1 = [[1, 0], [1, 0]]（U 的第 1 列 (1, 1)，V 的第 1 行 (1, 0)）加子组件 2 = [[0, 0], [0, 1]]（U 的第 2 列 (0, 1)，V 的第 2 行 (0, 1)）。输入 x = (1, 0) 时两个子组件读到 (1, 0)，因果重要性 (1, 0)，输出 (1, 1)；输入 x = (0, 1) 时读到 (0, 1)，重要性 (0, 1)，输出 (0, 1)。不重要的子组件被乘上任意随机数，输出都不变</figcaption></figure>
 <ul>
 <li><strong>子组件 1</strong> 读 $x$ 的第 1 维，写到 $(1, 1)$；<strong>子组件 2</strong> 读第 2 维，写到 $(0, 1)$。</li>
 <li>输入 $x = (1, 0)$ 时，子组件 2 读到的是 0，不管把它缩放成多少，输出都还是 $(1, 1)$，所以它的重要性是 0，只有子组件 1 重要。$x = (0, 1)$ 时正好反过来。</li>
@@ -2437,12 +2729,12 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <p><strong>规模</strong>：论文只在已知真实机制的玩具模型上做了实验，包括叠加玩具模型、一层残差 MLP（用 50 个神经元计算 100 个特征的函数）、把 51 个神经元分散在 3 层 MLP 里计算 102 个输入特征的模型。原文说 APD 拆不动超过两层的模型，SPD 可以。<strong>还没有用在语言模型上</strong>，作者把扩展到更大模型列为后续工作。</p>
 <p><strong>⑤ 方向转变和现实检验</strong></p>
 <ul>
-<li><strong>Google DeepMind 的"务实"转向</strong>（Nanda et al.，<em>A Pragmatic Vision for Interpretability</em>，2025-12-01）：不再追求把整个模型彻底逆向工程，改为围绕安全上的具体问题，用代理任务衡量进展。提倡"方法极简主义"：先试写 prompt、steering、探针、读思维链这些简单办法，能用就行。</li>
-<li><strong>AuditBench</strong>（Sheshadri et al. 2026，Anthropic 等，arXiv 2602.22755）：56 个被植入 14 种隐藏行为的模型，而且经过对抗训练，被问时不承认。表现最好的是黑盒工具，即调用辅助模型生成多样化的 prompt 去试探；白盒工具帮助较小。单独测时有效的工具，交给审计 agent 后效果打折，论文称之为"工具到 agent 的落差"（tool-to-agent gap）。注意 13.5 里神经元工具把审计成功率从 40% 提到 75%，用的是 Shone &amp; Dunlap 自己的 68 个适配器，<strong>不是 AuditBench</strong>，两者不能直接比。</li>
-<li><strong>思维链可监控性</strong>（Korbak et al. 2025，arXiv 2507.11473，多家实验室 41 位作者）：用自然语言写出的思维链是一个难得的安全监控窗口，但很脆弱，训练和架构上的决定可能让它关上，开发者应把可监控性当作要维护的东西。</li>
+<li><strong>Google DeepMind 的"务实"转向</strong>（Nanda et al.，<a href="https://www.lesswrong.com/posts/StENzDcD3kpfGJssR/a-pragmatic-vision-for-interpretability"><em>A Pragmatic Vision for Interpretability</em></a>，LessWrong，2025-12-01）：不再追求把整个模型彻底逆向工程，改为围绕安全上的具体问题，用代理任务衡量进展。提倡"方法极简主义"：先试写 prompt、steering、探针、读思维链这些简单办法，能用就行。</li>
+<li><strong>AuditBench</strong>（Sheshadri et al. 2026，Anthropic 等，arXiv 2602.22755）：56 个被植入 14 种隐藏行为的模型，而且经过对抗训练，被问时不承认。表现最好的是黑盒工具，即调用辅助模型生成多样化的 prompt 去试探；白盒工具帮助较小。单独测时有效的工具，交给审计 agent 后效果打折，论文称之为"工具到 agent 的落差"（tool-to-agent gap）。注意 13.5 里神经元工具把审计成功率从 40% 提到 75%，用的是 Shone &amp; Dunlap 的 68 个适配器，其中只有 11 个来自 AuditBench；审计员、工具和评分方式也都不同，两者不能直接比。</li>
+<li><strong>思维链可监控性</strong>（Korbak et al. 2025，arXiv 2507.11473，多家实验室 41 位作者）：用自然语言写出的思维链是一个难得的安全监控窗口，但很脆弱，训练和架构上的决定可能让它关上，开发者应把可监控性当作要维护的东西。它和本章的关系：读思维链是白盒工具之外"看模型在想什么"的另一条路，上面 Nanda 等人也把它列为应该先试的简单办法之一。</li>
 </ul>
 <h3 id="137-现在该怎么说" class="anchored" data-num="13.7"><span class="clause">13.7</span><span class="htext">现在该怎么说</span><button class="cite" type="button" data-ref="13.7" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-30</span></caption>
+<table><caption><span class="fignum">表 13-36</span></caption>
 <thead>
 <tr>
 <th>说法</th>
@@ -2491,7 +2783,7 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <h3 id="138-核对记录" class="anchored" data-num="13.8"><span class="clause">13.8</span><span class="htext">核对记录</span><button class="cite" type="button" data-ref="13.8" aria-label="复制章节引用">§</button></h3>
 <details>
 <summary>展开：本章每个来源核对到什么程度、在哪天核对</summary>
-<table><caption><span class="fignum">表 13-31</span></caption>
+<table><caption><span class="fignum">表 13-37</span></caption>
 <thead>
 <tr>
 <th>位置</th>
@@ -2584,6 +2876,36 @@ $$\frac{\lVert v\rVert^2}{\lVert x\rVert^2} \;=\; 1 - \frac{\lVert x - v\rVert^2
 <td>Gao et al. 2025（引号电路，§3.2.1）</td>
 <td>原文该节</td>
 <td>2026-12-07</td>
+</tr>
+<tr>
+<td>13.5 ③ 投票、遗忘的补充数字</td>
+<td>Part 2 博客正文、附录 C.4、D.1</td>
+<td>原文</td>
+<td>2026-12-19</td>
+</tr>
+<tr>
+<td>13.6 ① 情绪概念</td>
+<td>Sofroniew et al. 2026（Transformer Circuits）</td>
+<td>方向的提取方法、勒索和 reward hacking 的 steering 结果</td>
+<td>2026-12-19</td>
+</tr>
+<tr>
+<td>13.6 ② Activation Oracle</td>
+<td>Karvonen et al. 2025（arXiv HTML）</td>
+<td>摘要、引言、模型列表</td>
+<td>2026-12-19</td>
+</tr>
+<tr>
+<td>13.6 ② NLA</td>
+<td>Fraser-Taliente et al. 2026（Transformer Circuits）和 Anthropic 博客</td>
+<td>训练方法、FVE、审计游戏；16% / 26% / &lt;1% / 12–15% / &lt;3% 出自博客</td>
+<td>2026-12-19</td>
+</tr>
+<tr>
+<td>13.6 ⑤</td>
+<td>Nanda et al. 2025</td>
+<td>只核对了帖子的链接和日期</td>
+<td>2026-12-19</td>
 </tr>
 </tbody>
 </table>
