@@ -274,7 +274,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
     <p class="crumb"><a href="../index.html">Transformer 技术笔记</a></p>
 <h2 id="附录-a勘误与易踩的坑" class="anchored"><span class="htext">附录 A：勘误与易踩的坑</span><button class="cite" type="button" data-ref="附录 A：勘误与易踩的坑" aria-label="复制章节引用">§</button></h2>
 <h3 id="a1-原图gemma-2-幻灯片的两处错误" class="anchored"><span class="htext">A.1 原图（Gemma 2 幻灯片）的两处错误</span><button class="cite" type="button" data-ref="A.1 原图（Gemma 2 幻灯片）的两处错误" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-38</span></caption>
+<table><caption><span class="fignum">表 A-1</span></caption>
 <thead>
 <tr>
 <th>项</th>
@@ -301,7 +301,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 </tbody>
 </table>
 <h3 id="a2-论文与-config-的口径不一致" class="anchored"><span class="htext">A.2 论文与 config 的口径不一致</span><button class="cite" type="button" data-ref="A.2 论文与 config 的口径不一致" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-39</span></caption>
+<table><caption><span class="fignum">表 A-2</span></caption>
 <thead>
 <tr>
 <th>项</th>
@@ -330,7 +330,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 <p>注意力缩放用的是 <code>1/√144</code>，<strong>不是</strong> <code>1/√head_dim = 1/√128</code>。config 里有单独的 <code>query_pre_attn_scalar: 144</code>（恰好 = d_model/n_heads），而 2B/9B 的这个字段 = head_dim = 256。</p>
 <p>当年不少推理实现在这里踩过坑——<strong>输出质量悄悄劣化但不报错</strong>。</p>
 <h3 id="a4-早先写得不准确后来修正的地方" class="anchored"><span class="htext">A.4 早先写得不准确、后来修正的地方</span><button class="cite" type="button" data-ref="A.4 早先写得不准确、后来修正的地方" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-40</span></caption>
+<table><caption><span class="fignum">表 A-3</span></caption>
 <thead>
 <tr>
 <th>原话</th>
@@ -453,7 +453,7 @@ caption{caption-side:top;text-align:left;font-size:12.5px;color:var(--ink-3);pad
 </tbody>
 </table>
 <h3 id="a5-概念上最容易混的几组" class="anchored"><span class="htext">A.5 概念上最容易混的几组</span><button class="cite" type="button" data-ref="A.5 概念上最容易混的几组" aria-label="复制章节引用">§</button></h3>
-<table><caption><span class="fignum">表 13-41</span></caption>
+<table><caption><span class="fignum">表 A-4</span></caption>
 <thead>
 <tr>
 <th>A</th>
