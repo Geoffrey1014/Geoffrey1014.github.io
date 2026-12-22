@@ -16,6 +16,7 @@ I was a Research Assistant (Mentor: [Ting Su](https://tingsu.github.io/)) at Eas
 <p align="right"> - Paul R. Ehrlich </p> -->
 
 ### News
+- **Dec 2026**: Our paper *Inert Padding Bypasses the Regex Command Guards of Coding Agents* was accepted to the **AGENT 2027** workshop at ICSE 2027.
 - **Oct 2026**: New blog post: [Transformer Notes, using Gemma 2 27B as the running example](/posts/2026/10/transformer-notes/) (in Chinese).
 - **Oct 2026**: Our paper on synthesizing CodeQL queries from seed patches was accepted to **ICSE 2027**. The generated queries found 49 previously unknown bugs in the Linux kernel.
 
@@ -54,6 +55,10 @@ ACM Joint European Software Engineering Conference and Symposium on the Foundati
    IEEE Transactions on Industrial Informatics, 17(4):2632–2640, 2020.
 
 #### Workshop
+1. Inert Padding Bypasses the Regex Command Guards of Coding Agents. <br>
+Jiawei Yang, **Weigang He**, Xiao Cheng, Huan Huo, Yulei Sui <br>
+2nd International Workshop on Agentic Engineering (AGENT), co-located with ICSE 2027. *To appear.*
+
 1. QLM: CodeQL Query Synthesis with Compositional PoC Validation. <br>
 **Weigang He**, Xiao Cheng, Shuangxiang Kan, Wei Li, Xingrui Yu, Ivor Tsang, Yulei Sui <br>
 Journal Ahead Workshop (JAWs), co-located with ICSE 2026. *Presentation; an earlier version of the ICSE'27 paper.*
@@ -66,7 +71,7 @@ I serve as a reviewer for IEEE Transactions on Software Engineering (TSE), ACM T
 Tutor, [41128 Software Analysis Studio](https://coursehandbook.uts.edu.au/subject/2026/41128), UTS, 2024-2025.
 Tutor and lab demonstrator, [41184 Secure Programming and Penetration Testing](https://coursehandbook.uts.edu.au/subject/2025/41184?year=2025), UTS, 2025
 
-<p align="right"> [Last updated on Oct 2026] </p>
+<p align="right"> [Last updated on Dec 2026] </p>
 
 
 

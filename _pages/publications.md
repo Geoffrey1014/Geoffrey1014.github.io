@@ -39,6 +39,10 @@ IEEE Transactions on Industrial Informatics, 17(4):2632–2640, 2020.
 
 
 ### Workshop
+1. Inert Padding Bypasses the Regex Command Guards of Coding Agents. <br>
+Jiawei Yang, **Weigang He**, Xiao Cheng, Huan Huo, Yulei Sui <br>
+2nd International Workshop on Agentic Engineering (AGENT), co-located with ICSE 2027. *To appear.*
+
 1. QLM: CodeQL Query Synthesis with Compositional PoC Validation. <br>
 **Weigang He**, Xiao Cheng, Shuangxiang Kan, Wei Li, Xingrui Yu, Ivor Tsang, Yulei Sui <br>
 Journal Ahead Workshop (JAWs), co-located with ICSE 2026. *Presentation; an earlier version of the ICSE'27 paper.*
