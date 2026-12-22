@@ -61,7 +61,7 @@ Jiawei Yang, **Weigang He**\*, Xiao Cheng, Huan Huo, Yulei Sui <br>
 
 1. QLM: CodeQL Query Synthesis with Compositional PoC Validation. <br>
 **Weigang He**, Xiao Cheng, Shuangxiang Kan, Wei Li, Xingrui Yu, Ivor Tsang, Yulei Sui <br>
-Journal Ahead Workshop (JAWs), co-located with ICSE 2026. *Presentation; an earlier version of the ICSE'27 paper.*
+Journal Ahead Workshop (JAWs), co-located with ICSE 2026. *Presentation.*
 
 
 ### Services
